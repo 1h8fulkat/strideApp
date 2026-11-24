@@ -286,6 +286,55 @@ down 0.7 mph, each held 3½ min, ending on the summary screen. About
 14½ minutes. Simulation says 3 changes held 3–3½ min recover every preset,
 while 4 changes held 2 min read a slow heart as fast.
 
+**Owner walk 2 (24 Nov 2026, 14½ min)** — the same plan as walk 1, after the
+fix:
+- **Start-up:** 88 → 105, levelled off in about 2 min. Learning began at
+  3 min 10 s.
+- **First step:** +10 bpm in about 1 min. **Second step:** +10 bpm. **Step
+  down:** −8, noisy.
+- The watch dropped out for about 2 min after the second step. The model
+  handled it correctly: `eq=0`, and learning paused.
+- **Merged:** K 8.6, τ 22/30 s, θ 10 s. At walking effort (100–127 bpm) the
+  owner's heart is textbook, or quicker.
+- The model's K wandered between 12 and 15 during the walk and came back
+  to 8.6 only at the end. So `eq` missed the second step by +5 bpm and the
+  step down by about −8. **The walk merges its end-of-walk estimate, which
+  can be wherever selection last landed.** Watch this.
+
+**What the owner reported about the original overshoot (24 Nov 2026)** —
+this changes the design:
+- **Switched on at the start of a run:** the worst overshoot, near-sprint.
+- **Switched on while in or near the zone:** it overcorrected. This is the
+  phase 3 boundary-hunting, which aiming at the zone middle addresses.
+- **The specific failure was on the way down.** The pulse rose steadily
+  through the run. With zone 4 set, the loop kept cutting pace until the
+  owner was almost walking, the pulse then fell well below the zone, and
+  the loop ramped back up well past the right pace.
+- That is the same step-stacking, downward, at a running effort, where the
+  pulse falls slowly after hard work. Cardiac drift made it worse, because
+  the pace that holds zone 4 keeps falling as the run goes on.
+
+**Consequences for phase 2:**
+1. **The "Anticipatory brake" asymmetry needs the owner's approval before
+   it is built.** The plan below lets downward moves be larger or quicker.
+   The owner's experience says downward stacking is what failed. The
+   default should be the "no new move in the same direction until the last
+   one should have shown" rule, applied **both ways**, using τ_down for
+   downward moves (walk 1 hinted τ_down > τ_up).
+2. **The predictor should include the walk's measured drift** over its
+   horizon. Otherwise it reads a creeping pulse as a reason to keep cutting
+   pace.
+3. **The model needs data at running effort.** Walks 1–2 topped out at
+   127 bpm, while zone 4 is a run, and τ_down after a hard effort is what
+   decides the downward behaviour. Walk 3 is therefore: 4 min easy, the
+   pace for zone 3, a bit more toward zone 4, then one large step down
+   (1–1½ mph), held 4 min.
+4. **Characterisation:** the "before" test should add the owner's actual
+   scenario: target zone 4 set while above it, with drift. That should be
+   on a plant whose τ_down grows with effort, once walk 3 says by how much.
+   On walk 2's heart, the from-rest start does **not** reproduce the ramp
+   in simulation: it peaks at 9.4 km/h against 9.0 needed, under the ceiling.
+
 **What to look for in logcat** (`logcat -d -s Stride:I | grep 'zone: model'`):
 - every 10 s: `zone: model K=… τ=up/down θ=… Kg=… eq=… now=… events=… learning=…s`;
 - `(prior)` until 60 s of learning;
