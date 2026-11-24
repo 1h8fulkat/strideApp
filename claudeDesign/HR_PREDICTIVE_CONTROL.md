@@ -2,8 +2,8 @@
 
 **Branch:** `hr-predictive-zones` (off `heart-rate-zones` at `df20a1a`)  
 **Started:** 24 November 2026  
-**Status:** Phase 1 built and unit-tested (24 Nov 2026). Not yet deployed
-or walked. See "Phase 1 — as built" below.
+**Status:** Phase 1 built, deployed and walked three times (24 Nov 2026). Gate **not passed as written** — see "Owner walk 3"; phase 2 design to be revised.
+See "Phase 1 — as built" below.
 
 ## Context
 
@@ -334,6 +334,46 @@ this changes the design:
    on a plant whose τ_down grows with effort, once walk 3 says by how much.
    On walk 2's heart, the from-rest start does **not** reproduce the ramp
    in simulation: it peaks at 9.4 km/h against 9.0 needed, under the ceiling.
+
+**Owner walk 3 (24 Nov 2026, 15 min, running effort, pulse up to 151)**:
+- **Start-up:** quick. About 104 within 1 min.
+- **After the last step up,** the pulse **climbed steadily for about 2½ min**
+  (132 → 150). That is far slower than walk 2's one-minute answers at
+  walking effort.
+- **The large step down:** the pulse **held at 150 for about 40 s, then fell
+  only to about 138 over 2 min, and stayed there.** A long delay, and a
+  small, slow recovery.
+- **The fit flapped through the walk:**
+  - K from 3.3 to 14.3, τ from 15 to 150 s, θ from 0 to 25 s;
+  - it fell back to the prior several times, when the best member was out
+    of bounds;
+  - rms 2.7, against 1.7 for walk 2.
+- **End-of-walk estimate:** K 10.5, τ 150/68 s, **θ 0**. θ 0 is implausible
+  against the visible 40 s delay, and τ_up sat on its 150 s bound.
+- **Merged into the stored model:** K 9.6, τ 99/55 s, θ 5 s. That is an
+  average of a walking heart (τ 22) and a running one (τ ≥ 150), and it
+  describes neither.
+- **`eq`** led every change, but missed by 12–19 bpm at running effort.
+
+**Phase 1 gate: not passed as written.**
+
+| Check | Result |
+|---|---|
+| Settings shows "learned from N walks" | Yes (2). |
+| `eq` leads the pulse | Yes. |
+| `eq` lands within a few bpm | 5–9 bpm off at walking effort, 12–19 off at running. |
+| Stable K, τ, θ | No. Walking (K 8.6, τ 22/30 s, θ 10 s) and running (K ~10, τ ≥ 150, long delay) are **different regimes**, not noise. |
+
+This is the phase's real finding:
+- **One set of linear first-order numbers per walker does not describe this
+  heart** across walking and running.
+- K is roughly consistent (8.6–10.5), and is the one trustworthy output.
+- τ and θ depend on effort. Above about 130 bpm the slow component
+  dominates, and recovery is slow and incomplete. That matches the
+  owner's downward-overshoot report exactly.
+
+More walks of the same kind would not fix this. Phase 2's design has to
+change. See the owner's decision, to be recorded here.
 
 **What to look for in logcat** (`logcat -d -s Stride:I | grep 'zone: model'`):
 - every 10 s: `zone: model K=… τ=up/down θ=… Kg=… eq=… now=… events=… learning=…s`;
