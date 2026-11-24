@@ -257,6 +257,35 @@ nominal one.** The first walk logs will show which τ the owner really has.
   log says "(prior)" for the whole walk. That would be the first thing to
   look at.
 
+**Owner walk 1 (24 Nov 2026, 13 min)** — 4.8 km/h, then +1.0, +1.0 and
+−1.1 km/h, about 3½ min apart:
+- The pulse went 76 → 102 and was **still climbing at 2½ min**.
+- It then took 2–3 min to settle after each change. That supports the
+  "slow heart" reading.
+- The merged model was K 13.7, τ 68/115 s, θ 15 s.
+- **K was inflated.** The 60 s start-up gate let the first change land on
+  the start-up climb, and the model, seeded at the walking pace, read the
+  climb as the step's answer.
+- The evidence: `eq` predicted 135 after the second step, and the pulse
+  settled at 124.
+
+Two fixes, both in `HrModel`, and the stored model was reset afterwards:
+1. **Learning waits** at least 180 s and until the pulse has levelled off
+   (30 s means within 2 bpm), or 360 s regardless.
+2. **`fromRest`:** MainActivity seeds the speed history at 0, because every
+   walk starts from a stopped belt. The start-up climb then becomes an
+   expected response rather than an error.
+
+`HrModelTest` recreates the walk from rest:
+- the old gate recovered K 9.25 for 8;
+- with both fixes it recovers 8.38;
+- a change inside the start-up does not count.
+
+**The walk-gate walk is now:** 4 min easy, then up 0.6 mph, up 0.6 mph,
+down 0.7 mph, each held 3½ min, ending on the summary screen. About
+14½ minutes. Simulation says 3 changes held 3–3½ min recover every preset,
+while 4 changes held 2 min read a slow heart as fast.
+
 **What to look for in logcat** (`logcat -d -s Stride:I | grep 'zone: model'`):
 - every 10 s: `zone: model K=… τ=up/down θ=… Kg=… eq=… now=… events=… learning=…s`;
 - `(prior)` until 60 s of learning;

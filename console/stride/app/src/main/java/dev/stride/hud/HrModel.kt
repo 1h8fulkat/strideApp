@@ -55,7 +55,25 @@ package dev.stride.hud
  * never stored, and the forgetting factor exists so that cardiac drift lands
  * in c rather than being mistaken for a change in gain.
  */
-class HrModel(val prior: Stored = Stored.PRIOR) {
+class HrModel(
+    val prior: Stored = Stored.PRIOR,
+    /**
+     * The walker was standing still before the first sample: seed the speed
+     * history at 0 rather than at the first speed seen.
+     *
+     * Every walk on the console starts from a stopped belt, but the model is
+     * created on the first *moving* frame, which already carries the walking
+     * pace. Seeded there, it believes the pulse is already where that pace
+     * puts it, and spends the start-up climb explaining the gap away — into
+     * c, into drift, and into the first change of pace after it. The first
+     * owner walk came back with K 13.7 that way. Seeded at rest, the climb is
+     * the response the model expects. Only the first seeding: a gap that
+     * re-seats the filters mid-walk re-seats them where the belt is.
+     */
+    fromRest: Boolean = false,
+) {
+    private var seedFromRest = fromRest
+
 
     companion object {
         // Priors for a walker the console knows nothing about. Textbook
@@ -84,11 +102,32 @@ class HrModel(val prior: Stored = Stored.PRIOR) {
          *  the fit's own memory, so the choice does not flap with each step. */
         const val SELECT_LAMBDA = 0.999
 
-        /** The belt must have been moving this long before anything counts.
-         *  The start of a walk is a step from standing to walking, and the
-         *  heart's answer to that is not the linear one this model describes
-         *  — it is not evidence about the gain at walking pace. */
-        const val SETTLE_SEC = 60
+        /**
+         * The belt must have been moving at least this long, *and* the pulse
+         * must have levelled off — see [PLATEAU_BPM] — before anything counts.
+         *
+         * The start of a walk is a step from standing to walking, and the
+         * heart's answer to that is not the linear one this model describes.
+         * This was 60 s until the first owner walk, 24 November 2026: the
+         * pulse went 76 → 102 and was still climbing at two and a half
+         * minutes, the first change of pace landed on top of that climb, and
+         * the fit credited the step with the start-up's beats — K 13.7, and an
+         * `eq` of 135 for a step that settled at 124. A fixed minute is right
+         * for a textbook heart and wrong for this one, so the gate now waits
+         * for the heart rather than for the clock.
+         */
+        const val SETTLE_SEC = 180
+
+        /** Settled regardless after this long moving, so a heart that never
+         *  quite levels — drift, a long slow start — still gets learned. */
+        const val SETTLE_MAX_SEC = 360
+
+        /** Level enough: the last 30 s mean within this of the 30 s before
+         *  it. Cardiac drift is a fraction of a beat in that time; a start-up
+         *  climb still under way is several. */
+        const val PLATEAU_BPM = 2.0
+        private const val PLATEAU_HALF_SEC = 30
+        private const val PLATEAU_MIN_READINGS = 20
 
         /** How long after a change of speed or grade the pulse is still
          *  answering it, and therefore still teaching anything about the gain
@@ -161,8 +200,9 @@ class HrModel(val prior: Stored = Stored.PRIOR) {
         private val BASE_TAUS = doubleArrayOf(15.0, 22.0, 30.0, 40.0, 52.0, 68.0, 88.0, 115.0, 150.0)
         private val BASE_THETAS = intArrayOf(0, 5, 10, 15, 20, 25)
 
-        /** History kept for the longest dead time, with room. */
-        private const val RING = 32
+        /** History kept for the longest dead time and the plateau check's
+         *  two 30 s halves, with room. */
+        private const val RING = 64
 
         /** A gap in the samples longer than this re-seats the filters rather
          *  than replaying it. */
@@ -458,8 +498,10 @@ class HrModel(val prior: Stored = Stored.PRIOR) {
 
     private fun step(u: Double, g: Double, hr: Double, moving: Boolean) {
         if (!started) {
-            for (i in 0 until RING) { uHist[i] = u; gHist[i] = g; hrHist[i] = 0.0 }
-            for (m in 0 until n) { zu[m] = u; zg[m] = g }
+            val u0 = if (seedFromRest) 0.0 else u
+            seedFromRest = false
+            for (i in 0 until RING) { uHist[i] = u0; gHist[i] = g; hrHist[i] = 0.0 }
+            for (m in 0 until n) { zu[m] = u0; zg[m] = g }
             uRef = u; gRef = g
             started = true
         }
@@ -469,7 +511,12 @@ class HrModel(val prior: Stored = Stored.PRIOR) {
         hrHist[idx] = hr
 
         movingSecs = if (moving) movingSecs + 1 else 0
-        val settled = movingSecs > SETTLE_SEC
+        // Latched once reached, and dropped whenever the belt stops: a
+        // resume from pause is a start of its own and waits the same way.
+        if (!moving) settledLatch = false
+        if (!settledLatch && movingSecs > SETTLE_SEC &&
+            (plateau() || movingSecs > SETTLE_MAX_SEC)) settledLatch = true
+        val settled = settledLatch
 
         // What counts as a change. Only once the belt has settled: before
         // that, the reference simply follows, so the walk's own start — and a
@@ -616,6 +663,28 @@ class HrModel(val prior: Stored = Stored.PRIOR) {
     /** Whether there has been a pulse long enough for the model to be tied
      *  to this walk at all. */
     val hasPulse: Boolean get() = cReady
+
+    /** Whether the walk's start-up has passed and changes of pace count —
+     *  see [SETTLE_SEC]. For the log, so a walk that never learned says why. */
+    val settled: Boolean get() = settledLatch
+
+    private var settledLatch = false
+
+    /** The last 30 s of pulse level with the 30 s before it, on enough real
+     *  readings in each half to mean it. The newest second is already in
+     *  the ring when this is asked. */
+    private fun plateau(): Boolean {
+        var a = 0.0; var na = 0
+        var b = 0.0; var nb = 0
+        for (i in 0 until PLATEAU_HALF_SEC) {
+            val ra = hrHist[(((sec - i) % RING + RING) % RING).toInt()]
+            val rb = hrHist[(((sec - PLATEAU_HALF_SEC - i) % RING + RING) % RING).toInt()]
+            if (ra > 0.0) { a += ra; na++ }
+            if (rb > 0.0) { b += rb; nb++ }
+        }
+        if (na < PLATEAU_MIN_READINGS || nb < PLATEAU_MIN_READINGS) return false
+        return Math.abs(a / na - b / nb) < PLATEAU_BPM
+    }
 
     /** Learning seconds so far this walk. */
     val learningSeconds: Int get() = updates

@@ -2853,7 +2853,7 @@ class MainActivity : Activity() {
         if (model == null) {
             if (!Session.isMoving(session)) return
             val stored = cfg.person(walker)?.hrModel
-            model = HrModel(stored ?: HrModel.Stored.PRIOR)
+            model = HrModel(stored ?: HrModel.Stored.PRIOR, fromRest = true)
             hrModel = model
             hrModelLoggedAt = now
             Log.i(TAG, "zone: model for ${walker.ifBlank { "guest" }} starts from " +
@@ -2885,7 +2885,9 @@ class MainActivity : Activity() {
                 "θ=${"%.0f".format(e.theta)} Kg=${"%.1f".format(e.kg)} " +
                 "eq=$hrPredicted now=${model.recentHr()} " +
                 "events=${e.events} (${e.upEvents}↑ ${e.downEvents}↓ ${e.gradeEvents} grade) " +
-                "learning=${model.learningSeconds}s" + if (e.learned) "" else " (prior)")
+                "learning=${model.learningSeconds}s" +
+                (if (model.settled) "" else " (settling)") +
+                if (e.learned) "" else " (prior)")
         }
     }
 

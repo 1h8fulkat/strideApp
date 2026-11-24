@@ -115,6 +115,49 @@ class HrModelTest {
         assertEquals(0, m.learningSeconds)
     }
 
+    /**
+     * The first owner walk, 24 November 2026, in miniature: a heart at rest,
+     * a belt that starts at 4.8 km/h, and a model created on the first moving
+     * frame — as MainActivity does — that assumes the pulse is already where
+     * that speed puts it. It is not: it climbs for minutes. With a fixed
+     * 60 s start-up the first change of pace landed on that climb and the
+     * fit took the climb for the step (K 13.7 on the console).
+     */
+    private fun fromRest(plant: HrPlant, seconds: Double, kph: (Double) -> Double): HrModel {
+        val m = HrModel(fromRest = true)
+        var t = 0.0
+        while (t < 30.0) { plant.step(0.0, 0.0); t += 0.2 }   // standing, no model yet
+        while (t < seconds) {
+            val u = kph(t)
+            m.sample(T0 + Math.round(t * 1000.0), plant.step(u, 0.0), u, 0.0, true)
+            t += 0.2
+        }
+        return m
+    }
+
+    @Test fun `the start-up climb is not credited to the first change of pace`() {
+        val plant = HrPlant(8.0, 3.0, 70.0, 110.0, 15.0, 76.0)
+        // The walk the owner is now asked for: four easy minutes, then up,
+        // up, down, three and a half minutes each.
+        val m = fromRest(plant, 870.0) { t ->
+            when { t < 240.0 -> 4.8; t < 450.0 -> 5.8; t < 660.0 -> 6.8; else -> 5.7 }
+        }
+        val e = m.estimate()
+        println("from rest: K=%.2f (8) tauUp=%.0f (70) theta=%.0f (15) events=%d".format(e.k, e.tauUp, e.theta, e.events))
+        assertTrue(m.settled)
+        assertEquals(3, e.events)
+        assertEquals(plant.k, e.k, plant.k * 0.15)
+    }
+
+    @Test fun `a change made while the pulse is still climbing does not count`() {
+        val plant = HrPlant(8.0, 3.0, 70.0, 110.0, 15.0, 76.0)
+        // The first owner walk's timing: up at two and a half minutes, while
+        // the start-up climb is still under way.
+        val m = fromRest(plant, 300.0) { t -> if (t < 150.0) 4.8 else 5.8 }
+        assertEquals("a change inside the start-up counted", 0, m.estimate().events)
+        assertEquals(0, m.learningSeconds)
+    }
+
     @Test fun `a short dropout mid-walk does not spoil the fit`() {
         val plant = HrPlant.nominal()
         plant.dropouts += 500.0..560.0
