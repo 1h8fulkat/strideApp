@@ -1038,6 +1038,42 @@
 
       detail.appendChild(row('Zones', 'What the three above work out to.', zoneNote));
       drawZones();
+
+      /* The heart model is learned, not typed: there is nothing to set here,
+         only something to see and, if it has learned the wrong person — a
+         borrowed strap, a walk on somebody else's profile — throw away. The
+         console refuses the reset while the belt moves, and says nothing
+         back; the count simply does not change, which is the same quiet
+         refusal the maximum stepper gives. */
+      var modelWrap = el('div', 'sx-bday');
+      var modelLine = el('div', 'sx-bday-line');
+      var modelNote = el('div', 'sx-ro');
+      var modelReset = press(el('button', 'sx-pill sx-warn', 'RESET'), function () {
+        try { S = JSON.parse(bridge().resetPersonHrModel(p.name)); } catch (e) {}
+        var i;
+        for (i = 0; i < (S.people || []).length; i++) {
+          if (S.people[i].name === p.name) p.hr_model_walks = S.people[i].hr_model_walks || 0;
+        }
+        drawModel();
+      });
+      modelReset.style.marginLeft = '18px';
+      var drawModel = function () {
+        var n = p.hr_model_walks || 0;
+        modelNote.innerHTML = n > 0
+          ? 'Learned from <b>' + n + '</b> walk' + (n === 1 ? '' : 's')
+          : 'Not learned yet';
+        modelReset.style.display = n > 0 ? '' : 'none';
+      };
+      modelLine.appendChild(modelNote);
+      modelLine.appendChild(modelReset);
+      modelWrap.appendChild(modelLine);
+      drawModel();
+      detail.appendChild(row('Heart-rate model',
+        'How quickly your pulse answers a change of pace, and by how much. ' +
+        'Learned from your own walks — any walk with a few changes of speed ' +
+        'and a strap on — and kept on this console only. It is what zone ' +
+        'targeting will use to stop pushing before your heart has caught up.',
+        modelWrap));
       detail.appendChild(row('Record to Home Assistant',
         'Their distance, time and calories, published under their own name.',
         toggle(null, p.publish, function (on) {

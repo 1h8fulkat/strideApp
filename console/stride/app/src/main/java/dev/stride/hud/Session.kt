@@ -227,6 +227,17 @@ data class Snapshot(
      */
     val zoneAtLimit: Boolean = false,
     /**
+     * The pulse the current setpoint and grade will settle at, from this
+     * walker's learned heart model, or 0 for "cannot say" — no strap, or no
+     * model tied to this walk yet. See [HrPredictor.predictedEq].
+     *
+     * Phase 1 of the predictive controller sends it and nothing draws it:
+     * it is on the frame so it can be checked from the page's console against
+     * the pulse while the model is still being watched rather than trusted.
+     * Phase 2 draws it on the heart-rate band.
+     */
+    val hrPredicted: Int = 0,
+    /**
      * What this walk did that previous walks did not — see History.
      *
      * Computed once, when the belt stops, against this walker's own recorded
@@ -383,6 +394,7 @@ data class Snapshot(
         append("\"zoneTarget\":$zoneTarget,")
         append("\"zoneAuto\":$zoneAuto,")
         append("\"zoneAtLimit\":$zoneAtLimit,")
+        append("\"hrPredicted\":$hrPredicted,")
         append("\"achievements\":${
             achievements.joinToString(",", "[", "]") { "\"${esc(it)}\"" }
         },")

@@ -253,6 +253,16 @@ class Settings(context: Context) {
          * See [HrZones.MAX_RANGE] for what is believed.
          */
         val maxHr: Int = 0,
+        /**
+         * What the console has learned about this person's heart, or null
+         * for "nothing yet" — see [HrModel].
+         *
+         * Five numbers and how much they are believed, merged at the end of
+         * each walk that changed pace often enough to teach anything. A
+         * summary, never a trace: the decision that the heart-rate trace stays
+         * in memory is untouched by this. Never written for a guest.
+         */
+        val hrModel: HrModel.Stored? = null,
     ) {
         fun json(): JSONObject = JSONObject()
             .put("id", id).put("name", name)
@@ -261,9 +271,11 @@ class Settings(context: Context) {
             .put("birthday", birthday)
             .put("resting_hr", restingHr)
             .put("max_hr", maxHr)
+            .apply { hrModel?.let { put("hr_model", hrModelJson(it)) } }
             // Derived, and sent so the settings page and the HUD can show it
             // without reimplementing the calendar. Never read back in.
             .put("age", age)
+            .put("hr_model_walks", hrModel?.walks ?: 0)
 
         /**
          * Years today, or 0 for "has not said".
@@ -387,6 +399,11 @@ class Settings(context: Context) {
                     },
                     restingHr = o.optInt("resting_hr", 0),
                     maxHr = o.optInt("max_hr", 0),
+                    // Absent for everybody until their first qualifying walk.
+                    // A stored model that does not parse, or parses outside
+                    // the bounds HrModel believes, is dropped rather than
+                    // failing the whole person list over it.
+                    hrModel = o.optJSONObject("hr_model")?.let { hrModelFrom(it) },
                 )
             }
         } catch (e: Exception) {
@@ -403,6 +420,17 @@ class Settings(context: Context) {
         if (list.none { it.name == defaultWalker() }) {
             prefs.edit().putString(DEFAULT_WALKER, ASK).apply()
         }
+    }
+
+    /**
+     * Replace one person's learned heart model, or clear it with null.
+     *
+     * By id, not name: the end-of-walk merge runs on the poll thread a moment
+     * after the walk, and a rename in that moment must not land the model on
+     * nobody.
+     */
+    fun setHrModel(id: String, model: HrModel.Stored?) {
+        savePeople(people().map { if (it.id == id) it.copy(hrModel = model) else it })
     }
 
     fun person(name: String): Person? = people().firstOrNull { it.name == name }
@@ -926,4 +954,39 @@ class Settings(context: Context) {
             .putString(MainActivity.PREF_UI, ui)
             .apply()
     }
+}
+
+/**
+ * A learned heart model as stored in the person list.
+ *
+ * Here rather than in [HrModel] so that the model stays free of org.json and
+ * testable on the JVM without it. Keys are short and explicit because this is
+ * read back by a future version of this file on a console nobody can reach:
+ * every field has a default, and a missing one is the prior's.
+ */
+fun hrModelJson(m: HrModel.Stored): JSONObject = JSONObject()
+    .put("k", m.k).put("kg", m.kg)
+    .put("tau_up", m.tauUp).put("tau_down", m.tauDown)
+    .put("theta", m.theta)
+    .put("walks", m.walks)
+    .put("conf", m.conf).put("conf_up", m.confUp)
+    .put("conf_down", m.confDown).put("conf_grade", m.confGrade)
+
+/** The inverse of [hrModelJson], or null for anything [HrModel] would not
+ *  believe — see [HrModel.Stored.sane]. */
+fun hrModelFrom(o: JSONObject): HrModel.Stored? {
+    val d = HrModel.Stored.PRIOR
+    val m = HrModel.Stored(
+        k = o.optDouble("k", d.k),
+        kg = o.optDouble("kg", d.kg),
+        tauUp = o.optDouble("tau_up", d.tauUp),
+        tauDown = o.optDouble("tau_down", d.tauDown),
+        theta = o.optDouble("theta", d.theta),
+        walks = o.optInt("walks", 0),
+        conf = o.optDouble("conf", 0.0),
+        confUp = o.optDouble("conf_up", 0.0),
+        confDown = o.optDouble("conf_down", 0.0),
+        confGrade = o.optDouble("conf_grade", 0.0),
+    )
+    return if (m.sane()) m else null
 }

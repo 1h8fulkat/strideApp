@@ -18,8 +18,31 @@ than the diff. Read it before touching anything.
 | Done | **Phase 1** — the model, birthdays, resting rates, the settings UI, the guest age prompt. Owner-walked. |
 | Done | **Phase 2** — live zone state on the frame, the in-memory HR trace, the shared zone-coloured graph, the zone-coloured BPM box, the grey zone 0, the max-HR override. Owner-walked 21 September 2026 and reported good. |
 | Done | **Phase 3** — the zone-targeting control loop. `ZoneControl.kt` + 25 unit tests, wired into the poll loop, the ZONE ribbon and the state badge in `original.html`, the coach silenced on pace nudges, `SAFETY.md` brought up to date. **Owner-walked 23 September 2026: all eleven gate items passed.** The ramp felt slow both ways, so the step was made proportional to zone distance, and the retune was **re-walked the same day and reported good**. |
-| **Next** | **Phase 4** — zone-targeted presets, and zone targeting for custom and route runs. The first phase to reuse `ZoneControl` rather than build it. |
+| **Paused** | **Phase 4** — zone-targeted presets, and zone targeting for custom and route runs. Waits for the predictive controller below, so that it reuses the new decision rather than the one being replaced. |
 | Then | Phase 5 summary analytics · Phase 6 the other four interfaces |
+
+### Predictive control (branch `hr-predictive-zones`)
+
+On 24 November 2026 the owner reported the phase 3 loop ramping to
+near-sprint before the zone and then overshooting the zone's ceiling. The
+cause is structural: it decides on the pulse as it is, every 20 s, while a
+heart takes a minute or more to answer, so it stacks steps the heart has not
+yet answered. The fix is a per-walker heart model learned on the console,
+and a decision taken on where the pulse is *going*. That work is on its own
+branch, off this one at `df20a1a`, and has its own plan:
+**[HR_PREDICTIVE_CONTROL.md](HR_PREDICTIVE_CONTROL.md)**. Read it first.
+
+Decisions there that change this document's: the loop will **aim at the
+middle of the zone** (reversing "stop at the boundary" below, on purpose),
+and each walker gets a **max auto speed** ceiling. The worst-case figure
+quoted below and in `SAFETY.md` changes in its phase 2.
+
+One finding from its phase 1 is worth knowing here. In simulation, the
+phase 3 loop behaves on a textbook heart (τ 45 s, θ 10 s). That matches the
+23 September walk, which reported no overshoot. The complaint only
+reproduces on a slower heart, τ ≈ 90 s or more with θ ≈ 20 s or more. So
+the owner's heart, as their watch reports it, is likely slower than the
+textbook's, and the 23 September retune made the stacking worse on it.
 
 **The branch now commands belt speed.** Everything through phase 2 was
 read-only with respect to the motor. Phase 3 is not: with a target zone chosen,

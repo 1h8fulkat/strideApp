@@ -1,0 +1,692 @@
+package dev.stride.hud
+
+/**
+ * A model of one walker's heart, learned on the console while they walk.
+ *
+ * Phase 1 of `claudeDesign/HR_PREDICTIVE_CONTROL.md`. Nothing in here moves
+ * the belt: the model is fed on every walk with a pulse and watched in the
+ * log, and phase 2 is where [ZoneControl] starts asking it questions. It is
+ * pure — no Android, no clock, no Settings — so every claim below is reachable
+ * from `HrModelTest` through the simulated heart in `HrPlant`.
+ *
+ * ## The model
+ *
+ * A heart that answers a change of belt speed after a delay, first-order,
+ * with incline as a second input:
+ *
+ *     HR(t) = K·zᵤ(t) + Kg·z_g(t) + c
+ *     zᵤ[k+1] = zᵤ[k] + α·(kph[k−θ] − zᵤ[k])     α = 1 − e^(−1/τ)
+ *
+ * with a separate τ for the heart speeding up and slowing down, and the same
+ * filter on grade. That is exactly the plan's
+ * `HR[k+1] = a·HR[k] + b·kph[k−d] + g·grade[k−d] + c`, rearranged: a = e^(−1/τ)
+ * and b = K·(1−a).
+ *
+ * ## Why a bank of filters rather than one RLS over a and b
+ *
+ * The plan as written fits `a` and `b` directly by recursive least squares
+ * on the pulse's own last value. That is the textbook form and it is biased
+ * in exactly the case this console is in: `a` sits near 0.98 (τ≈45 s at
+ * 1 Hz), and the pulse it regresses on carries ±3 bpm of watch noise, so the
+ * fit drags `a` down and reports a heart far quicker than the real one. A
+ * quicker heart is the dangerous mistake for phase 2 — it is the belief that
+ * the last move has already shown when it has not, which is the step-stacking
+ * this whole branch exists to remove.
+ *
+ * So the poles are not fitted, they are *enumerated*. Every combination of
+ * τ_up, τ_down and θ on a short grid runs its own pair of filters over the
+ * speed and grade history, and inside each one the model is linear in K, Kg
+ * and c — three numbers RLS fits without bias, because the noise is only on
+ * the pulse being explained and never on what explains it. The member whose
+ * a-priori prediction error has been lowest supplies τ and θ. That is the
+ * plan's "bank of fits at d ∈ {0, 5 … 25}", extended across τ as well. It is
+ * about 700 tiny 3×3 fits once a second, which is nothing.
+ *
+ * It also makes a dropout free: the filters are driven by the belt, which is
+ * always known, so a strap that goes quiet for a minute leaves every member
+ * exactly where the speed history says it should be. Only the learning
+ * pauses.
+ *
+ * ## What is kept and what is not
+ *
+ * K, Kg, τ_up, τ_down and θ are the walker's and are merged into their
+ * stored model at the end of a walk — see [endOfWalk]. c is today: fitness,
+ * fatigue, coffee, the drift of a long walk. It is re-learned every run and
+ * never stored, and the forgetting factor exists so that cardiac drift lands
+ * in c rather than being mistaken for a change in gain.
+ */
+class HrModel(val prior: Stored = Stored.PRIOR) {
+
+    companion object {
+        // Priors for a walker the console knows nothing about. Textbook
+        // figures for walking pace, and deliberately middling: the point is
+        // that the first prediction a new walker sees is sensible, not right.
+        const val PRIOR_K = 8.0
+        const val PRIOR_KG = 3.0
+        const val PRIOR_TAU = 45.0
+        const val PRIOR_THETA = 10.0
+
+        // What is believed. A fit outside these is discarded rather than
+        // clamped into use — a clamped estimate is a number nobody measured.
+        const val K_MIN = 3.0
+        const val K_MAX = 20.0
+        const val KG_MIN = 0.0
+        const val KG_MAX = 12.0
+        const val TAU_MIN = 15.0
+        const val TAU_MAX = 150.0
+        const val THETA_MAX = 25
+
+        /** RLS forgetting at 1 Hz: an effective memory of about 200 learning
+         *  seconds, so a slow drift ends up in c instead of in K. */
+        const val LAMBDA = 0.995
+
+        /** How long the residual that picks τ and θ remembers. Longer than
+         *  the fit's own memory, so the choice does not flap with each step. */
+        const val SELECT_LAMBDA = 0.999
+
+        /** The belt must have been moving this long before anything counts.
+         *  The start of a walk is a step from standing to walking, and the
+         *  heart's answer to that is not the linear one this model describes
+         *  — it is not evidence about the gain at walking pace. */
+        const val SETTLE_SEC = 60
+
+        /** How long after a change of speed or grade the pulse is still
+         *  answering it, and therefore still teaching anything about the gain
+         *  or the lag. A long steady stretch teaches nothing about K, and RLS
+         *  fed nothing but a constant input winds itself up. */
+        const val EXCITE_SEC = 180
+
+        /** Learning seconds a change needs behind it before it counts as an
+         *  event. Changes inside that window merge: a run of SPEED+ presses is
+         *  one thing the heart was asked to answer, not ten. */
+        const val CREDIT_SEC = 30
+
+        /** Smallest change of the 1 s mean that is a change. Under the zone
+         *  loop's 0.2 km/h step, over the belt's own jitter. */
+        const val SPEED_EVENT_KPH = 0.15
+        const val GRADE_EVENT_PCT = 0.5
+
+        /** Below this many events a walk is not merged into the stored model. */
+        const val MIN_EVENTS = 3
+
+        /** Learning seconds before the bank's choice is believed over the prior. */
+        const val MIN_UPDATES = 60
+
+        /**
+         * The ceiling on accumulated confidence, in events.
+         *
+         * Without one the stored model would freeze: after a year of walks,
+         * one more walk would be a rounding error against it, and a walker
+         * who got fitter — whose K genuinely fell — would never see the
+         * console notice. Capped here, every qualifying walk is still worth at
+         * least an eighth of the answer.
+         */
+        const val CONF_CAP = 20.0
+
+        /** Per-second pulse noise the watch is assumed to have, bpm. Sets the
+         *  scale of the prior and the yardstick a walk's fit quality is read
+         *  against. */
+        const val NOISE_SD = 1.5
+
+        /** How hard c is nudged towards the pulse in a steady stretch, per
+         *  second. About a minute's time constant: it follows drift and does
+         *  not chase noise. */
+        private const val C_NUDGE = 0.02
+
+        private const val PRIOR_K_SD = 4.0
+        private const val PRIOR_KG_SD = 2.0
+        private const val PRIOR_C_SD = 30.0
+
+        /**
+         * Prior spread of the drift term, bpm per minute.
+         *
+         * Cardiac drift is real — a steady walk creeps up something like
+         * five to fifteen beats an hour — and without a term for it the fit
+         * found somewhere else to put it. Against a simulated heart that
+         * drifted 0.15 bpm/min, every preset came back with τ_up and θ short:
+         * 40 for 45, 68 for 80, 88 for 120. The noiseless, driftless heart was
+         * recovered exactly on the grid, and so was a noisy one with no drift,
+         * so it was the drift and only the drift. A τ that is too short is the
+         * dangerous direction for phase 2 — it believes the last move has
+         * shown when it has not — so the trend is modelled rather than
+         * tolerated. Like c it is today's, and never stored.
+         */
+        private const val PRIOR_DRIFT_SD = 0.5
+
+        /** Parameters per member: K, Kg, c, drift. */
+        private const val NP = 4
+
+        /** τ candidates, roughly geometric across the bounds. The walker's
+         *  own stored τ_up and τ_down are added to these. */
+        private val BASE_TAUS = doubleArrayOf(15.0, 22.0, 30.0, 40.0, 52.0, 68.0, 88.0, 115.0, 150.0)
+        private val BASE_THETAS = intArrayOf(0, 5, 10, 15, 20, 25)
+
+        /** History kept for the longest dead time, with room. */
+        private const val RING = 32
+
+        /** A gap in the samples longer than this re-seats the filters rather
+         *  than replaying it. */
+        private const val MAX_GAP_SEC = 30
+
+        /**
+         * Merge a walk into what the console already knew about this walker.
+         *
+         * Returns the new stored model, or null for "nothing to keep": a
+         * guest, whom the console must not remember — tapping GUEST is not
+         * agreeing to be modelled — or a walk with fewer than [MIN_EVENTS]
+         * changes of pace behind its estimate.
+         *
+         * A weighted average. The walk is weighted by its events and by how
+         * well it fitted, the stored model by its accumulated confidence, and
+         * each parameter only by the events that could teach it: a walk with no
+         * hill in it says nothing about Kg, and a walk that never slowed down
+         * says nothing about τ_down, so neither moves them.
+         */
+        fun endOfWalk(stored: Stored, est: Estimate, guest: Boolean): Stored? {
+            if (guest) return null
+            if (!est.learned || est.events < MIN_EVENTS) return null
+            val q = quality(est.rms)
+            fun mix(old: Double, new: Double, wOld: Double, wNew: Double) =
+                if (wNew <= 0.0) old else (old * wOld + new * wNew) / (wOld + wNew)
+            val wK = est.events * q
+            val wUp = est.upEvents * q
+            val wDown = est.downEvents * q
+            val wG = est.gradeEvents * q
+            val cK = Math.min(stored.conf, CONF_CAP)
+            val cUp = Math.min(stored.confUp, CONF_CAP)
+            val cDown = Math.min(stored.confDown, CONF_CAP)
+            val cG = Math.min(stored.confGrade, CONF_CAP)
+            return Stored(
+                k = mix(stored.k, est.k, cK, wK),
+                kg = mix(stored.kg, est.kg, cG, wG),
+                tauUp = mix(stored.tauUp, est.tauUp, cUp, wUp),
+                tauDown = mix(stored.tauDown, est.tauDown, cDown, wDown),
+                theta = mix(stored.theta, est.theta, cK, wK),
+                walks = stored.walks + 1,
+                conf = Math.min(cK + wK, CONF_CAP),
+                confUp = Math.min(cUp + wUp, CONF_CAP),
+                confDown = Math.min(cDown + wDown, CONF_CAP),
+                confGrade = Math.min(cG + wG, CONF_CAP),
+            )
+        }
+
+        /** 1 for a fit as clean as the watch allows, down to a quarter for one
+         *  that explained the pulse badly — a strap on loose, a walker who
+         *  stopped to answer the door. */
+        fun quality(rms: Double): Double {
+            if (rms <= 0.0) return 1.0
+            val r = (2.0 * NOISE_SD) / rms
+            return (r * r).coerceIn(0.25, 1.0)
+        }
+    }
+
+    /**
+     * What the console keeps about one walker's heart, between walks.
+     *
+     * A summary, not a time series: five numbers and how much they are
+     * believed. The decision that the heart-rate trace stays in memory and is
+     * never written down is untouched by this.
+     */
+    data class Stored(
+        val k: Double = PRIOR_K,
+        val kg: Double = PRIOR_KG,
+        val tauUp: Double = PRIOR_TAU,
+        val tauDown: Double = PRIOR_TAU,
+        val theta: Double = PRIOR_THETA,
+        /** Walks merged in. What the settings page says "learned from". */
+        val walks: Int = 0,
+        /** Accumulated confidence, in events, for K and θ ... */
+        val conf: Double = 0.0,
+        /** ... for τ_up ... */
+        val confUp: Double = 0.0,
+        /** ... for τ_down ... */
+        val confDown: Double = 0.0,
+        /** ... and for Kg. */
+        val confGrade: Double = 0.0,
+    ) {
+        /** Inside the bounds this class believes. A stored model that is not —
+         *  hand-edited preferences, a future version's wider range — is
+         *  ignored in favour of the textbook prior rather than trusted. */
+        fun sane(): Boolean =
+            k in K_MIN..K_MAX && kg in KG_MIN..KG_MAX &&
+                tauUp in TAU_MIN..TAU_MAX && tauDown in TAU_MIN..TAU_MAX &&
+                theta >= 0.0 && theta <= THETA_MAX
+
+        companion object {
+            val PRIOR = Stored()
+        }
+    }
+
+    /** The walk's current answer, in the stored model's terms. */
+    class Estimate(
+        val k: Double,
+        val kg: Double,
+        val tauUp: Double,
+        val tauDown: Double,
+        val theta: Double,
+        /** Changes of speed or grade with the pulse behind them. */
+        val events: Int,
+        val upEvents: Int,
+        val downEvents: Int,
+        val gradeEvents: Int,
+        /** RMS a-priori error of the chosen member, bpm. */
+        val rms: Double,
+        /** False while the answer is still the prior's. */
+        val learned: Boolean,
+    )
+
+    /**
+     * Everything [HrPredictor] needs to run the chosen member forward: its
+     * parameters, its filter states, and the inputs it has seen but not yet
+     * answered — the last θ seconds of belt, oldest first.
+     */
+    class Fit(
+        val k: Double,
+        val kg: Double,
+        val c: Double,
+        val tauUp: Double,
+        val tauDown: Double,
+        val theta: Int,
+        val zU: Double,
+        val zG: Double,
+        val pendingU: DoubleArray,
+        val pendingG: DoubleArray,
+    )
+
+    // --- the bank -------------------------------------------------------------
+
+    private val p0K: Double
+    private val p0Kg: Double
+    private val p0C: Double
+
+    private val n: Int
+    private val tauUpOf: DoubleArray
+    private val tauDownOf: DoubleArray
+    private val thetaOf: IntArray
+    private val aUp: DoubleArray
+    private val aDown: DoubleArray
+    private val zu: DoubleArray
+    private val zg: DoubleArray
+    /** K, Kg, c, drift per member — [NP] apiece. */
+    private val th: DoubleArray
+    /** NP×NP covariance per member, row-major. */
+    private val cov: DoubleArray
+    private val res: DoubleArray
+    /** Variance caps, one per parameter — see [antiWindup]. */
+    private val caps: DoubleArray
+
+    // Scratch for the update, so a second of learning allocates nothing.
+    private val phi = DoubleArray(NP)
+    private val q = DoubleArray(NP)
+    private val gain = DoubleArray(NP)
+
+    init {
+        val base = if (prior.sane()) prior else Stored.PRIOR
+        val noiseVar = NOISE_SD * NOISE_SD
+        // A walker the console has learned is held to their own numbers more
+        // tightly than a stranger is held to the textbook's.
+        p0K = PRIOR_K_SD * PRIOR_K_SD / (1.0 + base.conf / 3.0) / noiseVar
+        p0Kg = PRIOR_KG_SD * PRIOR_KG_SD / (1.0 + base.confGrade / 3.0) / noiseVar
+        p0C = PRIOR_C_SD * PRIOR_C_SD / noiseVar
+
+        val tausU = (BASE_TAUS.toList() + base.tauUp).distinct()
+        val tausD = (BASE_TAUS.toList() + base.tauDown).distinct()
+        val thetaPrior = Math.round(base.theta).toInt().coerceIn(0, THETA_MAX)
+        val thetas = (BASE_THETAS.toList() + thetaPrior).distinct()
+
+        // Sorted by distance from the prior, so member 0 *is* the prior and
+        // so that exact ties — every τ_down on a walk that never slowed down
+        // predicts identically — fall to whichever is closest to what was
+        // already believed rather than to whichever the loop met first.
+        class M(val tu: Double, val td: Double, val d: Int, val dist: Double)
+        val ms = mutableListOf<M>()
+        for (tu in tausU) for (td in tausD) for (d in thetas) {
+            val dist = Math.abs(Math.log(tu / base.tauUp)) +
+                Math.abs(Math.log(td / base.tauDown)) +
+                Math.abs(d - base.theta) / 10.0
+            ms += M(tu, td, d, dist)
+        }
+        ms.sortBy { it.dist }
+
+        n = ms.size
+        tauUpOf = DoubleArray(n) { ms[it].tu }
+        tauDownOf = DoubleArray(n) { ms[it].td }
+        thetaOf = IntArray(n) { ms[it].d }
+        aUp = DoubleArray(n) { 1.0 - Math.exp(-1.0 / ms[it].tu) }
+        aDown = DoubleArray(n) { 1.0 - Math.exp(-1.0 / ms[it].td) }
+        zu = DoubleArray(n)
+        zg = DoubleArray(n)
+        th = DoubleArray(n * NP)
+        cov = DoubleArray(n * NP * NP)
+        res = DoubleArray(n)
+        caps = doubleArrayOf(p0K, p0Kg, p0C, PRIOR_DRIFT_SD * PRIOR_DRIFT_SD / noiseVar)
+        for (m in 0 until n) {
+            th[m * NP] = base.k
+            th[m * NP + 1] = base.kg
+            for (i in 0 until NP) cov[m * NP * NP + i * NP + i] = caps[i]
+        }
+    }
+
+    // --- the 1 Hz history -------------------------------------------------------
+
+    private val uHist = DoubleArray(RING)
+    private val gHist = DoubleArray(RING)
+    private val hrHist = DoubleArray(RING)
+    private var sec = 0L            // seconds processed
+    private var started = false
+    private var cReady = false
+
+    // The second currently being binned out of the 5 Hz poll.
+    private var binSec = Long.MIN_VALUE
+    private var binU = 0.0
+    private var binG = 0.0
+    private var binN = 0
+    private var binHr = 0.0
+    private var binHrN = 0
+    private var binMoving = true
+
+    private var movingSecs = 0
+    private var uRef = 0.0
+    private var gRef = 0.0
+    private var excitedUntil = -1L
+    private var updates = 0
+
+    private var pendingUp = false
+    private var pendingDown = false
+    private var pendingGrade = false
+    private var pendingCredit = 0
+
+    var events = 0
+        private set
+    var upEvents = 0
+        private set
+    var downEvents = 0
+        private set
+    var gradeEvents = 0
+        private set
+
+    /**
+     * One frame of the poll loop.
+     *
+     * Binned into 1 s means, because a heart has nothing to say at 5 Hz that
+     * it does not say at 1 Hz and the noise averages down. A pulse of 0 is no
+     * reading and is left out of the mean — the console-wide rule — and a
+     * second with no reading in it at all still advances the filters, because
+     * the belt went on moving whether or not the strap was listening.
+     *
+     * @param kph     the belt as measured, which is what the walker's legs
+     *                and heart are answering, rather than the setpoint.
+     * @param moving  the belt is running and the walk is one the console may
+     *                learn from: not paused, safety key in.
+     * @return true when a second was completed, so the caller can do its
+     *         once-a-second work off the back of it.
+     */
+    fun sample(nowMs: Long, pulse: Int, kph: Double, grade: Double, moving: Boolean): Boolean {
+        // elapsedRealtime, so never negative and plain division floors.
+        val s = nowMs / 1000L
+        var ticked = false
+        if (binSec != Long.MIN_VALUE && s != binSec && binN > 0) {
+            val u = binU / binN
+            val g = binG / binN
+            val hr = if (binHrN > 0) binHr / binHrN else 0.0
+            step(u, g, hr, binMoving)
+            ticked = true
+            // A gap: replay it with the belt as it was and no pulse, up to a
+            // point; past that, the filters are re-seated where the belt is
+            // now rather than marched through a minute of guesswork.
+            val missing = s - binSec - 1
+            if (missing in 1..MAX_GAP_SEC) {
+                for (i in 0 until missing) step(u, g, 0.0, binMoving)
+            } else if (missing > MAX_GAP_SEC) {
+                started = false
+                movingSecs = 0
+            }
+        }
+        if (s != binSec) {
+            binSec = s
+            binU = 0.0; binG = 0.0; binN = 0
+            binHr = 0.0; binHrN = 0
+            binMoving = true
+        }
+        binU += kph
+        binG += grade
+        binN++
+        if (pulse > 0) { binHr += pulse; binHrN++ }
+        if (!moving) binMoving = false
+        return ticked
+    }
+
+    private fun step(u: Double, g: Double, hr: Double, moving: Boolean) {
+        if (!started) {
+            for (i in 0 until RING) { uHist[i] = u; gHist[i] = g; hrHist[i] = 0.0 }
+            for (m in 0 until n) { zu[m] = u; zg[m] = g }
+            uRef = u; gRef = g
+            started = true
+        }
+        val idx = (sec % RING).toInt()
+        uHist[idx] = u
+        gHist[idx] = g
+        hrHist[idx] = hr
+
+        movingSecs = if (moving) movingSecs + 1 else 0
+        val settled = movingSecs > SETTLE_SEC
+
+        // What counts as a change. Only once the belt has settled: before
+        // that, the reference simply follows, so the walk's own start — and a
+        // resume from pause — is not mistaken for a lesson.
+        if (settled) {
+            val du = u - uRef
+            val dg = g - gRef
+            val sp = Math.abs(du) >= SPEED_EVENT_KPH
+            val gr = Math.abs(dg) >= GRADE_EVENT_PCT
+            if (sp || gr) {
+                if (sp && du > 0) pendingUp = true
+                if (sp && du < 0) pendingDown = true
+                if (gr) pendingGrade = true
+                pendingCredit = 0
+                if (sp) uRef = u
+                if (gr) gRef = g
+                excitedUntil = sec + EXCITE_SEC
+            }
+        } else {
+            uRef = u; gRef = g
+        }
+
+        val learn = hr > 0.0 && settled && sec < excitedUntil
+
+        // The drift term's regressor: minutes into this model's walk.
+        val minutes = sec / 60.0
+
+        if (hr > 0.0 && !cReady) {
+            for (m in 0 until n) {
+                val o = m * NP
+                th[o + 2] = hr - th[o] * zu[m] - th[o + 1] * zg[m]
+            }
+            cReady = true
+        }
+
+        if (hr > 0.0 && cReady) {
+            for (m in 0 until n) {
+                val o = m * NP
+                val p = m * NP * NP
+                phi[0] = zu[m]; phi[1] = zg[m]; phi[2] = 1.0; phi[3] = minutes
+                var yhat = 0.0
+                for (i in 0 until NP) yhat += th[o + i] * phi[i]
+                val e = hr - yhat
+                if (learn) {
+                    // q = P·φ, gain = q / (λ + φᵀq)
+                    var den = LAMBDA
+                    for (i in 0 until NP) {
+                        var s = 0.0
+                        for (j in 0 until NP) s += cov[p + i * NP + j] * phi[j]
+                        q[i] = s
+                        den += phi[i] * s
+                    }
+                    for (i in 0 until NP) {
+                        gain[i] = q[i] / den
+                        th[o + i] += gain[i] * e
+                    }
+                    // P = (P − gain·qᵀ) / λ. Symmetric because P is; written
+                    // out in full rather than mirrored, at this size it is
+                    // cheaper than being clever.
+                    for (i in 0 until NP) for (j in 0 until NP) {
+                        cov[p + i * NP + j] = (cov[p + i * NP + j] - gain[i] * q[j]) / LAMBDA
+                    }
+                    antiWindup(p)
+                    res[m] = SELECT_LAMBDA * res[m] + (1.0 - SELECT_LAMBDA) * e * e
+                } else {
+                    th[o + 2] += C_NUDGE * e
+                }
+            }
+            if (learn) {
+                updates++
+                if (pendingUp || pendingDown || pendingGrade) {
+                    pendingCredit++
+                    if (pendingCredit >= CREDIT_SEC) {
+                        // A grade-only change is an event for Kg; it is
+                        // not one for K and θ, which are about speed.
+                        if (pendingUp || pendingDown) events++
+                        if (pendingUp) upEvents++
+                        if (pendingDown) downEvents++
+                        if (pendingGrade) gradeEvents++
+                        pendingUp = false; pendingDown = false; pendingGrade = false
+                    }
+                }
+            }
+        }
+
+        // Advance every member's filters by the input its own θ says has
+        // only now reached the heart.
+        for (m in 0 until n) {
+            val d = thetaOf[m]
+            val j = (((sec - d) % RING + RING) % RING).toInt()
+            val ui = uHist[j]
+            val gi = gHist[j]
+            zu[m] += (if (ui > zu[m]) aUp[m] else aDown[m]) * (ui - zu[m])
+            zg[m] += (if (gi > zg[m]) aUp[m] else aDown[m]) * (gi - zg[m])
+        }
+        sec++
+    }
+
+    /**
+     * Keep the covariance from winding up along a direction nothing is
+     * teaching — grade on a flat walk, most commonly — by capping each
+     * variance at its prior. Row and column are scaled together, which keeps
+     * the matrix a covariance.
+     */
+    private fun antiWindup(p: Int) {
+        for (i in 0 until NP) {
+            val d = cov[p + i * NP + i]
+            if (d > caps[i]) {
+                val s = Math.sqrt(caps[i] / d)
+                for (j in 0 until NP) {
+                    cov[p + i * NP + j] *= s
+                    cov[p + j * NP + i] *= s
+                }
+            }
+        }
+    }
+
+    private fun eligible(m: Int): Boolean {
+        val k = th[m * NP]
+        val kg = th[m * NP + 1]
+        return k in K_MIN..K_MAX && kg in KG_MIN..KG_MAX
+    }
+
+    /**
+     * The member currently believed, or -1 when the best fit is outside the
+     * bounds and the prior has to stand.
+     *
+     * The best member *overall*, and only then checked. Picking the best of
+     * the in-bounds members instead is clamping by another route: a heart
+     * with a real K of 25 came back as 19.5 from whichever wrong τ and θ
+     * happened to squeeze its gain under the limit — believed, and wrong in
+     * three parameters rather than one.
+     */
+    private fun best(): Int {
+        if (updates < MIN_UPDATES) return 0
+        var bi = 0
+        var bv = Double.MAX_VALUE
+        for (m in 0 until n) {
+            if (res[m] < bv) { bv = res[m]; bi = m }
+        }
+        return if (eligible(bi)) bi else -1
+    }
+
+    /** Whether there has been a pulse long enough for the model to be tied
+     *  to this walk at all. */
+    val hasPulse: Boolean get() = cReady
+
+    /** Learning seconds so far this walk. */
+    val learningSeconds: Int get() = updates
+
+    /**
+     * The mean of the last few seconds of pulse, or 0 when the strap has not
+     * said enough lately to mean anything — the "no reading" of everything
+     * else in this console.
+     */
+    fun recentHr(): Int {
+        if (!started) return 0
+        var sum = 0.0
+        var nn = 0
+        for (i in 1..5) {
+            if (sec - i < 0) break
+            val v = hrHist[(((sec - i) % RING + RING) % RING).toInt()]
+            if (v > 0.0) { sum += v; nn++ }
+        }
+        if (nn < 2) return 0
+        return Math.round(sum / nn).toInt()
+    }
+
+    fun estimate(): Estimate {
+        val b = best()
+        val learned = b >= 0 && updates >= MIN_UPDATES
+        val m = if (b >= 0) b else 0
+        val base = if (prior.sane()) prior else Stored.PRIOR
+        val ok = b >= 0
+        return Estimate(
+            k = if (ok) th[m * NP] else base.k,
+            kg = if (ok) th[m * NP + 1] else base.kg,
+            tauUp = tauUpOf[m],
+            tauDown = tauDownOf[m],
+            theta = thetaOf[m].toDouble(),
+            events = events,
+            upEvents = upEvents,
+            downEvents = downEvents,
+            gradeEvents = gradeEvents,
+            rms = if (learned) Math.sqrt(res[m] / (1.0 - Math.pow(SELECT_LAMBDA, updates.toDouble()))) else 0.0,
+            learned = learned,
+        )
+    }
+
+    /** The chosen member, ready to be run forward — or null before the
+     *  first second has been seen. */
+    fun fit(): Fit? {
+        if (!started || !cReady) return null
+        val b = best()
+        val m = if (b >= 0) b else 0
+        val base = if (prior.sane()) prior else Stored.PRIOR
+        val d = thetaOf[m]
+        // The inputs this member has recorded but not yet fed its filter:
+        // seconds sec−d .. sec−1, oldest first.
+        val pu = DoubleArray(d)
+        val pg = DoubleArray(d)
+        for (i in 0 until d) {
+            val j = (((sec - d + i) % RING + RING) % RING).toInt()
+            pu[i] = uHist[j]
+            pg[i] = gHist[j]
+        }
+        return Fit(
+            k = if (b >= 0) th[m * NP] else base.k,
+            kg = if (b >= 0) th[m * NP + 1] else base.kg,
+            c = th[m * NP + 2],
+            tauUp = tauUpOf[m],
+            tauDown = tauDownOf[m],
+            theta = d,
+            zU = zu[m],
+            zG = zg[m],
+            pendingU = pu,
+            pendingG = pg,
+        )
+    }
+}

@@ -1,0 +1,396 @@
+# Predictive heart-rate zone control — plan
+
+**Branch:** `hr-predictive-zones` (off `heart-rate-zones` at `df20a1a`)  
+**Started:** 24 November 2026  
+**Status:** Phase 1 built and unit-tested (24 Nov 2026). Not yet deployed
+or walked. See "Phase 1 — as built" below.
+
+## Context
+
+Zone targeting (`ZoneControl.kt`, phase 3 of `heart-rate-zones`) decides
+each move from the heart rate as it is now. Every 20 s it compares a
+10 s mean pulse with the target zone and steps the belt by 0.2 km/h for
+each zone of distance, up to 0.6 km/h. HR takes about 30–90 s to answer a
+change in speed. So while the walker is below the zone the loop keeps
+adding steps (up to 1.8 km/h a minute) before the heart has answered any
+of them. By the time HR enters the zone, the belt is far faster than the
+zone needs. HR then keeps climbing through the zone, and the loop only
+starts braking once the averaged pulse is already above the top.
+
+That is the owner's complaint: near-sprint speeds on the way up, then a
+late overshoot past the zone maximum. The 23 Sept retune (proportional
+step) made the climb faster and the overshoot worse.
+
+**Goal:**
+- Act on where HR is *going*, not where it is.
+- Base that prediction on a model of each walker's own heart.
+- Learn the model on the console from every run, and let it mature
+  across runs.
+
+**Owner decisions (24 Nov 2026):**
+- **Aim at the zone middle.** The whole zone is the hold band. This
+  reverses the 23 Sept "stop at the boundary" decision on purpose.
+- **A per-walker "max auto speed" ceiling.** Shows AT LIMIT when reached.
+- **No Home Assistant or CSV pipeline.** The model is built and kept on
+  the treadmill, per walker, from data gathered during each run.
+
+**Working agreement (from `claudeDesign/HEART_RATE_ZONES.md`):**
+- Work in phases.
+- Walk each phase on the treadmill before starting the next.
+- Commit messages are prose, give the reasoning, and say what was tested.
+- Run `tools/ui-test.sh all` before every deploy.
+- All judgement about when the belt moves stays in pure, unit-tested
+  Kotlin.
+
+## Branch
+
+```sh
+cd /data/docker/testing/strideApp-main
+git switch -c hr-predictive-zones heart-rate-zones   # local == origin, df20a1a
+```
+
+The branch comes off `heart-rate-zones`, not `main`, because zone
+control exists only there. Phase 4 of that plan (zone presets) is paused
+until this lands, so it reuses the new controller. Add a "Predictive
+control" section to `claudeDesign/HEART_RATE_ZONES.md`, and point
+`CLAUDE.md` "Active work" at this branch.
+
+---
+
+## The model
+
+The per-walker model is a heart that responds to belt speed after a
+delay (first-order plus dead time), with incline as a second input:
+
+`HR[k+1] = a·HR[k] + b·kph[k−d] + g·grade[k−d] + c`
+
+This is evaluated at 1 Hz, using the 1 s mean of the 5 Hz poll.
+
+| Parameter | Meaning | Kept where |
+|---|---|---|
+| τ = −1 s / ln a | how fast HR responds (separate τ_up and τ_down) | **persisted per walker** |
+| K = b / (1−a) | bpm per km/h at steady state | **persisted per walker** |
+| Kg = g / (1−a) | bpm per % grade | **persisted per walker** |
+| θ = d seconds | dead time, including watch Bluetooth latency | **persisted per walker** |
+| c (offset) | today's baseline: fitness, fatigue, caffeine, drift | **this walk only**, re-learned each run |
+
+### How it learns during a run (`HrModel.kt`, pure)
+
+- **Fitting method:** recursive least squares (RLS), with a forgetting
+  factor of about 0.995 (an effective memory of a few minutes), so
+  cardiac drift is absorbed into c.
+- **Dead time:** a small bank of RLS fits runs side by side at
+  d ∈ {0, 5, 10, 15, 20, 25} s. The one with the lowest residual
+  supplies θ.
+- **When it learns:** only when there is a real pulse (0 = no reading,
+  the console-wide rule), the belt is moving, and the speed or grade has
+  actually changed recently. A long steady stretch teaches nothing about
+  gain, and RLS goes unstable without changes in its inputs. Each
+  speed change, manual or automatic, counts as one learning event.
+- **Priors:** the stored walker model, or textbook defaults for a new
+  walker or guest (K≈8 bpm per km/h, τ≈45 s, θ≈10 s). The fit starts
+  from the prior, so early predictions are sensible.
+- **Bounds:** K 3–20, τ 15–150 s, θ 0–25 s. Out-of-range fits are
+  discarded, never clamped into use.
+
+### How it matures across runs
+
+At the end of a walk, in `resetSession` / summary:
+- If the walk contained at least N learning events (about 3 speed changes
+  with HR present), merge the walk's estimate into the stored one.
+- **Merge rule:** a weighted average.
+  - weight = this walk's confidence (learning events, fit residual)
+    against the stored model's accumulated confidence.
+  - The stored confidence is capped, so the model still adapts as
+    fitness changes over months and is never frozen.
+- Stored in `Settings.Person` as a few numbers, plus `hrModelWalks`
+  (number of walks merged) and `hrModelConfidence`.
+- This is a summary, not a time series, so the "HR trace stays in
+  memory" decision is untouched.
+- **Guests:** learn during the walk, never persist.
+- **Settings UI:** in the "Who walks" card, show "Heart-rate model:
+  learned from N walks" and a **Reset** button. Reset is refused while
+  the belt is moving, like `setPersonMaxHr`.
+
+---
+
+## Phase 1 — Simulator, model and predictor (watch-only: belt behaviour unchanged)
+
+### `HrPlant` (test source)
+
+A simulated heart: FOPDT with separate τ_up and τ_down, dead time, an
+incline term, about ±3 bpm noise, slow drift and scripted dropouts.
+- Presets: nominal, slow/fast, and low/high gain.
+- `ZoneControlTest.walk()` feeds pulse as a function of time only, so it
+  can't show overshoot. The plant closes the loop.
+
+### Characterisation test
+
+Run today's `ZoneControl` against `HrPlant` and confirm it reproduces the
+complaint: peak speed far above what the zone needs, and HR peaking above
+the ceiling. Kept as the "before" metrics.
+
+### `HrModel.kt`
+
+The RLS bank, priors, bounds, learning gate, and the end-of-walk merge.
+
+### `HrPredictor.kt`
+
+Drives the model forward from the walker's commanded-speed history:
+- `predictedEq()` is the HR the current speed and grade will settle at.
+  It is the measured HR plus the response still "in the pipe" from
+  changes already made, so model error is corrected by the measured term.
+- `predictedAt(horizonSec)` is the HR at a given horizon.
+- No reading means "cannot predict", the same rule as
+  `HrZones.zoneOf() == -1`.
+
+### Wiring (shadow)
+
+- `MainActivity.driveZone()` / the poll loop feeds the model on every
+  walk with a pulse, zone targeting on or off. Manual walks teach it
+  too.
+- Logs `zone: model K=… τ=… θ=… eq=… now=…`.
+- Puts `hrPredicted` on the frame, so the HUD can draw it in Phase 2.
+- The old controller still drives the belt.
+
+### Persistence
+
+- `Settings.Person` fields and the end-of-walk merge.
+- Logs the before/after model at the end of each walk.
+
+### Tests
+
+- **Model recovery:** RLS recovers K, τ and θ of every `HrPlant` preset
+  within tolerance from a scripted walk with 3–4 speed steps.
+- **No learning from bad data:** none from a flat walk, none from
+  dropouts.
+- **Merge:** converges over simulated walks and still adapts when the
+  plant changes.
+- **Guests** are never persisted.
+- **Predictor accuracy:** after about θ+τ/2.
+
+### Walk gate
+
+2–3 normal walks with the watch on, with a few deliberate speed changes.
+- logcat shows the model converging to stable K, τ and θ.
+- Settings shows "learned from N walks".
+- The logged `eq` leads the actual pulse and lands within a few bpm of
+  where it settles.
+
+### Phase 1 — as built (24 Nov 2026)
+
+**Files:**
+- `HrModel.kt`, `HrPredictor.kt`: new.
+- `Settings.Person.hrModel`, with `hrModelJson`/`hrModelFrom` and `setHrModel`.
+- `Snapshot.hrPredicted`.
+- `MainActivity.feedHrModel` / `mergeHrModel` and `Bridge.resetPersonHrModel`.
+- The "Heart-rate model" row in the person editor.
+
+**Tests:** `HrPlant`, `HrModelTest` (12), `HrPredictorTest` (5) and
+`ZoneControlPlantTest` (3). 99 tests in all, passing.
+
+**Where the build differs from the plan above, and why:**
+
+1. **The fit is a bank of fixed-pole filters, not RLS over `a` and `b`.**
+   - It is the same FOPDT model and the same persisted parameters.
+   - Equation-error RLS on `HR[k+1] = a·HR[k] + …` is biased when `a` is
+     about 0.98 and the pulse is noisy. It reports a heart that is too
+     quick, which is the dangerous error for phase 2.
+   - So every (τ_up, τ_down, θ) on a grid runs its own speed and grade
+     filters. RLS fits K, Kg and c inside each one, where the fit is
+     linear and unbiased. The member with the lowest a-priori residual
+     supplies τ and θ.
+   - The grid is about 700 members of 4×4 RLS, run at 1 Hz.
+   - A side benefit: dropouts are free. The filters run on belt speed,
+     which is always known, so only the learning pauses.
+2. **A per-walk drift term (bpm/min) sits beside c.** Without it, cardiac
+   drift biased every τ_up and θ short.
+   - The simulated heart drifted 0.15 bpm/min, and the fit returned
+     τ_up 40 for 45, 68 for 80, and 88 for 120.
+   - A noiseless, driftless heart was recovered exactly, and so was a
+     noisy heart without drift.
+   - Like c, the drift term is never stored.
+3. **The best member overall is chosen, and then checked against the
+   bounds.** Choosing the best in-bounds member instead is clamping by
+   another route: a heart with K = 25 came back as 19.5.
+4. **Learning starts once the belt has moved for 60 s.** The step from
+   standing to walking is not the linear response the model describes.
+5. **Events.** A change only counts as a learning event after 30 s of
+   learning with a pulse behind it. Changes inside that window merge, so a
+   run of SPEED+ presses is one event.
+   - **Under the phase 3 loop's 20 s steps, an automatic ramp counts as one
+     event.** Manual changes are what the walk gate needs.
+   - Each parameter is merged only by the events that can teach it:
+     - up changes teach τ_up;
+     - down changes teach τ_down;
+     - grade changes teach Kg.
+6. **The model learns from the setpoint, not from `beltKph`.** The board
+   reports 0.00 for its actual speed, and the odometer estimate wanders
+   when the deck tilts.
+7. **Kg prior is 3 bpm per %, bounded 0–12.** The plan gave no figure for
+   either.
+
+**The characterisation found something the plan did not expect.** The
+phase 3 loop does **not** reproduce the complaint on the textbook heart (τ
+45 s, θ 10 s):
+- it overshoots the speed by about 0.5 km/h;
+- the pulse stays under the ceiling;
+- this matches the 23 September walk.
+
+A sweep found the complaint appears from about τ 90 s and θ 20 s upwards.
+`HrPlant.sluggish` (τ 120/90 s, θ 20 s) is therefore the "before" heart:
+- 3.5 km/h, zone 1 → target 3;
+- peak 8.1 km/h, against the 6.4 km/h the zone needs;
+- pulse peaks at 155 against a ceiling of 153.
+
+`ZoneControlPlantTest` pins this, and also pins that the textbook heart does
+*not* overshoot. **Phase 2 has to be tuned on the slow presets, not the
+nominal one.** The first walk logs will show which τ the owner really has.
+
+**Known limit:**
+- τ resolves to the nearest grid step, and on fast hearts the fit tends to
+  land one step short (40 for 45).
+- The heart that matters, the sluggish one, is recovered exactly: 115/88 s
+  and θ 20 s, against a truth of 120/90 s and 20 s.
+- Phase 2's "should have shown" wait (θ + τ/2) should still carry a margin.
+- If the owner's τ exceeds the 150 s bound, every fit is discarded, and the
+  log says "(prior)" for the whole walk. That would be the first thing to
+  look at.
+
+**What to look for in logcat** (`logcat -d -s Stride:I | grep 'zone: model'`):
+- every 10 s: `zone: model K=… τ=up/down θ=… Kg=… eq=… now=… events=… learning=…s`;
+- `(prior)` until 60 s of learning;
+- one `zone: model end of walk …` line when the summary appears, with the
+  stored model before and after, or the reason it was not merged.
+
+---
+
+## Phase 2 — Predictive controller (rewrites the decision inside `ZoneControl.decide`)
+
+Keep the class, its pure signature style and every existing hold:
+- strap dropout holds (from the instantaneous pulse);
+- the belt is never started or stopped;
+- pause, warm-up, cool-down and the safety key re-arm the dwell;
+- manual override and RESUME (`zoneTakenByHand`, `reset`);
+- `atLimit`;
+- clamping through `paceKph()`.
+
+Only the "how much and when" changes.
+
+### Aim and hold
+
+- **Aim** = the middle bpm of the target zone, from `HrZones.floors`.
+  Zone 5's top is `hrMax`, the same as `HrZones.band`.
+- **Hold** while the predicted HR_eq is inside the zone, inset by about
+  2 bpm.
+
+### Move
+
+- Δv = (aim − HR_eq) / K, using the walker's learned K.
+- A cap per move (start at 0.3 km/h, tuned from the simulator).
+- A minimum dwell of 20 s (unchanged).
+- **No new move in the same direction until the last one should have
+  shown** (θ + about τ/2). This is the rule that removes the
+  step-stacking.
+
+### Anticipatory brake
+
+If HR_eq is above the ceiling while measured HR is still below it, slow
+down now. Downward moves may be larger or quicker than upward ones. This
+is a deliberate asymmetry: record it in the decisions table.
+
+### No-answer guard
+
+If the cumulative climb passes about 1.5 km/h with measured HR rising
+less than about 30 % of what the model predicted, freeze upward moves and
+show NO RESPONSE.
+
+This replaces today's worst case of about 6 km/h in 5 minutes. Update the
+figure in `SAFETY.md`, the `ZoneControl` KDoc and the "five minute climb"
+test.
+
+### Low-confidence model
+
+For a new walker or a guest, the controller uses the priors with a
+smaller cap per move, and gets bolder as confidence grows.
+
+### Per-walker max auto speed
+
+- `Person.maxAutoKph` (0 = board max).
+- Settings UI in the walker's units.
+- `driveZone` passes `min(maxKph, maxAutoKph)` as the ceiling.
+- Refused while the belt is moving.
+
+### HUD (`original.html` / `stride-core.js`)
+
+- A predicted-HR ghost marker or arrow on the HR band.
+- The legend line says "heading to 141".
+- A NO RESPONSE badge state.
+- Keep within ES2015 and CSS ceilings, and state explicit heights because
+  of the `button{}` 76 px rule.
+
+### Closed-loop acceptance tests
+
+Targets 2, 3 and 4, from below and from above, across the plant presets,
+with the controller using a model *learned in-sim*:
+- HR never exceeds the zone ceiling on the nominal plant, and by no more
+  than about 4 bpm on the slow, high-gain corner;
+- in the zone within about 4 minutes;
+- peak speed no more than 0.5 km/h above what the zone needs;
+- at most 2 direction reversals in 20 minutes of steady state;
+- the no-answer bound is pinned;
+- the max-auto-speed ceiling is respected and sets `atLimit`.
+
+Print a metrics table with old vs new for the commit message.
+
+### Walk gate
+
+The design doc's phase 3 gate list (gentle ramp, real dwell, immediate
+override, RESUME, strap pull, safety key, logcat reasons), plus:
+- zone 1 → target 3 with no overshoot past the ceiling, and the belt
+  never near sprint speed;
+- max auto speed hit and shown;
+- the model keeps maturing (walk count goes up).
+
+---
+
+## Phase 3 — Retune and record
+
+- Tune the cap per move, the margin, the brake asymmetry and the merge
+  weighting from walk logs.
+- Update `HEART_RATE_ZONES.md`: the decisions table, the
+  new worst case, and the deployment state.
+- Then resume the original Phase 4 (zone presets) on top of this
+  controller.
+
+---
+
+## Critical files
+
+- `console/stride/app/src/main/java/dev/stride/hud/ZoneControl.kt`: the
+  decision rewrite.
+- `.../hud/HrModel.kt`, `.../hud/HrPredictor.kt`: new.
+- `.../hud/MainActivity.kt`: `driveZone()` (around L2735), the poll
+  loop, `resetSession` merge, and frame build (around L3750).
+- `.../hud/Settings.kt`: `Person` model fields, `maxAutoKph`,
+  `Bridge` setters and reset.
+- `.../hud/Session.kt`: `hrPredicted`, `zoneNoResponse`.
+- `assets/ui/stride-settings.js`, `assets/ui/original.html`,
+  `assets/ui/stride-core.js`.
+- `app/src/test/.../ZoneControlTest.kt`, new `HrPlant.kt`,
+  `HrModelTest.kt`, `HrPredictorTest.kt`.
+- `SAFETY.md`, `claudeDesign/HEART_RATE_ZONES.md`, `CLAUDE.md`.
+
+## Verification (every phase)
+
+1. Unit tests, using the Gradle-in-docker command in
+   `HEART_RATE_ZONES.md` ("Build and deploy on this machine"), running
+   `testDebugUnitTest`.
+2. `tools/ui-test.sh all`.
+3. Build: `../stride-build.sh debug`.
+4. Back up first: `../stride-deploy.sh --backup-only`. This matters now
+   that `Settings.Person` gains fields.
+5. Install by hand with adb, because `stride-deploy.sh` never returns.
+6. Check `logcat -d -s Stride:I | grep zone:` for model and decision
+   lines.
+7. Walk the phase gate with the watch on.

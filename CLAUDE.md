@@ -2,6 +2,18 @@
 
 ## Active work
 
+**Branch `hr-predictive-zones`** (off `heart-rate-zones` at `df20a1a`) —
+replaces the reactive zone-targeting decision with a predictive one driven by
+a per-walker heart-rate model learned on the console from every run. Started
+24 November 2026 because the phase 3 loop stacks speed steps faster than the
+heart answers them: it ramps to near-sprint before the zone, then overshoots
+the zone maximum. **Read
+[claudeDesign/HR_PREDICTIVE_CONTROL.md](claudeDesign/HR_PREDICTIVE_CONTROL.md)
+first** — it holds the phases, the owner's decisions (aim at the zone middle,
+per-walker max auto speed, no Home Assistant/CSV pipeline), and the walk gates.
+Phase 4 of `heart-rate-zones` (zone presets) is paused until this lands.
+Everything below still applies.
+
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
 Phases 1, 2 and 3 are complete, deployed and owner-walked. **Phase 4 is next:
 zone-targeted presets, and zone targeting for custom and route runs — the

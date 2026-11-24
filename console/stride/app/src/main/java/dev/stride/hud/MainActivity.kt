@@ -75,6 +75,10 @@ class MainActivity : Activity() {
          *  not settled here and incline is not what was reported broken. */
         const val KPH_STEP = 0.1
 
+        /** How often the heart model is logged during a walk. Often enough to
+         *  watch it converge in `logcat -d`, rarely enough not to bury it. */
+        const val HR_MODEL_LOG_MS = 10_000L
+
         /**
          * What a session is called, now that there is only one kind.
          *
@@ -715,6 +719,27 @@ class MainActivity : Activity() {
 
     /** The loop itself. Pure, unit-tested, and it owns the dwell. */
     private val zoneControl = ZoneControl()
+
+    /**
+     * This walk's model of the walker's heart — see [HrModel] — or null
+     * before the walk has begun.
+     *
+     * Created on the first moving frame from whatever the walker has stored,
+     * and fed on every frame after that, zone targeting on or off: a walk
+     * with SPEED pressed by hand teaches it exactly as well as one the loop
+     * is driving. Phase 1 only *watches* — nothing reads it to move the belt.
+     * Touched only from the poll thread; [resetSession] drops the reference,
+     * which is safe from any thread.
+     */
+    @Volatile private var hrModel: HrModel? = null
+
+    /** The model's settling pulse for this frame, or 0. See Snapshot.hrPredicted. */
+    @Volatile private var hrPredicted = 0
+
+    /** True once this walk has been merged into the walker's stored model,
+     *  so the summary screen's many frames merge it once. */
+    private var hrModelMerged = false
+    private var hrModelLoggedAt = 0L
 
     /** The coach's closing line, asked for near the end and shown on the summary. */
     @Volatile private var summaryLine = ""
@@ -1777,6 +1802,26 @@ class MainActivity : Activity() {
             return cfg.json().toString()
         }
 
+        /**
+         * Forget what the console has learned about somebody's heart.
+         *
+         * Refused once the belt is moving, like [setPersonMaxHr]: the walk in
+         * progress was built on the stored model and will merge into it at the
+         * end, and a model that vanished from under it mid-walk would come
+         * back at the summary as if nothing had been asked.
+         */
+        @JavascriptInterface fun resetPersonHrModel(name: String): String {
+            if (Session.isMoving(session)) {
+                Log.i(TAG, "settings: heart model reset refused, belt is moving")
+                return cfg.json().toString()
+            }
+            cfg.person(name)?.let {
+                cfg.setHrModel(it.id, null)
+                Log.i(TAG, "settings: heart model for $name reset to the textbook prior")
+            }
+            return cfg.json().toString()
+        }
+
         // --- heart rate strap ---
         @JavascriptInterface fun hrScan() {
             // Asking is asynchronous: the dialog is still on screen when this
@@ -2785,6 +2830,94 @@ class MainActivity : Activity() {
     }
 
     /**
+     * Teach this walk's heart model, and merge it into the walker's stored one
+     * when the walk ends.
+     *
+     * Phase 1 of `claudeDesign/HR_PREDICTIVE_CONTROL.md`: shadow only. The
+     * model is fed and logged and its prediction put on the frame, and
+     * [driveZone] carries on deciding exactly as it did. The point of the
+     * phase is to watch the model converge on real walks before anything is
+     * allowed to steer by it.
+     *
+     * Fed in every phase from the first moving frame on — paused frames too,
+     * as a stopped belt, because the heart goes on answering a pause — and
+     * the model itself decides what it may learn from: see [HrModel.sample].
+     *
+     * The merge happens here, on the poll thread, on the first SUMMARY frame,
+     * rather than in [finishWorkout], which can be reached from a WebView
+     * thread while this one is half-way through a sample.
+     */
+    private fun feedHrModel(pulse: Int, kph: Double, grade: Double) {
+        val now = SystemClock.elapsedRealtime()
+        var model = hrModel
+        if (model == null) {
+            if (!Session.isMoving(session)) return
+            val stored = cfg.person(walker)?.hrModel
+            model = HrModel(stored ?: HrModel.Stored.PRIOR)
+            hrModel = model
+            hrModelLoggedAt = now
+            Log.i(TAG, "zone: model for ${walker.ifBlank { "guest" }} starts from " +
+                if (stored != null) "${describe(stored)} (${stored.walks} walks)" else "the textbook prior")
+        }
+
+        if (session == Session.SUMMARY) {
+            hrPredicted = 0
+            if (!hrModelMerged) { hrModelMerged = true; mergeHrModel(model) }
+            return
+        }
+        if (session == Session.WELCOME) { hrPredicted = 0; return }
+
+        val moving = Session.isMoving(session) && !dmk && kph > 0.0
+        val ticked = model.sample(now, pulse, kph, grade, moving)
+        if (!ticked) return
+
+        // No reading is "cannot say", from the instantaneous pulse as well as
+        // the model's short mean: a strap that died this second must not
+        // leave a prediction standing on the frame.
+        hrPredicted = if (pulse > 0)
+            HrPredictor.predictedEq(model.fit(), model.recentHr(), targetKph, targetGrade) else 0
+
+        if (now - hrModelLoggedAt >= HR_MODEL_LOG_MS) {
+            hrModelLoggedAt = now
+            val e = model.estimate()
+            Log.i(TAG, "zone: model K=${"%.1f".format(e.k)} " +
+                "τ=${"%.0f".format(e.tauUp)}/${"%.0f".format(e.tauDown)} " +
+                "θ=${"%.0f".format(e.theta)} Kg=${"%.1f".format(e.kg)} " +
+                "eq=$hrPredicted now=${model.recentHr()} " +
+                "events=${e.events} (${e.upEvents}↑ ${e.downEvents}↓ ${e.gradeEvents} grade) " +
+                "learning=${model.learningSeconds}s" + if (e.learned) "" else " (prior)")
+        }
+    }
+
+    /** End of a walk: fold it into the walker's stored model, or say why not. */
+    private fun mergeHrModel(model: HrModel) {
+        val p = cfg.person(walker)
+        val e = model.estimate()
+        val before = p?.hrModel ?: HrModel.Stored.PRIOR
+        val walk = "K=${"%.1f".format(e.k)} τ=${"%.0f".format(e.tauUp)}/${"%.0f".format(e.tauDown)} " +
+            "θ=${"%.0f".format(e.theta)} Kg=${"%.1f".format(e.kg)} rms=${"%.1f".format(e.rms)} " +
+            "events=${e.events} (${e.upEvents}↑ ${e.downEvents}↓ ${e.gradeEvents} grade)"
+        val after = HrModel.endOfWalk(before, e, guest = p == null)
+        when {
+            p == null -> Log.i(TAG, "zone: model end of walk, guest — not kept. $walk")
+            after == null -> {
+                val why = if (e.learned) "" else ", and a fit inside the bounds"
+                Log.i(TAG, "zone: model end of walk, not merged (needs " +
+                    "${HrModel.MIN_EVENTS} changes of pace with a pulse$why). $walk")
+            }
+            else -> {
+                cfg.setHrModel(p.id, after)
+                Log.i(TAG, "zone: model end of walk for ${p.name}: $walk. " +
+                    "Stored ${describe(before)} -> ${describe(after)}, ${after.walks} walks")
+            }
+        }
+    }
+
+    private fun describe(m: HrModel.Stored) =
+        "K=${"%.1f".format(m.k)} τ=${"%.0f".format(m.tauUp)}/${"%.0f".format(m.tauDown)} " +
+            "θ=${"%.0f".format(m.theta)} Kg=${"%.1f".format(m.kg)}"
+
+    /**
      * Arm the warm-up: WARMUP for [Settings.warmupMs], belt at
      * [Settings.warmupKph], SKIP offered on the screen it puts up.
      *
@@ -3005,6 +3138,11 @@ class MainActivity : Activity() {
         zoneTarget = 0
         zoneAuto = false
         zoneControl.clear()
+        // A new walk, and possibly a new walker: the next moving frame builds
+        // a fresh model from whoever is walking then.
+        hrModel = null
+        hrPredicted = 0
+        hrModelMerged = false
         climbM = 0.0
         lastClimbMetres = 0.0
         earned = emptyList()
@@ -3727,6 +3865,13 @@ class MainActivity : Activity() {
         // stamp on. Outside the ACTIVE branch because the loop samples the
         // pulse in every phase and decides only in one — see driveZone.
         driveZone(pulse)
+        // The setpoint, not beltKph: the board reports 0.00 for its actual
+        // speed, and the odometer estimate wanders by tenths whenever the deck
+        // tilts — noise the model would read as the walker changing pace. The
+        // setpoint follows physical presses too, through the board's echo.
+        // The incline is the measured one: the deck takes seconds per percent
+        // to get where it was told, and the heart answers the deck.
+        feedHrModel(pulse, speed, incline)
 
         val step = currentStep()
 
@@ -3776,6 +3921,7 @@ class MainActivity : Activity() {
             zoneTarget = zoneTarget,
             zoneAuto = zoneAuto,
             zoneAtLimit = zoneControl.atLimit,
+            hrPredicted = hrPredicted,
             zoneFloors = walkerZoneFloors.toList(),
             zoneFrom = bandNow?.first ?: 0,
             zoneTo = bandNow?.last ?: 0,
