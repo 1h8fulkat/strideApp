@@ -2877,6 +2877,16 @@ class MainActivity : Activity() {
         hrPredicted = if (pulse > 0)
             HrPredictor.predictedEq(model.fit(), model.recentHr(), targetKph, targetGrade) else 0
 
+        // One line a second while a walk is on: what the heart was asked to
+        // answer and what it said. The model's own line below is every 10 s
+        // and carries no belt, and three walks of reconstructing speed
+        // changes from its `eq` jumps showed that is not enough to design a
+        // controller on. Logcat only — the console still writes no trace to
+        // storage — and captured off the console by the host when asked.
+        Log.i(TAG, "zone: trace hr=$pulse kph=${"%.1f".format(kph)} " +
+            "grade=${"%.1f".format(grade)} target=$zoneTarget auto=$zoneAuto " +
+            "s=$session dmk=$dmk")
+
         if (now - hrModelLoggedAt >= HR_MODEL_LOG_MS) {
             hrModelLoggedAt = now
             val e = model.estimate()
