@@ -4,9 +4,10 @@
 **Started:** 24 November 2026  
 **Status:** Phase 1 built, deployed, walked three times (24 Nov 2026); gate not
 passed as written, and phase 2 redesigned on the owner's decision. The owner's
-25 Nov run is analysed below. **Phase 2 built and unit-tested (25 Nov 2026),
-not deployed** — the owner reviews the results first, because it moves the
-belt. See "Phase 2 — as built".
+25 Nov run is analysed below. **Phase 2 built, unit-tested and deployed (25
+Nov 2026, 09:59, commit 49fd3fb) on the owner's go-ahead; not yet walked.**
+Backup taken first: `.stride-build/stride-data-20261125-095841.tar`. Jeff's
+max HR stays 180 (owner, 25 Nov). See "Phase 2 — as built".
 
 ## Context
 
@@ -576,7 +577,7 @@ RESUME, strap pull, safety key, logcat reasons), plus:
   zone**;
 - max auto speed hit and shown.
 
-### Phase 2 — as built (25 Nov 2026, not deployed)
+### Phase 2 — as built (25 Nov 2026, deployed 09:59, not yet walked)
 
 **Files:**
 - `ZoneControl.kt`: `decide` rewritten as above. New: `Gain` (K and cap) and

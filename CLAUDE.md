@@ -13,9 +13,8 @@ first** — it holds the phases, the owner's decisions (aim at the zone middle,
 per-walker max auto speed, no Home Assistant/CSV pipeline), and the walk gates.
 Phase 4 of `heart-rate-zones` (zone presets) is paused until this lands.
 Everything below still applies. **State (25 Nov 2026):** phase 1 deployed
-(shadow model); **phase 2 — the level-off controller — is built and
-unit-tested but not deployed**: the owner reviews its old-vs-new table before
-it goes on the console, because it moves the belt.
+(shadow model); **phase 2 — the level-off controller — is deployed (25 Nov
+2026) and awaiting its walk gate** (listed in the plan document).
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
 Phases 1, 2 and 3 are complete, deployed and owner-walked. **Phase 4 is next:
