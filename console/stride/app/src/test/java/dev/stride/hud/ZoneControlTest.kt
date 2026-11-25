@@ -41,6 +41,9 @@ class ZoneControlTest {
         startKph: Double = 5.0,
         minKph: Double = 0.8,
         maxKph: Double = 19.31,
+        gain: ZoneControl.Gain = ZoneControl.Gain.PRIOR,
+        topPulse: Int = 0,
+        autoMax: Double = 0.0,
         bpm: (Double) -> Int,
     ): MutableList<Move> {
         val moves = mutableListOf<Move>()
@@ -50,7 +53,7 @@ class ZoneControlTest {
             val now = Math.round(at * 1000.0)
             val pulse = bpm(at)
             c.sample(now, pulse)
-            val d = c.decide(now, pulse, floors, targetZone, kph, minKph, maxKph)
+            val d = c.decide(now, pulse, floors, targetZone, kph, minKph, maxKph, gain, topPulse, autoMax)
             if (d != null) { kph = d.kph; moves.add(Move(at, kph)) }
             at += 0.2
         }
@@ -133,138 +136,177 @@ class ZoneControlTest {
         assertFalse("atLimit stuck after the belt had room", c.atLimit)
     }
 
-    // --- the ramp -------------------------------------------------------------
+    // --- the move: sized from K, then a real wait ------------------------------
 
-    @Test fun `one adjustment per dwell, whatever its size`() {
-        val c = ZoneControl()
-        // 137 is zone 2 on this ladder, one under a target of 3, so this is
-        // the gentlest case: one step of 0.2. The part being pinned is the
-        // count — proportional stepping changes how big an adjustment is and
-        // must not change how often one happens.
-        val moves = walk(c, 30.0, targetZone = 3, startKph = 5.0) { 137 }
-        assertEquals("expected exactly one adjustment in 30 s, got $moves", 1, moves.size)
-        assertEquals(5.2, moves[0].kph, 0.001)
+    /** The owner's stored model: K 9.6 from two walks, so the full cap. */
+    private val owner = ZoneControl.Gain(9.6, ZoneControl.CAP_KPH)
+
+    @Test fun `the first move comes one dwell after engaging, and not before`() {
+        val early = walk(ZoneControl(), 19.0, targetZone = 3) { 120 }
+        assertTrue("moved inside the first dwell: $early", early.isEmpty())
+        val moves = walk(ZoneControl(), 21.0, targetZone = 3) { 120 }
+        assertEquals("expected one move by 21 s: $moves", 1, moves.size)
     }
 
-    @Test fun `the dwell is real — no second step inside twenty seconds`() {
-        val c = ZoneControl()
-        // 19 seconds is inside the dwell however long the walk is warmed up.
-        val moves = walk(c, 19.0, targetZone = 3) { 120 }
-        assertTrue("adjusted more than once inside the dwell: $moves", moves.size <= 1)
+    @Test fun `the move is sized from the walker's K towards the zone middle`() {
+        // 140 is zone 2 on this ladder; zone 3 is 143..153, so the aim is
+        // 148. (148 − 140) / 9.6 = 0.83, which is 0.8 on the board's 0.1.
+        val moves = walk(ZoneControl(), 30.0, targetZone = 3, startKph = 6.0, gain = owner) { 140 }
+        assertEquals(1, moves.size)
+        assertEquals(6.8, moves[0].kph, 0.001)
+        // A walker whose heart answers half as much gets twice the move.
+        val soft = walk(ZoneControl(), 30.0, targetZone = 3, startKph = 6.0,
+            gain = ZoneControl.Gain(4.8, ZoneControl.CAP_KPH)) { 144 }
+        // 144 is inside zone 3 but under the 2 bpm inset: (148 − 144) / 4.8 = 0.83.
+        assertEquals(6.8, soft[0].kph, 0.001)
     }
 
-    @Test fun `a five minute climb with no answer stays bounded`() {
+    @Test fun `a move is capped, and capped harder on the textbook prior`() {
+        // 120 is far under zone 3: (148 − 120) / 9.6 = 2.9 km/h uncapped.
+        val learned = walk(ZoneControl(), 30.0, targetZone = 3, startKph = 6.0, gain = owner) { 120 }
+        assertEquals(6.0 + ZoneControl.CAP_KPH, learned[0].kph, 0.001)
+        val guest = walk(ZoneControl(), 30.0, targetZone = 3, startKph = 6.0) { 120 }
+        assertEquals(6.0 + ZoneControl.CAP_PRIOR_KPH, guest[0].kph, 0.001)
+    }
+
+    @Test fun `a move is at least one step of the board`() {
+        // 152 is over the inset top (151) of zone 3 by a beat. With an
+        // absurdly large K the sized move rounds to nothing; it is one step.
+        val moves = walk(ZoneControl(), 30.0, targetZone = 3, startKph = 6.0,
+            gain = ZoneControl.Gain(100.0, 1.0)) { 152 }
+        assertEquals(5.9, moves[0].kph, 0.001)
+    }
+
+    @Test fun `the pulse on a boundary is steered off it, inside the zone`() {
+        // 143 is zone 3's floor — "in the zone" to the phase 3 loop, which
+        // stopped there and hunted across the boundary for the rest of the
+        // walk. Aiming at the middle means the 2 bpm inset moves it.
+        val moves = walk(ZoneControl(), 30.0, targetZone = 3, gain = owner) { 143 }
+        assertEquals(1, moves.size)
+        assertTrue(moves[0].kph > 5.0)
+    }
+
+    @Test fun `no second move inside the minimum wait, even when levelled`() {
+        // A pulse that never moves is as level as a pulse gets. One move at
+        // the dwell, the next not until 100 s after it.
+        val moves = walk(ZoneControl(), 130.0, targetZone = 3, gain = owner) { 150 - 30 }
+        assertEquals("expected two moves: ${moves.map { it.at }}", 2, moves.size)
+        assertEquals(20.0, moves[0].at, 0.3)
+        assertEquals(120.0, moves[1].at, 0.3)
+    }
+
+    @Test fun `a pulse still climbing holds the next move until it levels or 180 s pass`() {
+        // The first move at 20 s; then a pulse climbing 3 bpm every 30 s —
+        // over the 2 bpm level-off test — but still far under the zone. The
+        // second move waits the full three minutes.
+        val moves = walk(ZoneControl(), 260.0, targetZone = 3, gain = owner) { t ->
+            if (t < 20.0) 100 else 100 + ((t - 20.0) / 10.0).toInt()
+        }
+        assertEquals("expected two moves: ${moves.map { it.at }}", 2, moves.size)
+        assertEquals(200.0, moves[1].at, 0.3)
+    }
+
+    @Test fun `a pulse that levels early is moved on at the minimum wait`() {
+        // Climbs for 40 s after the first move, then flat: level by 100 s.
+        val moves = walk(ZoneControl(), 200.0, targetZone = 3, gain = owner) { t ->
+            if (t < 20.0) 110 else 110 + Math.min(8.0, (t - 20.0) / 5.0).toInt()
+        }
+        assertEquals(120.0, moves[1].at, 0.3)
+    }
+
+    @Test fun `down is the same rule as up - no larger, no quicker`() {
+        // Mirror images either side of zone 3's aim of 148: 120 under it
+        // and 176 over it, both 28 bpm off. Same sizes, same times.
+        val up = walk(ZoneControl(), 230.0, targetZone = 3, startKph = 8.0, gain = owner) { 120 }
+        val down = walk(ZoneControl(), 130.0, targetZone = 3, startKph = 8.0, gain = owner) { 176 }
+        assertEquals(up.map { it.at }, down.map { it.at })
+        for (i in up.indices) {
+            assertEquals(up[i].kph - 8.0, 8.0 - down[i].kph, 0.001)
+        }
+    }
+
+    @Test fun `a pulse that never answers stops the climb and says so`() {
+        // The runaway case: target zone 3 with a reading stuck at 120 — a
+        // strap on somebody else. The phase 3 loop climbed at up to 1.8 km/h
+        // a minute for as long as this went on. Now: 1.5 km/h of climb, one
+        // more capped move, then NO RESPONSE and nothing more for half an
+        // hour. The figure is the one quoted in SAFETY.md.
         val c = ZoneControl()
-        // Target zone 3 with a heart that never answers — a strap on somebody
-        // else, or a reading stuck low. The worst case for a runaway, because
-        // nothing the loop does makes it stop wanting more, and it therefore
-        // never gets close enough to the zone for the step to shrink.
-        //
-        // 120 bpm is zone 1 on this ladder, two zones under the target, so it
-        // sits at 0.4 km/h a step for the whole five minutes. The number below
-        // is the one quoted in SAFETY.md: know it, and change it there too if
-        // this ever moves.
-        val moves = walk(c, 300.0, targetZone = 3, startKph = 5.0) { 120 }
+        val moves = walk(c, 1800.0, targetZone = 3, startKph = 5.0, gain = owner) { 120 }
         val gained = moves.last().kph - 5.0
-        assertTrue(
-            "gained ${"%.2f".format(gained)} km/h in five unanswered minutes",
-            gained <= 6.1,
-        )
-        // Two zones out the whole way, so every step is the same 0.4 and every
-        // one is upward. An uneven step here would mean the distance was being
-        // recomputed off something other than the settled zone.
-        var prev = 5.0
-        for (m in moves) {
-            assertEquals("uneven step", 0.4, m.kph - prev, 0.001)
-            prev = m.kph
+        assertTrue("gained ${"%.1f".format(gained)} km/h unanswered",
+            gained <= ZoneControl.GUARD_CLIMB_KPH + ZoneControl.CAP_KPH + 1e-9)
+        assertTrue("still climbing at ${moves.last().at} s", moves.last().at < 400.0)
+        assertTrue("stopped without saying why", c.noResponse)
+        for (i in 1 until moves.size) {
+            assertTrue("moves closer than the minimum wait",
+                moves[i].at - moves[i - 1].at >= ZoneControl.MIN_WAIT_MS / 1000.0 - 0.3)
         }
     }
 
-    @Test fun `the step shrinks as the walker approaches the zone`() {
+    @Test fun `NO RESPONSE clears on reset and when the pulse catches up`() {
         val c = ZoneControl()
-        // A heart that does answer. It starts at 100 — zone 0, three under a
-        // target of 3 — and climbs through the zones a minute at a time. The
-        // adjustments have to get *smaller* as the gap closes: 0.6 while three
-        // zones out, 0.4 at two, 0.2 for the last one. That taper is the whole
-        // reason this is proportional rather than just bigger, because the
-        // final approach is where an over-large step sails past the band.
-        val sizes = mutableListOf<Double>()
-        var prev = 5.0
-        val moves = walk(c, 240.0, targetZone = 3, startKph = 5.0) { t ->
-            when {
-                t < 60.0 -> 100    // zone 0, three out
-                t < 120.0 -> 125   // zone 1, two out
-                t < 180.0 -> 137   // zone 2, one out
-                else -> 148        // zone 3, arrived
-            }
+        walk(c, 600.0, targetZone = 3, startKph = 5.0, gain = owner) { 120 }
+        assertTrue(c.noResponse)
+        c.reset(600_000L)
+        assertFalse("RESUME did not clear NO RESPONSE", c.noResponse)
+
+        val d = ZoneControl()
+        walk(d, 600.0, targetZone = 3, startKph = 5.0, gain = owner) { 120 }
+        assertTrue(d.noResponse)
+        // The pulse finally answers: 2 km/h of climb at K 9.6 expects 19 bpm,
+        // 30 % of it is 6. Thirty seconds at 128 is enough.
+        var at = 600_200L
+        while (at <= 640_000L) {
+            d.sample(at, 128)
+            d.decide(at, 128, floors, 3, 7.0, 0.8, 19.31, owner)
+            at += 200L
         }
-        for (m in moves) { sizes.add(Math.round((m.kph - prev) * 100.0) / 100.0); prev = m.kph }
-        assertTrue("no adjustments at all", sizes.isNotEmpty())
-        assertEquals("first step should be the coarsest", 0.6, sizes.first(), 0.001)
-        assertEquals("last step should be the gentlest", 0.2, sizes.last(), 0.001)
-        // Never coarser than it was a step ago: the taper is monotone.
-        for (i in 1 until sizes.size) {
-            assertTrue(
-                "step ${i + 1} of ${sizes.size} grew: ${sizes.joinToString(", ")}",
-                sizes[i] <= sizes[i - 1] + 0.001,
-            )
+        assertFalse("the pulse caught up and NO RESPONSE stuck", d.noResponse)
+    }
+
+    @Test fun `a pause does not clear NO RESPONSE`() {
+        // Pausing for a drink and carrying on is not "try again": the strap
+        // is still on somebody else. Only RESUME (reset) clears it.
+        val c = ZoneControl()
+        val moves = walk(c, 600.0, targetZone = 3, startKph = 5.0, gain = owner) { 120 }
+        assertTrue(c.noResponse)
+        c.rearm(600_000L)
+        var at = 600_200L
+        var moved = false
+        while (at <= 1_200_000L) {
+            c.sample(at, 120)
+            if (c.decide(at, 120, floors, 3, moves.last().kph, 0.8, 19.31, owner) != null) moved = true
+            at += 200L
         }
+        assertFalse("a pause re-opened the climb", moved)
+        assertTrue(c.noResponse)
     }
 
-    @Test fun `distance sets the step, and the cap holds it both ways`() {
-        // Five zones under a target of 5, and four zones over a target of 1.
-        // Both are past MAX_STEPS, so both come out at the cap — and they come
-        // out at the *same* cap. The flat one-step-up rule this replaced was
-        // reversed by the walk of 23 September 2026; see MAX_STEPS.
-        val up = ZoneControl()
-        val upMoves = walk(up, 60.0, targetZone = 5, startKph = 8.0) { 100 }   // zone 0
-        val down = ZoneControl()
-        val downMoves = walk(down, 60.0, targetZone = 1, startKph = 8.0) { 175 } // zone 5
-
-        assertEquals("up should be capped at 3 steps", 0.6, upMoves[0].kph - 8.0, 0.001)
-        assertEquals("down should be capped at 3 steps", 0.6, 8.0 - downMoves[0].kph, 0.001)
-        assertTrue("came down by going up", downMoves[0].kph < 8.0)
-    }
-
-    @Test fun `two zones out is two steps`() {
+    @Test fun `the walker's max auto speed caps upward moves only`() {
         val c = ZoneControl()
-        // 120 is zone 1; target 3. Two zones, so 0.4 and not 0.2 or 0.6.
-        val moves = walk(c, 30.0, targetZone = 3, startKph = 6.0) { 120 }
-        assertEquals(1, moves.size)
-        assertEquals(6.4, moves[0].kph, 0.001)
+        val up = walk(c, 300.0, targetZone = 3, startKph = 7.5, gain = owner, autoMax = 8.0) { 120 }
+        assertEquals(8.0, up.last().kph, 0.001)
+        assertTrue("at the walker's ceiling and not saying so", c.atLimit)
+        // Running by hand above the ceiling and over the zone: cut as normal.
+        val down = walk(ZoneControl(), 30.0, targetZone = 3, startKph = 10.0, gain = owner, autoMax = 8.0) { 160 }
+        assertEquals(9.0, down[0].kph, 0.001)
+        // Above the ceiling and under the zone: refuse, and leave it alone.
+        val stay = ZoneControl()
+        assertTrue(walk(stay, 60.0, targetZone = 3, startKph = 10.0, gain = owner, autoMax = 8.0) { 120 }.isEmpty())
+        assertTrue(stay.atLimit)
     }
 
-    @Test fun `one zone over is still a single step`() {
-        val c = ZoneControl()
-        // 148 is zone 3; target 2. One zone over, so one step, not two.
-        val moves = walk(c, 30.0, targetZone = 2, startKph = 6.0) { 148 }
-        assertEquals(1, moves.size)
-        assertEquals(5.8, moves[0].kph, 0.001)
+    @Test fun `zone 5 aims at the middle of floor to the walker's maximum`() {
+        // Zone 5 is 166..178 here: aim 172. From 160 at K 10: +1.2, capped 1.0.
+        // With no maximum given it takes zone 4's width (166..177, aim 171.5).
+        val moves = walk(ZoneControl(), 30.0, targetZone = 5, startKph = 10.0,
+            gain = ZoneControl.Gain(20.0, 1.0), topPulse = 178) { 160 }
+        // (172 − 160) / 20 = 0.6
+        assertEquals(10.6, moves[0].kph, 0.001)
     }
 
-    @Test fun `it settles when the heart finally answers`() {
-        val c = ZoneControl()
-        // A heart that responds to pace: starts in zone 1 and climbs into
-        // zone 3 over two minutes, then stays. The loop should push early,
-        // stop once the zone is right, and leave it alone after that.
-        val moves = walk(c, 600.0, targetZone = 3) { t ->
-            when {
-                t < 60.0 -> 120
-                t < 120.0 -> 120 + ((t - 60.0) / 60.0 * 25).toInt()
-                else -> 146
-            }
-        }
-        assertTrue("never pushed at all", moves.isNotEmpty())
-        // Nothing for the last six minutes of a ten minute walk: a walker
-        // sitting in their zone is one the loop has finished with, and a loop
-        // that keeps nudging a settled walk is the failure this asserts on.
-        assertTrue(
-            "still adjusting a settled walk at ${moves.last().at}s",
-            moves.last().at < 180.0,
-        )
-    }
-
-    // --- the settled average --------------------------------------------------
+    // --- the levelled pulse --------------------------------------------------
 
     @Test fun `a one frame spike does not move the belt`() {
         val c = ZoneControl()
@@ -282,24 +324,24 @@ class ZoneControlTest {
         // conclude the walker had nearly stopped.
         var n = 0
         walk(c, 60.0, targetZone = 3) { _ -> n++; if (n % 2 == 0) 148 else 0 }
-        assertEquals(148, c.settledPulse(60_000L))
+        assertEquals(148.0, c.levelPulse(60_000L), 0.001)
     }
 
     @Test fun `too few readings is not an average`() {
         val c = ZoneControl()
         c.sample(1000L, 150)
         c.sample(1200L, 150)
-        assertEquals("two frames should not constitute a settled pulse", 0, c.settledPulse(1400L))
+        assertEquals("two frames should not constitute a level", 0.0, c.levelPulse(1400L), 0.0)
     }
 
     @Test fun `readings age out of the window`() {
         val c = ZoneControl()
         var at = 0L
-        while (at <= 10_000L) { c.sample(at, 100); at += 200L }
-        assertEquals(100, c.settledPulse(10_000L))
-        // Thirty seconds later, with nothing since, the window is empty and
-        // there is no settled pulse to act on.
-        assertEquals(0, c.settledPulse(40_000L))
+        while (at <= 30_000L) { c.sample(at, 100); at += 200L }
+        assertEquals(100.0, c.levelPulse(30_000L), 0.001)
+        // A minute later, with nothing since, the window is empty and there
+        // is no level to act on.
+        assertEquals(0.0, c.levelPulse(90_000L), 0.0)
     }
 
     // --- the override handshake -----------------------------------------------
@@ -327,18 +369,37 @@ class ZoneControlTest {
         )
     }
 
+    @Test fun `the first move after resume is sized only from readings after it`() {
+        // A minute standing at 100 — a pause, a hand on the belt — then
+        // RESUME and twenty seconds at 140. A 30 s mean reaching back past
+        // the resume would read 127 and move 1.0; the readings since say 140,
+        // and (148 − 140) / 9.6 is 0.8.
+        val c = ZoneControl()
+        val k = ZoneControl.Gain(9.6, ZoneControl.CAP_KPH)
+        var at = 0L
+        while (at <= 60_000L) { c.sample(at, 100); at += 200L }
+        c.reset(60_000L)
+        var moved: ZoneControl.Decision? = null
+        while (at <= 81_000L && moved == null) {
+            c.sample(at, 140)
+            moved = c.decide(at, 140, floors, 3, 5.0, 0.8, 19.31, k)
+            at += 200L
+        }
+        assertEquals(5.8, moved!!.kph, 0.001)
+    }
+
     @Test fun `reset keeps the window, because the heart did not restart`() {
         val c = ZoneControl()
         walk(c, 60.0, targetZone = 3) { 148 }
         c.reset(60_000L)
-        assertEquals("reset threw away readings that were still true", 148, c.settledPulse(60_000L))
+        assertEquals("reset threw away readings that were still true", 148.0, c.levelPulse(60_000L), 0.001)
     }
 
     @Test fun `clear throws the window away, because a new walk is a new walker`() {
         val c = ZoneControl()
         walk(c, 60.0, targetZone = 3) { 148 }
         c.clear()
-        assertEquals(0, c.settledPulse(60_000L))
+        assertEquals(0.0, c.levelPulse(60_000L), 0.0)
     }
 
     // --- the ladder it is handed ---------------------------------------------
@@ -347,7 +408,7 @@ class ZoneControlTest {
         // The same walk, the same pulse, two ladders: Tanaka's 178 and a
         // measured 175. The loop has no opinion about which is right — the
         // walker's settings are the answer and the belt follows them — but the
-        // two ladders do put 141 bpm in different zones, and the loop must act
+        // two ladders do put 144 bpm in different places, and the loop must act
         // on the one it was handed.
         val tanaka = HrZones.floors(43, 60)          // z3 starts at 143
         val measured = HrZones.floors(43, 60, 175)   // z3 starts at 141
@@ -355,23 +416,24 @@ class ZoneControlTest {
         assertEquals(143, tanaka[3])
         assertEquals(141, measured[3])
 
-        // 141 bpm, target zone 3. On Tanaka's ladder that is zone 2 and the
-        // belt should speed up; on the measured one it is already zone 3 and
-        // the belt should be left alone.
+        // 144 bpm, target zone 3. On Tanaka's ladder zone 3 is 143..153, and
+        // 144 is inside the zone but under the 2 bpm inset, so the belt is
+        // eased up towards the middle. On the measured ladder zone 3 is
+        // 141..151 and 144 is well inside: nothing to do.
         val a = ZoneControl()
         var at = 0L
-        while (at <= 30_000L) { a.sample(at, 141); at += 200L }
+        while (at <= 30_000L) { a.sample(at, 144); at += 200L }
         assertTrue(
-            "should have pushed towards zone 3 on Tanaka's ladder",
-            a.decide(30_000L, 141, tanaka, 3, 5.0, 0.8, 19.31) != null,
+            "should have eased towards zone 3's middle on Tanaka's ladder",
+            a.decide(30_000L, 144, tanaka, 3, 5.0, 0.8, 19.31) != null,
         )
 
         val b = ZoneControl()
         at = 0L
-        while (at <= 30_000L) { b.sample(at, 141); at += 200L }
+        while (at <= 30_000L) { b.sample(at, 144); at += 200L }
         assertNull(
-            "already in zone 3 on the measured ladder — nothing to do",
-            b.decide(30_000L, 141, measured, 3, 5.0, 0.8, 19.31),
+            "well inside zone 3 on the measured ladder — nothing to do",
+            b.decide(30_000L, 144, measured, 3, 5.0, 0.8, 19.31),
         )
     }
 

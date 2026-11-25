@@ -12,7 +12,10 @@ the zone maximum. **Read
 first** — it holds the phases, the owner's decisions (aim at the zone middle,
 per-walker max auto speed, no Home Assistant/CSV pipeline), and the walk gates.
 Phase 4 of `heart-rate-zones` (zone presets) is paused until this lands.
-Everything below still applies.
+Everything below still applies. **State (25 Nov 2026):** phase 1 deployed
+(shadow model); **phase 2 — the level-off controller — is built and
+unit-tested but not deployed**: the owner reviews its old-vs-new table before
+it goes on the console, because it moves the belt.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
 Phases 1, 2 and 3 are complete, deployed and owner-walked. **Phase 4 is next:
@@ -87,9 +90,12 @@ working around it.
 ## Anything that moves the belt
 
 Read [SAFETY.md](SAFETY.md) first. All the judgement about *when* the belt
-moves on its own lives in `ZoneControl.kt`, which is pure and has 25 tests —
-put changes there rather than in the poll loop, and add the scripted trace
-that shows the new behaviour. The physical safety key is the stop of
+moves on its own lives in `ZoneControl.kt`, which is pure — put changes there
+rather than in the poll loop. `ZoneControlTest` pins its rules with scripted
+pulses; `ZoneControlPlantTest` closes it around simulated hearts (`HrPlant`
+presets and `OwnerHeart`, fitted to the owner's 25 Nov run) and prints it
+against the old phase 3 loop (`ZoneControlPhase3`, test sources). Add to
+both. The physical safety key is the stop of
 record and nothing in software gets to be the last line. Every commanded speed
 is clamped to the board's own reported range in Kotlin — that rule is about
 machine limits and is not the invariant the zone feature removes.

@@ -29,7 +29,7 @@ class HrPlant(
     /** bpm per minute of walk. 0.15 is about nine beats an hour. */
     val driftPerMin: Double = 0.15,
     seed: Long = 1L,
-) {
+) : Heart {
     companion object {
         /** c values put the middle of zone 3 on the test ladder (148 bpm)
          *  at roughly 7 km/h on the flat, a brisk walk, for every preset. */
@@ -78,20 +78,20 @@ class HrPlant(
     val dropouts = mutableListOf<ClosedFloatingPointRange<Double>>()
 
     /** The true, noiseless pulse. */
-    val truth: Double get() = hr
+    override val truth: Double get() = hr
 
     /** Where the heart would settle at this speed and grade, now. */
     fun eqAt(kph: Double, grade: Double): Double =
         c + driftPerMin * t / 60.0 + k * kph + kg * grade
 
     /** The belt speed at which the heart would settle at [bpm], flat. */
-    fun kphFor(bpm: Double): Double = (bpm - c) / k
+    override fun kphFor(bpm: Double): Double = (bpm - c - driftPerMin * t / 60.0) / k
 
     /**
      * Advance one 5 Hz frame at this speed and grade, and return what the
      * watch reports: a whole bpm, or 0 inside a dropout.
      */
-    fun step(kph: Double, grade: Double): Int {
+    override fun step(kph: Double, grade: Double): Int {
         if (!started) {
             hr = eqAt(kph, grade)
             repeat(lag) { uQ.addLast(kph); gQ.addLast(grade) }

@@ -61,25 +61,31 @@ walk starts with no target zone, nothing is remembered from the last walk, and
 until you pick a zone from the ZONE control the belt behaves exactly as it did
 before this feature — driven only at the edges described above.
 
-What it does when it is on, in the numbers it actually uses. It **waits 20
-seconds** between adjustments and reads a **10-second average** rather than the
-latest beat, so a single bad frame cannot move the machine. The size of each
-adjustment depends on how far off the zone you are: **0.2 km/h per zone of
-distance, up to 0.6**. Three or more zones away it moves 0.6 km/h at a time,
-two zones away 0.4, and for the last zone — the approach that actually puts you
-in the band — 0.2. The same both directions. It will not start a stopped belt
-and it will not stop a moving one. Your zone ladder is built on whatever
-maximum heart rate your profile holds, whether that is the formula's estimate
-or a figure you measured and typed in yourself.
+What it does when it is on, in the numbers it actually uses (rewritten 25
+November 2026 — the "level-off" controller). It aims at the **middle of your
+target zone** and leaves the belt alone while your pulse, averaged over **30
+seconds**, is inside the zone with a 2 bpm margin at each end. Outside that it
+makes **one move**, sized from how much your own heart answers a change of
+pace (learned by the console from your walks), **never more than 1.0 km/h** —
+**0.5 km/h** for a guest or anyone the console has not learned yet. Then it
+**waits for your pulse to answer**: at least **100 seconds**, and until your
+pulse has levelled off, or **three minutes** at most. The first move after you
+switch it on or press RESUME comes 20 seconds in. Up and down follow the same
+rule; it never cuts faster than it climbs. It will not start a stopped belt and
+it will not stop a moving one. Each walker can set a **max auto speed** in
+Settings: the loop will not take the belt above it, and says AT LIMIT when it
+gets there. It never slows you down if you are already going faster by hand.
 
 **The worst case, stated so nobody has to work it out.** If your monitor reads
 low and never answers — a strap on somebody else, a reading stuck where it
-started — the loop stays permanently far from the zone and therefore
-permanently at its coarsest: up to **1.8 km/h a minute, about 6 km/h over five
-unanswered minutes**. That is the ceiling on how fast this thing can run away
-from you, and it is why the state is on the gauge in front of you the whole
-time. One press of SPEED takes the belt back for the rest of the walk. The
-safety key still stops it outright and is still the stop of record.
+started — the loop climbs until it has added **1.5 km/h** without your pulse
+showing even a third of the rise it expected, then stops climbing and shows
+**NO RESPONSE**. The most it can add before that is **1.5 km/h plus one more
+move: 2.5 km/h, at no more than one move every 100 seconds**, and then it stops
+and says so. (Before 25 November it was up to 1.8 km/h a minute for as long as
+the reading stayed wrong.) One press of SPEED takes the belt back for the rest
+of the walk. The safety key still stops it outright and is still the stop of
+record.
 
 The guarantee was recorded as withdrawn here one phase *before* this code
 landed, rather than alongside it, because a safety document that grants a

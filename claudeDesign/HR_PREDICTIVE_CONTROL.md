@@ -2,8 +2,11 @@
 
 **Branch:** `hr-predictive-zones` (off `heart-rate-zones` at `df20a1a`)  
 **Started:** 24 November 2026  
-**Status:** Phase 1 built, deployed and walked three times (24 Nov 2026). Gate **not passed as written** — see "Owner walk 3"; phase 2 design to be revised.
-See "Phase 1 — as built" below.
+**Status:** Phase 1 built, deployed, walked three times (24 Nov 2026); gate not
+passed as written, and phase 2 redesigned on the owner's decision. The owner's
+25 Nov run is analysed below. **Phase 2 built and unit-tested (25 Nov 2026),
+not deployed** — the owner reviews the results first, because it moves the
+belt. See "Phase 2 — as built".
 
 ## Context
 
@@ -381,6 +384,47 @@ change. See the owner's decision, to be recorded here.
 - one `zone: model end of walk …` line when the summary appears, with the
   stored model before and after, or the reason it was not merged.
 
+**The 25 November run (owner, 37 min, no zone targeting).** Captured off the
+console by `stride-logcap.sh`: 2,221 one-second `zone: trace` lines, no gap
+over 2.5 s, 77 s without a pulse while the watch connected at the start.
+(Lauren's walk earlier that morning had no heart-rate sensor and is not used.)
+The profile was simple — 1 min at 4.8 km/h, **31 min steady at 9.7 km/h** (6.0
+mph), 5 min at 4.8, flat deck throughout — so it says nothing about incline,
+and there are no `zone: speed ->` lines to study. What it does say:
+
+- **Start-up:** 93 → 128 bpm within about 50 s of the step to 9.7, a dip to
+  123, then a slow climb to 133 by 4½ min. A fast answer and a slow one.
+- **Drift: 0.7 bpm/min** over 27 min at constant speed (131 → 149), 1.05 in
+  the first half, 0.75 in the second. Three to four times the FitRec median.
+  The coach flagged "150 bpm, up from 136" at 26 min with the belt unchanged.
+- **The cut, 9.7 → 4.8 km/h from 148.6 bpm:** flat for about **20 s** (147
+  at +18 s), then down 25 bpm in a minute (123 by +78 s), then a slow tail of
+  another 8 over three minutes, to about 116. τ_fast ≈ 25–30 s even from
+  running effort; the slow tail is the 150 s part.
+- **The plateau test passes during the dead time** — 30 s after the cut, while
+  the pulse had not yet moved. With the 100 s minimum it next passes at
+  +120 s, with about 80 % of the fall in; the tail then runs 2.0–2.4 bpm per
+  30 s, just outside the test, until about +195 s.
+- **The shadow model:** on the stored K 9.6 it predicted the cut would end at
+  101 bpm; it ended at about 116. Its in-walk fit came to K 5.8, τ 30/40,
+  θ 25, and was correctly not merged (one change of pace).
+- **A fitted two-speed heart** (`OwnerHeart`, test sources) reproduces the
+  whole run to **0.7 bpm rms**: 9.5 bpm per km/h to 7 km/h and **3 above**
+  (2 or 4 doubles the error), θ 15 s, fast τ 25/30 s, a slow τ 150 s part
+  taking 40 % of the answer above 135 bpm, drift +0.6 bpm/min above 130 that
+  unwinds at walking effort. Running K a third of walking K agrees in shape
+  with FitRec (K falls with speed).
+
+**What that set for phase 2:** the 100 s minimum is needed (the plateau test
+alone fires in the dead time), the 2 bpm plateau stays (drift is well inside
+it; the steady stretch passed it 66 % of the time), the 180 s cap stays (it is
+what moves past the slow tail), and the move cap stays at 1.0 / 0.5 km/h —
+with the stored K at 9.6 and the running K about 3, a capped move at running
+effort is about 3 bpm, and the error is in the safe direction (moves too
+small). The no-answer guard's 30 % share sits right at running K ÷ stored K,
+so it was checked against the owner heart and does not fire; it is the
+number to watch on a real run.
+
 ---
 
 ## Phase 2 — Level-off controller (rewrites the decision inside `ZoneControl.decide`)
@@ -531,6 +575,89 @@ RESUME, strap pull, safety key, logcat reasons), plus:
 - **zone 4 during a run: no cut to walking pace, and no ramp back past the
   zone**;
 - max auto speed hit and shown.
+
+### Phase 2 — as built (25 Nov 2026, not deployed)
+
+**Files:**
+- `ZoneControl.kt`: `decide` rewritten as above. New: `Gain` (K and cap) and
+  `gainFor(stored)` — the stored K, cap 1.0 km/h from 2 merged walks, 0.5 on
+  the prior; `noResponse`, `waiting`, `level`; `rearm()` for pause frames,
+  which keeps the no-answer state, beside `reset()` for switch-on and RESUME,
+  which clears it. The first move after either is sized only from readings
+  taken after it.
+- `Settings.Person.maxAutoKph` (`max_auto_kph`), `Bridge.setPersonMaxAutoKph`
+  (refused while moving, clamped to the board), a "Max auto speed" stepper in
+  the person editor in the walker's units.
+- `MainActivity.driveZone` passes the cached gain, `walkerHrMax` (zone 5's
+  top) and the max auto speed; logs NO RESPONSE and AT LIMIT once each when
+  they begin. `Snapshot.zoneNoResponse` and `zoneWaiting`.
+- `stride-core.js zoneAutoNote`: NO RESPONSE badge, "settling · zone N"
+  legend while waiting. Two new checks in `tools/uitest/ui.js`.
+- `SAFETY.md`: the new numbers and worst case.
+
+**Tests:** 113 unit tests pass (`ZoneControlTest` 32, `ZoneControlPlantTest`
+8, plus the rest), `tools/ui-test.sh all` passes (327 checks). The phase 3 loop
+is kept verbatim as `ZoneControlPhase3` in test sources. `OwnerHeart` is the
+fitted heart, with `walk3()` (θ 25 s, 60 % slow, as walk 3's cut looked) and
+`fitrecGain()` (running K 5) variants. Not yet built into an APK or deployed.
+
+**Old against new** (30 min after engaging; "over"/"under" are bpm past the
+zone's ceiling or floor once the pulse has been inside; "overspd" is the most
+any move commanded past the speed the zone needs at that moment):
+
+| Scenario | Loop | to zone | over | under | overspd | km/h range | moves | rev |
+|---|---|---|---|---|---|---|---|---|
+| owner rest→z3 | old | 499 s | 0.6 | 0 | −2.5 | 4.8–13.2 | 34 | 1 |
+| | new | 764 s | 0 | 0 | −2.0 | 4.8–13.1 | 14 | 1 |
+| owner rest→z4 | old | 616 s | 0.7 | 0 | −2.4 | 4.8–16.8 | 39 | 1 |
+| | new | 1064 s | 0 | 0 | −2.1 | 4.8–16.0 | 14 | 1 |
+| owner mid-run z4→z3 | old | 152 s | 0.6 | 0 | −0.8 | 6.6–12.0 | 27 | 0 |
+| | new | 153 s | 0 | 0 | −0.6 | 6.0–12.0 | 13 | 0 |
+| owner mid-run z3→z2 | old | 356 s | 0.7 | 0 | −0.7 | 5.3–9.7 | 22 | 0 |
+| | new | 339 s | 0 | 0 | −0.4 | 4.9–9.7 | 7 | 0 |
+| owner inside z2 | old | 0 | 0.6 | 0 | −0.7 | 5.9–9.7 | 19 | 0 |
+| | new | 0 | 0 | 0 | −0.6 | 5.7–9.7 | 10 | 0 |
+| walk3 rest→z3 | old | 555 s | 0.8 | 0 | −1.6 | 4.8–14.2 | 40 | 1 |
+| | new | 854 s | 0 | 0 | −1.0 | 4.8–14.0 | 16 | 1 |
+| sluggish z1→4 | old | 292 s | 2.6 | 0 | +0.8 | 3.6–9.8 | 23 | 0 |
+| | new | 521 s | 0 | 0 | +0.3 | 3.6–9.2 | 8 | 1 |
+| slowHighGain z1→4 | old | 181 s | 5.0 | 0 | +0.9 | 5.1–9.1 | 16 | 0 |
+| | new | 332 s | 0 | 0 | −0.1 | 5.1–8.1 | 5 | 0 |
+| slowHighGain, prior K, z1→4 | old | 181 s | 5.0 | 0 | +0.9 | 5.1–9.1 | 16 | 0 |
+| | new | 535 s | 0 | 0 | −0.0 | 5.1–8.1 | 7 | 1 |
+
+The full table (37 scenarios) prints from `old against new, every scenario`.
+Every gated scenario passes: never over the ceiling or under the floor (the
+plan allowed 4 bpm), no move past need by more than +0.3 km/h (allowed 0.5),
+at most 1 reversal (allowed 2), no NO RESPONSE on an answering heart.
+
+**What the table does and does not show — read before walking it:**
+- **The new loop never overshoots anywhere; the old one only overshoots on
+  the slow presets** (up to 5 bpm). On the fitted owner heart the old loop
+  stays within a bpm of the ceiling, because the owner's heart at walking
+  effort answers in about a minute. Its fault there is the **stacking**:
+  22–40 moves against 7–16, and in the mid-run cases it cuts 0.2 km/h every
+  20 s straight down to walking pace — the first half of the owner's
+  complaint.
+- **The second half — the pulse plunging under the zone and the loop ramping
+  back past it — does not reproduce on either owner heart.** Once the belt is
+  at walking pace, the fitted heart falls fast. Either the original failure
+  ran on a slower day than 25 November (walk 3's cut fell far less), or the
+  model is missing something at higher effort than the run reached. The walk
+  gate is where this gets settled.
+- **Both loops end at walking pace in the mid-run cases**, because the fitted
+  heart drifts +0.6 bpm/min for as long as the pulse is over 130, so holding
+  zone 2 or 3 genuinely needs a slower belt as the run goes on. The new loop
+  gets there in a third of the moves, each after the heart has answered.
+- **Zone 4 from rest needs 15–16 km/h on the fitted heart**, because running K
+  is 3. That is an extrapolation from one running speed; on the console the
+  max auto speed is what stops it. The new loop is slower to the zone —
+  roughly 1.5× on the owner heart — and that is the trade.
+
+**Watch on the first walks:** NO RESPONSE at running effort (the guard's 30 %
+is about the owner's running K ÷ stored K); the number of downward moves per
+10 min in a long steady run (drift); and whether the loop's level matches the
+pulse on screen within a bpm or two.
 
 ---
 

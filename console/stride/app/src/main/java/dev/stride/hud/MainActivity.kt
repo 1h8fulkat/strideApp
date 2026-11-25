@@ -620,7 +620,19 @@ class MainActivity : Activity() {
         walkerMaxHr = p?.maxHr ?: 0
         walkerHrMax = HrZones.maxPulse(walkerAge, walkerMaxHr)
         walkerZoneFloors = HrZones.floors(walkerAge, walkerRhr, walkerMaxHr)
+        // The zone loop sizes its moves from the walker's *stored* K, never
+        // this walk's estimate — see ZoneControl.gainFor. A guest gets the
+        // textbook prior and the smaller cap.
+        walkerZoneGain = ZoneControl.gainFor(p?.hrModel)
+        walkerMaxAutoKph = p?.maxAutoKph ?: 0.0
     }
+
+    /** bpm per km/h and move cap for the zone loop, cached with the ladder
+     *  because [Settings.person] parses the people list on every call. */
+    @Volatile private var walkerZoneGain = ZoneControl.Gain.PRIOR
+
+    /** The walker's max auto speed, km/h, or 0 for the board's maximum. */
+    @Volatile private var walkerMaxAutoKph = 0.0
 
     // --- guided walk ---------------------------------------------------------
     /** Empty on a casual walk. Set once at START and never rewritten mid-walk. */
@@ -717,8 +729,11 @@ class MainActivity : Activity() {
      */
     @Volatile private var zoneAuto = false
 
-    /** The loop itself. Pure, unit-tested, and it owns the dwell. */
+    /** The loop itself. Pure, unit-tested, and it owns the waits. */
     private val zoneControl = ZoneControl()
+
+    /** Whether AT LIMIT has been logged since it began. Poll thread only. */
+    private var zoneLimitLogged = false
 
     /**
      * This walk's model of the walker's heart — see [HrModel] — or null
@@ -727,7 +742,9 @@ class MainActivity : Activity() {
      * Created on the first moving frame from whatever the walker has stored,
      * and fed on every frame after that, zone targeting on or off: a walk
      * with SPEED pressed by hand teaches it exactly as well as one the loop
-     * is driving. Phase 1 only *watches* — nothing reads it to move the belt.
+     * is driving. Nothing reads it to move the belt: the zone loop sizes its
+     * moves from the walker's *stored* K, merged from this model at the end
+     * of each walk — see [walkerZoneGain].
      * Touched only from the poll thread; [resetSession] drops the reference,
      * which is safe from any thread.
      */
@@ -1803,6 +1820,31 @@ class MainActivity : Activity() {
         }
 
         /**
+         * Set the fastest the zone loop may take somebody's belt, km/h; 0 or
+         * anything under the board's minimum clears it.
+         *
+         * Refused once the belt is moving, like [setPersonMaxHr]: a ceiling
+         * that changed under a walk the loop is steering would move the
+         * goalposts mid-climb. Kept within the board's range, because a
+         * ceiling above what the machine can do means nothing.
+         */
+        @JavascriptInterface fun setPersonMaxAutoKph(name: String, kph: Double): String {
+            if (Session.isMoving(session)) {
+                Log.i(TAG, "settings: max auto speed refused, belt is moving")
+                return cfg.json().toString()
+            }
+            val clean = if (kph.isNaN() || kph < minKph) 0.0
+                        else Math.round(kph.coerceAtMost(maxKph) * 10.0) / 10.0
+            cfg.savePeople(cfg.people().map {
+                if (it.name == name) it.copy(maxAutoKph = clean) else it
+            })
+            refreshWalkerZones()
+            Log.i(TAG, "settings: max auto speed for $name -> " +
+                if (clean > 0.0) "${"%.1f".format(clean)} km/h" else "the board's maximum")
+            return cfg.json().toString()
+        }
+
+        /**
          * Forget what the console has learned about somebody's heart.
          *
          * Refused once the belt is moving, like [setPersonMaxHr]: the walk in
@@ -2794,7 +2836,9 @@ class MainActivity : Activity() {
         // below the target zone and genuinely says nothing about the pace
         // they were walking at.
         if (dmk || session != Session.ACTIVE) {
-            zoneControl.reset(now)
+            // rearm, not reset: a pause restarts the wait but must not clear
+            // NO RESPONSE — see ZoneControl.rearm.
+            zoneControl.rearm(now)
             return
         }
         if (!zoneAuto) return
@@ -2802,9 +2846,25 @@ class MainActivity : Activity() {
         // takes one field at a time and the loop is never the urgent writer.
         if (pendingWrite != null) return
 
+        val wasNoResponse = zoneControl.noResponse
+        val wasLimit = zoneLimitLogged
         val d = zoneControl.decide(
             now, pulse, walkerZoneFloors, zoneTarget, targetKph, minKph, maxKph,
-        ) ?: return
+            walkerZoneGain, walkerHrMax, walkerMaxAutoKph,
+        )
+        // The two states that stop the loop without a move are each logged
+        // once, when they begin, so a walk log says why the belt sat still.
+        if (zoneControl.noResponse && !wasNoResponse) {
+            Log.i(TAG, "zone: NO RESPONSE — level ${zoneControl.level} bpm has not " +
+                "answered the climb; upward moves stop until RESUME or the pulse catches up")
+        }
+        zoneLimitLogged = zoneControl.atLimit
+        if (zoneControl.atLimit && !wasLimit) {
+            Log.i(TAG, "zone: AT LIMIT at ${"%.1f".format(targetKph)} km/h, level " +
+                "${zoneControl.level} bpm" +
+                if (walkerMaxAutoKph > 0.0) " (max auto ${"%.1f".format(walkerMaxAutoKph)})" else "")
+        }
+        if (d == null) return
 
         // Through paceKph like every other commanded speed, so the board's own
         // reported range has the last word. ZoneControl already clamps to the
@@ -3933,6 +3993,8 @@ class MainActivity : Activity() {
             zoneTarget = zoneTarget,
             zoneAuto = zoneAuto,
             zoneAtLimit = zoneControl.atLimit,
+            zoneNoResponse = zoneAuto && zoneControl.noResponse,
+            zoneWaiting = zoneAuto && zoneControl.waiting,
             hrPredicted = hrPredicted,
             zoneFloors = walkerZoneFloors.toList(),
             zoneFrom = bandNow?.first ?: 0,

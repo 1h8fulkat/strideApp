@@ -795,6 +795,24 @@ JSDOM.fromFile(path, {
     return /LIMIT/.test(t) ? t : '!badge reads "' + t + '"';
   });
 
+  /* Phase 2's no-answer guard: the loop has stopped climbing. It must say
+     so, or a belt that will not go faster reads as a broken feature. */
+  check('a pulse that does not answer says NO RESPONSE', () => {
+    w.render(zf({ zoneTarget: 3, zoneAuto: true, zone: 1,
+                  zoneNoResponse: true, elapsed: 720 }));
+    const t = badge().textContent;
+    const n = w.document.getElementById('hrgNote').textContent;
+    return /NO RESPONSE/.test(t) && n.length <= 24 ? t + ' / ' + n
+      : '!badge reads "' + t + '", note "' + n + '"';
+  });
+  check('waiting for the pulse to settle says settling, in words that fit', () => {
+    w.render(zf({ zoneTarget: 3, zoneAuto: true, zone: 1,
+                  zoneWaiting: true, elapsed: 721 }));
+    const n = w.document.getElementById('hrgNote').textContent;
+    return /settling/.test(n) && n.length <= 24 ? n
+      : '!note reads "' + n + '" (' + n.length + ' chars)';
+  });
+
   /* The badge is absolutely positioned out of the gauge's flow precisely so
      it cannot push the tick column down into the heart-rate band at 582.
      Chromium 51 would not complain if it did — it would just draw tick marks

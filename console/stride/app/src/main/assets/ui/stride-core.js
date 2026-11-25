@@ -1039,6 +1039,16 @@ function zoneAutoNote(s) {
              text: 'belt at its limit' };
   }
 
+  /* The pulse did not answer 1.5 km/h of climb — a strap on somebody else, a
+     reading stuck low — and the loop has stopped climbing. After AT LIMIT,
+     because a belt out of room is the plainer explanation when both hold;
+     before the zone words, because "easing up" would be a lie. RESUME or a
+     pulse that catches up clears it. */
+  if (s.zoneNoResponse) {
+    return { on: true, auto: true, badge: 'NO RESPONSE', colour: colour,
+             text: 'pulse not answering' };
+  }
+
   /* No reading. The belt is held, which is the safe answer and also the
      surprising one — somebody whose strap has just slipped should be told the
      treadmill has stopped adjusting rather than left to wonder. */
@@ -1050,6 +1060,14 @@ function zoneAutoNote(s) {
   if (zone === target) {
     return { on: true, auto: true, badge: 'AUTO Z' + target, colour: colour,
              text: 'holding zone ' + target };
+  }
+  /* Outside the zone, but the loop has just moved and is waiting for the
+     pulse to answer — at least 100 s, longer at a running effort. "Easing
+     up" would promise a change that is not coming yet; "settling" says the
+     belt is where it will stay for now. */
+  if (s.zoneWaiting) {
+    return { on: true, auto: true, badge: 'AUTO Z' + target, colour: colour,
+             text: 'settling \u00b7 zone ' + target };
   }
   return {
     on: true, auto: true, badge: 'AUTO Z' + target, colour: colour,

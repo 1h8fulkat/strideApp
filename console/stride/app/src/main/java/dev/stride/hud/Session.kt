@@ -227,14 +227,26 @@ data class Snapshot(
      */
     val zoneAtLimit: Boolean = false,
     /**
+     * True when the loop has stopped climbing because the pulse did not
+     * answer 1.5 km/h of it — see [ZoneControl.noResponse]. Drawn as NO
+     * RESPONSE: a strap on somebody else, or a reading stuck low.
+     */
+    val zoneNoResponse: Boolean = false,
+    /**
+     * True while the pulse is outside the hold band and the loop is waiting
+     * for the heart to answer its last move — see [ZoneControl.waiting]. The
+     * legend says "settling", because nothing is about to happen to the belt.
+     */
+    val zoneWaiting: Boolean = false,
+    /**
      * The pulse the current setpoint and grade will settle at, from this
      * walker's learned heart model, or 0 for "cannot say" — no strap, or no
      * model tied to this walk yet. See [HrPredictor.predictedEq].
      *
-     * Phase 1 of the predictive controller sends it and nothing draws it:
-     * it is on the frame so it can be checked from the page's console against
-     * the pulse while the model is still being watched rather than trusted.
-     * Phase 2 draws it on the heart-rate band.
+     * Sent and never drawn. It is on the frame so it can be checked from the
+     * page's console against the pulse. The revised phase 2 (24 Nov 2026)
+     * withdrew the planned HUD marker: it missed by 12–19 bpm at running
+     * effort, and a wrong number on screen is worse than none.
      */
     val hrPredicted: Int = 0,
     /**
@@ -394,6 +406,8 @@ data class Snapshot(
         append("\"zoneTarget\":$zoneTarget,")
         append("\"zoneAuto\":$zoneAuto,")
         append("\"zoneAtLimit\":$zoneAtLimit,")
+        append("\"zoneNoResponse\":$zoneNoResponse,")
+        append("\"zoneWaiting\":$zoneWaiting,")
         append("\"hrPredicted\":$hrPredicted,")
         append("\"achievements\":${
             achievements.joinToString(",", "[", "]") { "\"${esc(it)}\"" }

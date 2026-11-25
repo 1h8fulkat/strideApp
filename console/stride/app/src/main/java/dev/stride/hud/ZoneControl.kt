@@ -17,165 +17,190 @@ package dev.stride.hud
  * pulse, the walker's zone ladder, the current setpoint and the board's own
  * limits, and it answers with one number or with nothing at all. Everything
  * interesting about it is therefore reachable from [ZoneControlTest] through a
- * scripted heart-rate trace, which is the only way to test a control loop
- * without standing on the thing.
+ * scripted pulse, and from [ZoneControlPlantTest] through a simulated heart
+ * that answers the belt.
  *
- * ## What it does
+ * ## What it does — the level-off controller (25 November 2026)
  *
- * Below the target zone it steps the belt up; above it, down; inside it,
- * nothing. The step is [STEP_KPH] **per zone of distance**, capped at
- * [MAX_STEPS] — coarse while the walker is far from the band, and down to a
- * single step for the last zone, which is the approach that actually lands
- * them in it. The wait between steps is [DWELL_MS], which the owner chose
- * from a 15–30 s range: the point of the wait is that a heart takes most of a
- * minute to answer a change in pace, so a loop that adjusts every second is
- * not controlling anything, it is chasing its own last adjustment.
+ * **Aim** at the middle of the target zone. **Hold** while the levelled pulse
+ * — a [LEVEL_MS] mean — is inside the zone, inset by [INSET_BPM] at each end.
+ * Outside it, make **one move sized from the walker's own K** — bpm per km/h,
+ * learned by [HrModel] and merged across walks — and then **wait for the
+ * heart to answer it** before making another:
  *
- * It does **not** aim for the middle of the zone. It stops the moment the zone
- * is right, which means it settles near whichever boundary it arrived from and
- * will step back and forth across that boundary over a long walk. That is
- * accepted rather than fixed: the oscillation is bounded by one step every
- * twenty seconds, and the alternative — targeting a bpm inside the band —
- * makes the console hold a number it cannot defend to a precision the
- * underlying formula does not have. A zone is a band because the physiology is
- * a smear; steering to its centre would be false precision with a motor
- * attached.
+ * - at least [MIN_WAIT_MS], and the pulse has levelled off (the last 30 s
+ *   mean within [PLATEAU_BPM] of the 30 s before it), or
+ * - [MAX_WAIT_MS] regardless, so a pulse that never quite levels — cardiac
+ *   drift at a running effort — can still be steered.
  *
- * ## The four things that stop it
+ * The same rule both ways. Downward moves are not larger or quicker than
+ * upward ones.
+ *
+ * ## Why it was rewritten
+ *
+ * The phase 3 loop stepped every 20 s by 0.2 km/h per zone of distance. A
+ * heart takes 30 s to several minutes to answer a change, so the loop stacked
+ * steps before the first had shown: up to near-sprint on the way into a zone,
+ * and — the owner's own failure, zone 4 mid-run with a creeping pulse — down
+ * almost to walking on the way out. Phase 1's walks then showed the heart's
+ * *timing* cannot be learned well enough to predict round: τ about 22 s
+ * walking and 150 s or more running, on the same walker. Its *gain* can: K
+ * came out 8.6–10.5 every time. So this steers by K and **waits for the
+ * level-off it can measure**, not for a delay it would have to predict. The
+ * owner chose this on 24 November 2026; see
+ * `claudeDesign/HR_PREDICTIVE_CONTROL.md`, phase 2.
+ *
+ * The stored K is a walking-effort number. The 25 November run showed the
+ * owner's heart answers about a third as much per km/h above 7 km/h. A K
+ * that is too big makes moves too *small*, which is the safe direction: the
+ * loop gets there in more moves, never past.
+ *
+ * ## The things that stop it
  *
  * 1. **No reading.** A pulse of 0 is the strap saying nothing, never a stopped
- *    heart — the board's grip field reads 0 all walk on machines with no grips
- *    wired in. [HrZones.zoneOf] returns -1 for it and this loop holds the
- *    speed exactly where it is until a real reading comes back. It is the one
- *    failure that has an obvious wrong answer: a loop that read 0 bpm as "far
- *    below the target zone" would accelerate a treadmill under somebody whose
- *    strap had just fallen off.
- * 2. **A hand on the speed buttons.** Not this class's job — [MainActivity]
- *    drops `zoneAuto` the way it drops `inclineAuto` when the incline is
- *    touched — but it is why [reset] exists.
- * 3. **A belt that is not running.** If the setpoint is below the board's own
- *    minimum there is no walk to steer, and this returns nothing rather than
- *    stepping up into [minKph]. The loop adjusts a walk in progress; it never
- *    starts one, and it never stops one either. Stopping is the safety key's
- *    job and the safety key is the stop of record.
- * 4. **The board's limits.** Every answer is clamped into `minKph..maxKph` as
- *    reported by the board, and when the clamp means the answer equals the
- *    setpoint the loop returns nothing rather than re-commanding the same
- *    number every twenty seconds. That state is worth showing rather than
- *    hiding — see [atLimit].
- *
- * ## Why it acts on an average and not on the latest frame
- *
- * The poll loop produces a reading five times a second and any one of them can
- * be a transient: a strap settling, an arm swing, a single dropped frame. The
- * owner's instruction was that the loop act on "a settled average rather than
- * a transient", so every sample goes into a [WINDOW_MS] rolling mean and the
- * zone is read off that. The instantaneous pulse is still consulted for one
- * thing only — deciding whether there is a reading at all — because a strap
- * that came off two seconds ago must stop the loop immediately rather than
- * ten seconds later when the window finally empties.
+ *    heart. [HrZones.zoneOf] returns -1 for it and this loop holds the speed
+ *    exactly where it is until a real reading comes back. Judged on the
+ *    instantaneous pulse, so a strap that came off this second stops the
+ *    loop this second rather than when the window empties.
+ * 2. **A hand on the speed buttons.** [MainActivity] drops `zoneAuto`; [reset]
+ *    is how RESUME comes back.
+ * 3. **A belt that is not running.** A setpoint below the board's minimum is
+ *    not a walk to steer. The loop never starts or stops the belt; the safety
+ *    key is the stop of record.
+ * 4. **The board's limits, and the walker's own ceiling.** Every answer is
+ *    clamped into the board's range, and upward moves also stop at the
+ *    walker's max auto speed. Either way the loop says so — see [atLimit].
+ * 5. **A pulse that does not answer.** See [noResponse].
  */
 class ZoneControl(
-    private val stepKph: Double = STEP_KPH,
     private val dwellMs: Long = DWELL_MS,
-    private val windowMs: Long = WINDOW_MS,
 ) {
 
     companion object {
         /**
-         * How much the belt moves in one adjustment, km/h.
+         * How long after the loop is switched on, resumed or un-paused before
+         * its first move, ms.
          *
-         * 0.2 km/h is about 0.12 mph — under the belt it is a change you
-         * notice without it being a change you brace for. At one step per
-         * [DWELL_MS] the loop can move the belt by at most 0.6 km/h in a
-         * minute, which is the figure worth holding in your head: this is
-         * roughly a third as fast as a person pressing SPEED + at a
-         * comfortable rate, and that is the intent.
-         */
-        const val STEP_KPH = 0.2
-
-        /**
-         * How long to leave a change alone before making another, ms.
-         *
-         * The owner specified 15–30 s and this is the middle of it. The number
-         * is about the *heart*, not about the motor: heart rate lags a change
-         * in pace by something like 30–60 s before it settles, so a shorter
-         * dwell means the loop is reading the pulse that belonged to the
-         * previous speed and stepping again on the strength of it. That is how
-         * a gentle controller turns into a treadmill that winds itself up.
-         *
-         * It is deliberately longer than the response is fast. Overshooting a
-         * heart-rate zone costs a walker more than reaching it slowly does.
+         * Short on purpose: nothing has been asked of the heart yet, so there
+         * is no answer to wait for. Twenty seconds is the owner's original
+         * dwell and means switching the loop on is never felt as a jerk.
          */
         const val DWELL_MS = 20_000L
 
-        /** How much recent pulse the rolling mean covers, ms. Two dwells would
-         *  smear across a change the loop itself made; a second or two would
-         *  not be an average at all. Ten seconds is 50 frames at the poll
-         *  loop's 5 Hz. */
-        const val WINDOW_MS = 10_000L
+        /**
+         * The least time between one move and the next, ms, whatever the
+         * pulse says.
+         *
+         * The level-off test alone is not enough. On the 25 November run the
+         * pulse held flat at 147–148 for about 20 s after a 4.9 km/h cut —
+         * the heart's dead time plus the watch's smoothing — and the plateau
+         * test passed **30 s after the step**, while nothing had happened yet.
+         * 100 s is that dead time with a wide margin, plus enough of the fall
+         * for the 30 s halves to see it: the test then held off until 120 s,
+         * when about 80 % of the fall was in.
+         */
+        const val MIN_WAIT_MS = 100_000L
 
         /**
-         * Valid readings needed in the window before the mean is trusted.
+         * The longest the loop waits for a level-off before moving anyway, ms.
          *
-         * Two seconds' worth at 5 Hz. It matters on exactly one path: the
-         * strap has been dead, the dwell has run out underneath the dropout,
-         * and a single reconnect frame arrives. Without this the loop would
-         * act on a sample size of one at the first opportunity, which is the
-         * transient case the averaging exists to prevent.
+         * A running pulse may never level by the 2 bpm test: on 25 November
+         * the slow tail after the cut fell 2.0–2.4 bpm per 30 s from 140 s to
+         * 195 s, just outside it. Three minutes covers the fast part of the
+         * answer at any effort the owner has walked or run at; what is left is
+         * a tail of a few bpm, smaller than the hold band's inset.
          */
-        const val MIN_SAMPLES = 10
+        const val MAX_WAIT_MS = 180_000L
+
+        /** The span of the levelled pulse, ms, and of each half of the
+         *  plateau test. */
+        const val LEVEL_MS = 30_000L
 
         /**
-         * The most steps one adjustment may take, however far off the zone is.
+         * The level-off test, bpm between successive 30 s means. The same
+         * test and figure [HrModel] uses to decide a walk has settled.
          *
-         * The adjustment is **proportional to the distance**: one step per
-         * zone between the walker and their target, capped here. Three zones
-         * out or more is 0.6 km/h at a time, two zones is 0.4, and the last
-         * zone — the approach that actually lands you in the band — is one
-         * step, exactly as gentle as it has always been.
-         *
-         * **This replaced a flat one-step-up rule after the walk of 23
-         * September 2026.** The original asymmetry was one step up however
-         * far below, up to two down, on the reasoning that there is never a
-         * cause to hurry a heart rate upwards. That was recorded at the time
-         * as an unasked-for default and flagged for reversal, and the
-         * treadmill reversed it: every gate passed but the owner reported the
-         * ramp felt slow in *both* directions. A climb from zone 0 to zone 2
-         * was twelve 0.2 km/h steps and about four minutes of creeping, which
-         * is not gentleness, it is a console that appears not to be working.
-         *
-         * Proportional rather than simply larger, and that is the point of
-         * the shape. Making every step bigger would have bought the same
-         * speed by spending it where it costs most — on the final approach,
-         * where a big step is what sails you past the band before your pulse
-         * has answered. Coarse far away and fine close in gets the walker to
-         * the zone quickly and then stops hard, which is the behaviour the
-         * dwell was protecting in the first place.
-         *
-         * **The worst case is worth knowing and is stated plainly in
-         * `SAFETY.md`.** A pulse that never answers — a strap on somebody
-         * else, a reading stuck low — leaves the loop permanently two or
-         * three zones short and therefore permanently at its coarsest: up to
-         * 1.8 km/h a minute, about 6 km/h over five unanswered minutes. It is
-         * bounded, it is visible on the gauge, one press of SPEED ends it,
-         * and the safety key is still the stop of record.
+         * Tolerates drift: 2 bpm per 30 s is 4 bpm a minute, and the owner's
+         * steepest measured drift is 0.7–1.0 bpm a minute. On the 25 November
+         * run's steady stretch the test passed 66 % of the time.
          */
-        const val MAX_STEPS = 3
+        const val PLATEAU_BPM = HrModel.PLATEAU_BPM
 
-        /** Ring capacity. Comfortably over [WINDOW_MS] at the poll loop's
-         *  5 Hz, with room for a faster loop without the window silently
-         *  shortening to whatever fits. */
-        private const val RING = 256
+        /** The hold band is the target zone inset by this much at each end,
+         *  bpm, so a pulse sitting on a boundary is steered off it. */
+        const val INSET_BPM = 2
+
+        /** The board's speed quantum. Every move is a whole number of them,
+         *  and at least one. */
+        const val STEP_KPH = 0.1
+
+        /**
+         * The largest single move for a walker whose K the console has learned
+         * from at least [CONFIDENT_WALKS] walks, km/h.
+         *
+         * On the owner's walking heart (K ≈ 9.5) 1.0 km/h is about 9 bpm —
+         * most of a zone. At running effort (K ≈ 3) it is 3 bpm.
+         */
+        const val CAP_KPH = 1.0
+
+        /** The largest single move for a new walker, a guest, or anyone the
+         *  model has not yet learned, km/h: half, because the K it is sized
+         *  by is a textbook guess. */
+        const val CAP_PRIOR_KPH = 0.5
+
+        /** Walks merged into a stored model before its K earns [CAP_KPH]. */
+        const val CONFIDENT_WALKS = 2
+
+        /**
+         * Upward climb since the last downward move, km/h, after which the
+         * loop checks the pulse has answered at all. See [noResponse].
+         */
+        const val GUARD_CLIMB_KPH = 1.5
+
+        /**
+         * The share of the expected rise, K × climb, the levelled pulse must
+         * show once the climb passes [GUARD_CLIMB_KPH].
+         *
+         * Lenient on purpose. At running effort the owner's heart answers
+         * about a third of the walking K, so a guard set much tighter than
+         * this would cry NO RESPONSE at a real heart. A strap on somebody else
+         * or a stuck reading shows nothing at all, which is what this is for.
+         */
+        const val GUARD_SHARE = 0.3
+
+        /** Valid readings needed in a 30 s window — ten seconds' worth at
+         *  the poll loop's 5 Hz — before a mean means anything. */
+        const val MIN_SAMPLES = 50
+
+        /** Ring capacity: comfortably over the plateau test's 60 s at 5 Hz. */
+        private const val RING = 512
+
+        /**
+         * The gain to size moves by for a walker with this stored model, or
+         * with none (a guest, or nobody learned yet).
+         *
+         * The **stored** K, never the walk's own estimate, which wandered by
+         * ±50 % on the owner's walks before settling.
+         */
+        fun gainFor(stored: HrModel.Stored?): Gain = when {
+            stored == null || !stored.sane() -> Gain.PRIOR
+            stored.walks >= CONFIDENT_WALKS -> Gain(stored.k, CAP_KPH)
+            else -> Gain(stored.k, CAP_PRIOR_KPH)
+        }
+    }
+
+    /** bpm per km/h to size moves by, and the most one move may be. */
+    class Gain(val kPerKph: Double, val capKph: Double) {
+        companion object {
+            val PRIOR = Gain(HrModel.PRIOR_K, CAP_PRIOR_KPH)
+        }
     }
 
     /**
      * One adjustment: the speed to command, and a short phrase for the log.
      *
-     * [why] is written for `logcat` rather than for the screen. What the
-     * walker sees is composed on the page out of the target zone and the
-     * auto/manual flag — see `zoneAutoNote` in `stride-core.js` — because the
-     * page has to say it in five interfaces and in the walker's own units.
+     * [why] is written for `logcat`. What the walker sees is composed on the
+     * page from the frame — see `zoneAutoNote` in `stride-core.js`.
      */
     class Decision(val kph: Double, val why: String)
 
@@ -184,51 +209,107 @@ class ZoneControl(
     private var head = 0
     private var count = 0
 
+    /** When the last move was made, or the loop was (re-)engaged. */
     private var lastMoveAt = 0L
 
     /**
-     * Whether [lastMoveAt] means anything yet.
-     *
-     * The dwell is armed by the first reading rather than by the first
-     * adjustment, so that a controller nobody remembered to [reset] still
-     * waits a full [dwellMs] before it touches the belt. Without this the
-     * "first move is a dwell away" promise would be a property of the calling
-     * code rather than of this class, and it is far too load-bearing to leave
-     * somewhere it can be forgotten.
+     * When the loop was last switched on, resumed or un-paused. Means are
+     * never taken from before it on the way to the *first* move, so a
+     * pulse gathered standing on the side rails during a pause does not
+     * size the move that follows RESUME.
      */
+    private var engagedAt = 0L
+
+    /** Whether a move has been made since [engagedAt]. Before one, the wait
+     *  is [dwellMs]; after, it is the level-off wait. */
+    private var movedSinceEngage = false
+
+    /** Whether [lastMoveAt] means anything yet — armed by the first reading,
+     *  so a controller nobody [reset] still waits a dwell. */
     private var armed = false
 
+    /** km/h of upward moves since the last downward move or engage, and the
+     *  levelled pulse when that climb began. */
+    private var climbKph = 0.0
+    private var climbFromBpm = 0.0
+
     /**
-     * True when the loop wanted to move and the board's own range would not
-     * let it — the belt is at [maxKph] with the pulse still under the target
-     * zone, or at [minKph] with it still over.
-     *
-     * Worth surfacing rather than swallowing. A walker who has asked for zone
-     * 4 and is watching a belt sit at the same speed deserves to be told the
-     * machine has run out of room, not left to conclude the feature is broken.
-     * Read by [MainActivity] into the frame and drawn by the HUD.
+     * True when the loop wanted to move and could not: the belt at the
+     * board's maximum or the walker's max auto speed with the pulse under the
+     * zone, or at the board's minimum with it over. Drawn as AT LIMIT.
      */
     var atLimit: Boolean = false
         private set
 
     /**
-     * Forget the recent past and start the dwell again.
+     * True once upward moves of [GUARD_CLIMB_KPH] or more have brought less
+     * than [GUARD_SHARE] of the rise the walker's K says they should. Upward
+     * moves stop and the HUD shows NO RESPONSE.
      *
-     * Called when the walk resets, when the loop is switched on, and when the
-     * walker hands the belt back after taking it by hand. All three want the
-     * same thing: the next adjustment is a full [dwellMs] away, not
-     * immediately. Switching the loop on does not jerk the belt, and neither
-     * does pressing RESUME — whatever the pulse is doing at that instant, the
-     * walker gets twenty seconds of the speed they left it at first.
+     * This is what bounds a runaway. A pulse that never answers — a strap on
+     * somebody else, a reading stuck low — used to leave the phase 3 loop
+     * climbing at up to 1.8 km/h a minute for as long as it went on. Now it
+     * climbs at most [GUARD_CLIMB_KPH] plus one capped move, at least
+     * [MIN_WAIT_MS] apart, and then stops and says so.
      *
-     * The sample window is *not* cleared, because the readings in it are
-     * still true: the walker's heart did not restart when they touched a
-     * button. Only the dwell moves.
+     * Cleared by [reset] (switching on, RESUME), by a downward move, or once
+     * the pulse catches up.
+     */
+    var noResponse: Boolean = false
+        private set
+
+    /**
+     * True while the pulse is outside the hold band and the loop is waiting
+     * for the heart to answer its last move (or for the first dwell). The
+     * HUD says "settling" rather than "easing up", because nothing is about
+     * to happen to the belt.
+     */
+    var waiting: Boolean = false
+        private set
+
+    /** The levelled pulse of the last decision, rounded, or 0. For the log. */
+    var level: Int = 0
+        private set
+
+    /**
+     * Start again: the loop was switched on, or the walker pressed RESUME.
+     * For a walk merely paused, see [rearm].
+     *
+     * The sample window is *not* cleared — the heart did not restart — but
+     * the first move after this is sized only from readings taken after it.
+     * Clears [noResponse]: RESUME is the walker saying "try again".
      */
     fun reset(nowMs: Long) {
         lastMoveAt = nowMs
+        engagedAt = nowMs
         armed = true
+        movedSinceEngage = false
+        climbKph = 0.0
+        climbFromBpm = 0.0
         atLimit = false
+        noResponse = false
+        waiting = false
+    }
+
+    /**
+     * Restart the wait without forgetting the climb: the walk is in a state
+     * the loop may not steer — paused, warming up, cooling down, safety key
+     * out. Called on every such frame, so the first move afterwards is a
+     * full dwell from the moment the walk is ACTIVE again and is sized from
+     * readings taken after it.
+     *
+     * Unlike [reset], keeps [noResponse] and the climb behind it. A pause is
+     * not the walker saying "try again"; otherwise pausing for a drink would
+     * quietly re-open another 2.5 km/h of climb on a strap that still says
+     * nothing.
+     */
+    fun rearm(nowMs: Long) {
+        lastMoveAt = nowMs
+        engagedAt = nowMs
+        armed = true
+        movedSinceEngage = false
+        atLimit = false
+        waiting = false
     }
 
     /** Throw away the window as well. For a new walk, where the previous
@@ -237,22 +318,24 @@ class ZoneControl(
         head = 0
         count = 0
         lastMoveAt = 0L
+        engagedAt = 0L
         armed = false
+        movedSinceEngage = false
+        climbKph = 0.0
+        climbFromBpm = 0.0
         atLimit = false
+        noResponse = false
+        waiting = false
+        level = 0
     }
 
     /**
-     * Feed the loop a reading, whether or not it is currently driving.
-     *
-     * Sampled even while the walker has the belt by hand, so that RESUME comes
-     * back to a warm window rather than to two seconds of silence. Zero is
-     * recorded rather than skipped — it ages out of the window like any other
-     * frame and the mean simply ignores it, which keeps this method free of
-     * any opinion about what a dropout means.
+     * Feed the loop a reading, whether or not it is currently driving, so
+     * RESUME comes back to a warm window. Zero is recorded and ignored by
+     * the means.
      */
     fun sample(nowMs: Long, pulse: Int) {
-        // The first reading of a walk starts the dwell — see [armed].
-        if (!armed) { lastMoveAt = nowMs; armed = true }
+        if (!armed) { lastMoveAt = nowMs; engagedAt = nowMs; armed = true }
         atMs[head] = nowMs
         bpmAt[head] = pulse
         head = (head + 1) % RING
@@ -260,52 +343,50 @@ class ZoneControl(
     }
 
     /**
-     * The mean of the valid readings inside the window, or 0 when there are
-     * too few to mean anything.
-     *
-     * Rounded to a whole bpm because that is the resolution everything else in
-     * this console speaks in, and because [HrZones.zoneOf] takes an Int.
+     * Mean of the valid readings with fromMs < t ≤ toMs, or 0.0 when fewer
+     * than [MIN_SAMPLES] of them.
      */
-    fun settledPulse(nowMs: Long): Int {
+    fun meanPulse(fromMs: Long, toMs: Long): Double {
         var sum = 0L
         var n = 0
-        val cutoff = nowMs - windowMs
         for (i in 0 until count) {
-            // Walk back from the newest, so an old ring entry that predates
-            // the window ends the scan rather than being skipped over.
             val idx = ((head - 1 - i) % RING + RING) % RING
-            if (atMs[idx] < cutoff) break
+            val t = atMs[idx]
+            if (t <= fromMs) break
+            if (t > toMs) continue
             if (bpmAt[idx] > 0) { sum += bpmAt[idx]; n++ }
         }
-        if (n < MIN_SAMPLES) return 0
-        return Math.round(sum.toDouble() / n).toInt()
+        return if (n < MIN_SAMPLES) 0.0 else sum.toDouble() / n
+    }
+
+    /** The levelled pulse: the last [LEVEL_MS], or 0.0 if too few readings. */
+    fun levelPulse(nowMs: Long): Double = meanPulse(nowMs - LEVEL_MS, nowMs)
+
+    /** The last 30 s level with the 30 s before it. */
+    fun plateau(nowMs: Long): Boolean {
+        val a = meanPulse(nowMs - LEVEL_MS, nowMs)
+        val b = meanPulse(nowMs - 2 * LEVEL_MS, nowMs - LEVEL_MS)
+        return a > 0.0 && b > 0.0 && Math.abs(a - b) <= PLATEAU_BPM
     }
 
     /**
      * The next speed to command, or null for "leave it alone".
      *
-     * Null is by far the common answer — the loop is inside the zone, or
-     * inside its dwell, or has no reading — and the caller is expected to do
-     * nothing at all with it rather than re-commanding the current setpoint.
-     * Re-sending the setpoint every frame would keep the board's write queue
-     * permanently busy and would stamp on the manual press this loop is
-     * supposed to yield to.
+     * Null is by far the common answer, and the caller does nothing with it
+     * rather than re-commanding the setpoint.
      *
      * @param pulse        the newest reading, used only to tell a live strap
-     *                     from a dead one. The zone is decided on the mean —
-     *                     see [settledPulse].
-     * @param floors       the walker's ladder from [HrZones.floors], built on
-     *                     whatever maximum Settings holds for them: their own
-     *                     measured override when they gave one, Tanaka's
-     *                     estimate when they did not. This loop has no opinion
-     *                     about which, and must not acquire one — the walker's
-     *                     settings are the single answer to "what is their
-     *                     maximum" and the belt follows it.
+     *                     from a dead one.
+     * @param floors       the walker's ladder from [HrZones.floors].
      * @param targetZone   1..[HrZones.TOP]. Anything else is "off".
-     * @param setpointKph  what the console last asked the board for, not what
-     *                     the board reports it is doing. Stepping from the
-     *                     measured speed would compound the board's own ramp
-     *                     lag into the step size.
+     * @param setpointKph  what the console last asked the board for.
+     * @param gain         the walker's K and move cap — see [gainFor].
+     * @param topPulse     the walker's maximum pulse: the top of zone 5. 0
+     *                     when unknown, and zone 5 then takes the width of
+     *                     zone 4 above its floor.
+     * @param autoMaxKph   the walker's max auto speed, or 0 for none. Upward
+     *                     moves only: a walker already above it is never
+     *                     slowed by it.
      */
     fun decide(
         nowMs: Long,
@@ -315,53 +396,92 @@ class ZoneControl(
         setpointKph: Double,
         minKph: Double,
         maxKph: Double,
+        gain: Gain = Gain.PRIOR,
+        topPulse: Int = 0,
+        autoMaxKph: Double = 0.0,
     ): Decision? {
         atLimit = false
+        waiting = false
         if (targetZone < 1 || targetZone > HrZones.TOP) return null
-
-        // No walk to steer. The loop adjusts a belt that is already running;
-        // it does not start one, so a setpoint under the board's minimum is
-        // left alone rather than stepped up into it.
+        if (floors.size <= HrZones.TOP) return null
         if (setpointKph < minKph) return null
 
-        // -1 is "cannot say", and it is the same function the time-in-zone
-        // accounting reads — the two must not disagree about what an unknown
-        // zone is. Hold, and do not touch the dwell: the belt has not changed,
-        // so whenever the strap comes back the reading it gives has been
-        // settling under this speed the whole time.
+        // -1 is "cannot say". Hold, and do not touch the wait: the belt has
+        // not changed, so the reading that comes back has been answering
+        // this speed the whole time.
         if (HrZones.zoneOf(pulse, floors) < 0) return null
 
-        val settled = settledPulse(nowMs)
-        val zone = HrZones.zoneOf(settled, floors)
-        if (zone < 0) return null
-        if (zone == targetZone) return null
+        // On the way to the first move after an engage, only readings since
+        // it count — see engagedAt.
+        val from = if (movedSinceEngage) nowMs - LEVEL_MS
+                   else Math.max(nowMs - LEVEL_MS, engagedAt)
+        val lv = meanPulse(from, nowMs)
+        if (lv <= 0.0) { level = 0; return null }
+        level = Math.round(lv).toInt()
 
-        // Inside the dwell. Decided after the zone check rather than before it
-        // so that atLimit and the hold cases are evaluated on every frame and
-        // the HUD does not have to wait out a dwell to learn the truth.
-        if (armed && nowMs - lastMoveAt < dwellMs) return null
+        val floor = floors[targetZone]
+        val top = when {
+            targetZone < HrZones.TOP -> floors[targetZone + 1] - 1
+            topPulse > floor -> topPulse
+            else -> floor + (floors[HrZones.TOP] - floors[HrZones.TOP - 1])
+        }
+        val aim = (floor + top) / 2.0
+        val k = gain.kPerKph
 
-        // One step per zone of distance, capped, and the same both ways —
-        // see MAX_STEPS for why this is proportional rather than flat, and
-        // for what the treadmill said about the flat version.
-        val below = zone < targetZone
-        val steps = Math.min(Math.abs(zone - targetZone), MAX_STEPS)
-        val delta = if (below) stepKph * steps else -stepKph * steps
+        // The pulse has caught up with the climb after all.
+        if (noResponse && lv - climbFromBpm >= GUARD_SHARE * k * climbKph) noResponse = false
 
-        val next = (setpointKph + delta).coerceAtMost(maxKph).coerceAtLeast(minKph)
-        if (Math.abs(next - setpointKph) < 0.001) {
-            // The board's range is in the way. Say so rather than silently
-            // doing nothing for the rest of the walk.
-            atLimit = true
-            return null
+        if (lv >= floor + INSET_BPM && lv <= top - INSET_BPM) return null
+
+        // The wait. Decided after the hold so the HUD learns "in the zone"
+        // on every frame, not when a wait runs out.
+        val since = nowMs - lastMoveAt
+        if (!movedSinceEngage) {
+            if (armed && since < dwellMs) { waiting = true; return null }
+        } else if (since < MAX_WAIT_MS) {
+            if (since < MIN_WAIT_MS || !plateau(nowMs)) { waiting = true; return null }
         }
 
+        // Size from K, to the board's quantum, at least one quantum, capped.
+        var steps = Math.round((aim - lv) / k / STEP_KPH).toInt()
+        if (steps == 0) steps = if (aim > lv) 1 else -1
+        val capSteps = Math.round(gain.capKph / STEP_KPH).toInt()
+        steps = steps.coerceIn(-capSteps, capSteps)
+        val up = steps > 0
+
+        val next: Double
+        if (up) {
+            if (climbKph >= GUARD_CLIMB_KPH - 1e-9 &&
+                lv - climbFromBpm < GUARD_SHARE * k * climbKph) noResponse = true
+            if (noResponse) return null
+            val ceiling = if (autoMaxKph > 0.0) Math.min(maxKph, autoMaxKph) else maxKph
+            if (setpointKph >= ceiling - 0.001) { atLimit = true; return null }
+            next = Math.min(setpointKph + steps * STEP_KPH, ceiling)
+        } else {
+            next = Math.max(setpointKph + steps * STEP_KPH, minKph)
+            if (Math.abs(next - setpointKph) < 0.001) { atLimit = true; return null }
+        }
+
+        val waited = if (movedSinceEngage) {
+            if (since >= MAX_WAIT_MS) "after ${since / 1000} s, not levelled"
+            else "after ${since / 1000} s, levelled"
+        } else "first move"
+        if (up) {
+            if (climbKph == 0.0) climbFromBpm = lv
+            climbKph += next - setpointKph
+        } else {
+            climbKph = 0.0
+            climbFromBpm = 0.0
+            noResponse = false
+        }
         lastMoveAt = nowMs
+        movedSinceEngage = true
         armed = true
-        val dir = if (below) "under" else "over"
         return Decision(
             next,
-            "zone $zone is $dir target $targetZone ($settled bpm settled)",
+            "level $level bpm, aim ${"%.0f".format(aim)} (zone $targetZone " +
+                "$floor-$top), K ${"%.1f".format(k)}: " +
+                "${if (up) "+" else ""}${"%.1f".format(next - setpointKph)} km/h, $waited",
         )
     }
 }

@@ -263,6 +263,17 @@ class Settings(context: Context) {
          * in memory is untouched by this. Never written for a guest.
          */
         val hrModel: HrModel.Stored? = null,
+        /**
+         * The fastest the zone loop may take this person's belt, km/h, or 0
+         * for "the board's own maximum".
+         *
+         * Upward moves only. A walker already running faster by hand is never
+         * slowed by it; the loop just refuses to go higher and shows AT LIMIT.
+         * Asked for by the owner on 24 November 2026 after the phase 3 loop
+         * ramped to near-sprint on the way into a zone. Never more than the
+         * board's range: [ZoneControl] and `paceKph` still clamp to that.
+         */
+        val maxAutoKph: Double = 0.0,
     ) {
         fun json(): JSONObject = JSONObject()
             .put("id", id).put("name", name)
@@ -271,6 +282,7 @@ class Settings(context: Context) {
             .put("birthday", birthday)
             .put("resting_hr", restingHr)
             .put("max_hr", maxHr)
+            .put("max_auto_kph", maxAutoKph)
             .apply { hrModel?.let { put("hr_model", hrModelJson(it)) } }
             // Derived, and sent so the settings page and the HUD can show it
             // without reimplementing the calendar. Never read back in.
@@ -399,6 +411,9 @@ class Settings(context: Context) {
                     },
                     restingHr = o.optInt("resting_hr", 0),
                     maxHr = o.optInt("max_hr", 0),
+                    // Absent for everybody before phase 2: no ceiling.
+                    maxAutoKph = o.optDouble("max_auto_kph", 0.0)
+                        .let { if (it.isNaN() || it < 0.0) 0.0 else it },
                     // Absent for everybody until their first qualifying walk.
                     // A stored model that does not parse, or parses outside
                     // the bounds HrModel believes, is dropped rather than

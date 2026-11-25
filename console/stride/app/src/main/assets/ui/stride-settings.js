@@ -592,6 +592,64 @@
      whatever the formula currently says rather than on the floor of the range:
      somebody opening this is adjusting an estimate, not entering a number from
      nothing, and 120 is ninety presses away from anywhere useful. */
+  /* The fastest zone targeting may take this person's belt. Stored in km/h,
+     shown and stepped in the walker's own unit on a native ladder (whole and
+     half km/h, or half mph) for the reason the Treadmill speeds give: a
+     converted ladder never lands on the number somebody wants. 0 is "the
+     board's own maximum", shown as such, and CLEAR puts it back. The first
+     press starts from a brisk run rather than the floor of the range.
+
+     The console refuses the change while the belt moves; the value is read
+     back from what it returns, so a refused press visibly does nothing. */
+  function maxAutoStepper(p) {
+    var wrap = el('div', 'sx-bday');
+    var st = el('div', 'sx-step');
+    var v = el('div', 'sx-v');
+    var imperial = S.units === 'mi';
+    var scale = imperial ? 0.621371 : 1;
+    var unit = imperial ? 'mph' : 'km/h';
+    var MIN = imperial ? 2 : 3, MAX = imperial ? 12 : 19, INC = 0.5;
+    var ANCHOR = imperial ? 6 : 10;
+    var value = (p.max_auto_kph || 0) * scale;
+    if (value > 0) value = Math.min(MAX, Math.max(MIN, Math.round(value / INC) * INC));
+
+    var clear = press(el('button', 'sx-pill', 'CLEAR'), function () {
+      value = 0;
+      commit();
+    });
+    var draw = function () {
+      v.innerHTML = value > 0 ? value.toFixed(1) + '<small>' + unit + '</small>'
+                              : '<small>belt max</small>';
+      clear.style.display = value > 0 ? '' : 'none';
+    };
+    function commit() {
+      try { S = JSON.parse(bridge().setPersonMaxAutoKph(p.name, value / scale)); } catch (e) {}
+      var i;
+      for (i = 0; i < (S.people || []).length; i++) {
+        if (S.people[i].name === p.name) p.max_auto_kph = S.people[i].max_auto_kph || 0;
+      }
+      value = (p.max_auto_kph || 0) * scale;
+      if (value > 0) value = Math.round(value / INC) * INC;
+      draw();
+    }
+    var bump = function (k) {
+      if (value <= 0) value = ANCHOR;
+      else value = Math.min(MAX, Math.max(MIN, value + k * INC));
+      value = Math.round(value * 100) / 100;
+      commit();
+    };
+    st.appendChild(press(el('button', '', '&minus;'), function () { bump(-1); }));
+    st.appendChild(v);
+    st.appendChild(press(el('button', '', '+'), function () { bump(1); }));
+    var line = el('div', 'sx-bday-line');
+    line.appendChild(st);
+    clear.style.marginLeft = '18px';
+    line.appendChild(clear);
+    wrap.appendChild(line);
+    draw();
+    return wrap;
+  }
+
   function maxHrStepper(p, onChange) {
     var wrap = el('div', 'sx-bday');
     var st = el('div', 'sx-step');
@@ -1071,9 +1129,15 @@
       detail.appendChild(row('Heart-rate model',
         'How quickly your pulse answers a change of pace, and by how much. ' +
         'Learned from your own walks — any walk with a few changes of speed ' +
-        'and a strap on — and kept on this console only. It is what zone ' +
-        'targeting will use to stop pushing before your heart has caught up.',
+        'and a strap on — and kept on this console only. Zone targeting ' +
+        'sizes each change of speed from it, then waits for your pulse to ' +
+        'level off before the next.',
         modelWrap));
+      detail.appendChild(row('Max auto speed',
+        'The fastest zone targeting will take the belt. It stops there and ' +
+        'shows AT LIMIT; it never slows you if you are already going faster ' +
+        'by hand. Can only be changed with the belt stopped.',
+        maxAutoStepper(p)));
       detail.appendChild(row('Record to Home Assistant',
         'Their distance, time and calories, published under their own name.',
         toggle(null, p.publish, function (on) {

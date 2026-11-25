@@ -37,6 +37,13 @@ middle of the zone** (reversing "stop at the boundary" below, on purpose),
 and each walker gets a **max auto speed** ceiling. The worst-case figure
 quoted below and in `SAFETY.md` changes in its phase 2.
 
+**Phase 2 there replaces this branch's decision** (built and unit-tested 25
+Nov 2026, not yet deployed): one move sized from the walker's learned K, then
+wait at least 100 s for the pulse to level off (180 s at most), both
+directions alike, with a no-answer guard. The phase 3 description, numbers and
+worst case below are history once it deploys; `SAFETY.md` already states the
+new ones.
+
 One finding from its phase 1 is worth knowing here. In simulation, the
 phase 3 loop behaves on a textbook heart (τ 45 s, θ 10 s). That matches the
 23 September walk, which reported no overshoot. The complaint only
