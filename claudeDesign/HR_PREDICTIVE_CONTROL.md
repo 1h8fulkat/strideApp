@@ -383,7 +383,19 @@ change. See the owner's decision, to be recorded here.
 
 ---
 
-## Phase 2 — Predictive controller (rewrites the decision inside `ZoneControl.decide`)
+## Phase 2 — Level-off controller (rewrites the decision inside `ZoneControl.decide`)
+
+**Revised 24 Nov 2026, on the owner's decision, after phase 1's walks.**
+
+Phase 1 showed two things:
+- The learned K is consistent: 8.6–10.5 bpm per km/h.
+- The learned τ and θ are not. About 22 s walking, 150 s or more running.
+
+So the controller no longer steers by predicted *timing*. The original
+"predictive" design (wait θ + τ/2; anticipatory brake on HR_eq; HUD
+"heading to …") is withdrawn. The owner chose this over a richer
+two-component or per-effort model, which would need many more walks
+before it could be trusted to steer.
 
 Keep the class, its pure signature style and every existing hold:
 - strap dropout holds (from the instantaneous pulse);
@@ -397,78 +409,128 @@ Only the "how much and when" changes.
 
 ### Aim and hold
 
-- **Aim** = the middle bpm of the target zone, from `HrZones.floors`.
-  Zone 5's top is `hrMax`, the same as `HrZones.band`.
-- **Hold** while the predicted HR_eq is inside the zone, inset by about
-  2 bpm.
+- **Aim** is the middle bpm of the target zone. Zone 5's top is `hrMax`, as
+  in `HrZones.band`.
+- **Hold** while the levelled pulse (a 30 s mean) is inside the zone, inset
+  by 2 bpm.
 
 ### Move
 
-- Δv = (aim − HR_eq) / K, using the walker's learned K.
-- A cap per move (start at 0.3 km/h, tuned from the simulator).
-- A minimum dwell of 20 s (unchanged).
-- **No new move in the same direction until the last one should have
-  shown** (θ + about τ/2). This is the rule that removes the
-  step-stacking.
+- **Size:** Δv = (aim − levelled pulse) / K, using the walker's **stored**
+  K. Never the in-walk estimate, which wandered by ±50 % on the owner's
+  walks.
+- Quantised to the board's 0.1 km/h step, and at least one step when
+  outside the hold band.
+- **Capped per move:** about 1.0 km/h with a confident stored K, 0.5 for a
+  new walker or a guest on the prior. Tuned in simulation.
+- **When:** the first move comes a dwell (20 s) after the loop is switched
+  on or resumed.
+- **After any move, in either direction,** no next move until:
+  - at least 100 s have passed. That is about 40 s of dead time, seen on
+    walk 3's step down, plus the 60 s plateau window;
+  - **and** the pulse has levelled off, by the same test as
+    `HrModel.plateau()`: the last 30 s mean within 2 bpm of the 30 s
+    before it;
+  - **or** 180 s have passed regardless, so a pulse that never quite
+    levels can still be steered.
 
-### Anticipatory brake
+This replaces both the 20 s step-stacking and the plan's θ + τ/2 rule. It
+waits as long as the heart actually takes: about 80 s walking, 2–3 min
+running.
 
-If HR_eq is above the ceiling while measured HR is still below it, slow
-down now. Downward moves may be larger or quicker than upward ones. This
-is a deliberate asymmetry: record it in the decisions table.
+### Both directions alike (owner decision, 24 Nov 2026)
+
+- Downward moves are **not** larger or quicker than upward ones.
+- The owner's failure was downward stacking: zone 4, rising pulse, the
+  loop cut pace almost to walking, then ramped back past the zone.
+- The "anticipatory brake" is dropped.
+- A walker who wants the belt slower *now* presses SPEED −, as ever.
+
+### Drift
+
+- At running effort the pulse creeps up at a steady pace.
+- The plateau test tolerates drift: 2 bpm per 30 s is 4 bpm/min.
+- Drift therefore produces occasional small downward moves after
+  level-off, rather than a stack of them.
 
 ### No-answer guard
 
-If the cumulative climb passes about 1.5 km/h with measured HR rising
-less than about 30 % of what the model predicted, freeze upward moves and
-show NO RESPONSE.
-
-This replaces today's worst case of about 6 km/h in 5 minutes. Update the
-figure in `SAFETY.md`, the `ZoneControl` KDoc and the "five minute climb"
-test.
-
-### Low-confidence model
-
-For a new walker or a guest, the controller uses the priors with a
-smaller cap per move, and gets bolder as confidence grows.
+- If upward moves since the last downward move (or since engaging) total
+  1.5 km/h or more, check the levelled pulse.
+- If it has risen less than 30 % of K × that climb, freeze upward moves
+  and show **NO RESPONSE**.
+- The freeze clears on reset, on RESUME, on a downward move, or once the
+  pulse catches up.
+- **New worst case:** about 1.5 km/h plus one capped move, roughly
+  2.5 km/h, over at least 100 s per move, and then it stops and says so.
+  This replaces "1.8 km/h a minute, about 6 km/h in five minutes".
+- Update `SAFETY.md`, the `ZoneControl` KDoc and the "five minute climb"
+  test.
 
 ### Per-walker max auto speed
 
-- `Person.maxAutoKph` (0 = board max).
-- Settings UI in the walker's units.
-- `driveZone` passes `min(maxKph, maxAutoKph)` as the ceiling.
-- Refused while the belt is moving.
+- `Person.maxAutoKph`, where 0 means the board maximum.
+- A Settings UI control in the walker's units, refused while the belt is
+  moving.
+- `driveZone` uses `min(maxKph, maxAutoKph)` as the ceiling for **upward**
+  moves only. A walker already above it, running by hand, is never slowed
+  by the ceiling; the loop just refuses to go higher, and shows AT LIMIT.
+
+### The model, from here
+
+- `HrModel` keeps learning in the shadow, because K feeds the move size.
+- τ and θ are logged but not used.
+- The 1 Hz `zone: trace` line (`be92ed2`) stays, so real walks can be
+  checked against simulation.
+- **Open:** the merge uses the end-of-walk estimate, which can land
+  anywhere the fit last flapped. Consider a time-averaged K before relying
+  on stored K for anything beyond move size.
 
 ### HUD (`original.html` / `stride-core.js`)
 
-- A predicted-HR ghost marker or arrow on the HR band.
-- The legend line says "heading to 141".
-- A NO RESPONSE badge state.
-- Keep within ES2015 and CSS ceilings, and state explicit heights because
+- A **NO RESPONSE** badge state.
+- The legend says when the loop is waiting for the pulse to settle.
+- **No predicted-HR marker.** It missed by 12–19 bpm at running effort, and
+  a wrong number on screen is worse than none. `hrPredicted` stays on the
+  frame for diagnosis.
+- Stay within the ES2015 and CSS ceilings. State explicit heights, because
   of the `button{}` 76 px rule.
 
 ### Closed-loop acceptance tests
 
-Targets 2, 3 and 4, from below and from above, across the plant presets,
-with the controller using a model *learned in-sim*:
-- HR never exceeds the zone ceiling on the nominal plant, and by no more
-  than about 4 bpm on the slow, high-gain corner;
-- in the zone within about 4 minutes;
-- peak speed no more than 0.5 km/h above what the zone needs;
-- at most 2 direction reversals in 20 minutes of steady state;
-- the no-answer bound is pinned;
-- the max-auto-speed ceiling is respected and sets `atLimit`.
+The test plants:
+- The presets.
+- **An "owner" plant built from the walks:** K about 9.5; τ about 25/30 s
+  and θ about 10 s below 130 bpm, much slower above; drift at running
+  effort.
 
-Print a metrics table with old vs new for the commit message.
+The scenarios:
+- From rest, with the loop on at the start, to targets 2, 3 and 4.
+- **Zone 4 set while above it, with drift.** This is the owner's failure.
+- Switched on inside the zone.
+
+The pass criteria:
+- the pulse never more than about 4 bpm past the zone ceiling on the way
+  up, **nor more than about 4 bpm under the floor on the way down**;
+- the belt never more than 0.5 km/h past what the zone needs;
+- at most 2 direction reversals in 20 minutes of steady state;
+- the no-answer bound pinned, and the max-auto-speed ceiling respected
+  with `atLimit` set.
+
+The phase 3 loop is kept in test sources as the "before" controller.
+Print old against new for the commit message. Time to zone is reported
+rather than gated: the level-off wait makes it slower than 4 minutes from
+far away, and that is the trade.
 
 ### Walk gate
 
-The design doc's phase 3 gate list (gentle ramp, real dwell, immediate
-override, RESUME, strap pull, safety key, logcat reasons), plus:
-- zone 1 → target 3 with no overshoot past the ceiling, and the belt
-  never near sprint speed;
-- max auto speed hit and shown;
-- the model keeps maturing (walk count goes up).
+The phase 3 gate list (gentle ramp, real dwell, immediate override,
+RESUME, strap pull, safety key, logcat reasons), plus:
+- zone 1 → target 3 with no overshoot past the ceiling, and the belt never
+  near sprint speed;
+- **zone 4 during a run: no cut to walking pace, and no ramp back past the
+  zone**;
+- max auto speed hit and shown.
 
 ---
 
