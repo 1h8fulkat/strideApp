@@ -19,7 +19,10 @@ max auto speed still to walk). **Phase 3's first retune (b785b23) is
 deployed and gate-walked (28 Nov 2026); the walk found the treadmill's own
 speed keys did not take the belt back from the loop, fixed in 6599707
 (deployed 17:10, override and RESUME confirmed on a short walk the same day)** — see "The 28 November gate walk" in the
-plan.
+plan. **The rest of phase 3** — walking and running K kept apart at 7.0 km/h,
+and routes walked at one pace teaching Kg with K held — is built and
+approved; see "Rest of phase 3 — as built". Phase 4 of `heart-rate-zones`
+is next.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
 Phases 1, 2 and 3 are complete, deployed and owner-walked. **Phase 4 is next:

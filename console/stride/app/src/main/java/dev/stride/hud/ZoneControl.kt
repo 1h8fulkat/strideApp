@@ -236,13 +236,47 @@ class ZoneControl(
          */
         fun gainFor(stored: HrModel.Stored?): Gain = when {
             stored == null || !stored.sane() -> Gain.PRIOR
-            stored.walks >= CONFIDENT_WALKS -> Gain(stored.k, CAP_KPH)
+            stored.walks >= CONFIDENT_WALKS -> Gain(stored.k, CAP_KPH, runK(stored))
             else -> Gain(stored.k, CAP_PRIOR_KPH)
         }
+
+        /** The running K once [CONFIDENT_WALKS] walks have taught it, else
+         *  the walking K: a K too big makes moves too small, the safe way. */
+        private fun runK(s: HrModel.Stored) =
+            if (s.runWalks >= CONFIDENT_WALKS && s.kRun > 0.0) s.kRun else s.k
     }
 
     /** bpm per km/h to size moves by, and the most one move may be. */
-    class Gain(val kPerKph: Double, val capKph: Double) {
+    class Gain(
+        val kPerKph: Double,
+        val capKph: Double,
+        /** bpm per km/h at and above [breakKph]. [kPerKph] is the walking K,
+         *  and the one the no-answer guard keeps — so the worst case stays
+         *  what SAFETY.md says however low a running K is learned. */
+        val kRun: Double = kPerKph,
+        val breakKph: Double = HrModel.RUN_KPH,
+    ) {
+        /** The change of speed from [fromKph] that should move the pulse by
+         *  [dBpm], along the two gains: a move that crosses [breakKph] is
+         *  sized by each gain for its own share of the way. */
+        fun kphFor(fromKph: Double, dBpm: Double): Double {
+            val kw = kPerKph
+            val kr = kRun
+            return if (dBpm >= 0.0) {
+                if (fromKph >= breakKph) dBpm / kr
+                else {
+                    val room = (breakKph - fromKph) * kw
+                    if (dBpm <= room) dBpm / kw else (breakKph - fromKph) + (dBpm - room) / kr
+                }
+            } else {
+                if (fromKph <= breakKph) dBpm / kw
+                else {
+                    val room = (fromKph - breakKph) * kr
+                    if (-dBpm <= room) dBpm / kr else -(fromKph - breakKph) + (dBpm + room) / kw
+                }
+            }
+        }
+
         companion object {
             val PRIOR = Gain(HrModel.PRIOR_K, CAP_PRIOR_KPH)
         }
@@ -546,7 +580,7 @@ class ZoneControl(
         }
 
         // Size from K, to the board's quantum, at least one quantum, capped.
-        var steps = Math.round((aim - lv) / k / STEP_KPH).toInt()
+        var steps = Math.round(gain.kphFor(setpointKph, aim - lv) / STEP_KPH).toInt()
         if (steps == 0) steps = if (aim > lv) 1 else -1
         val capSteps = Math.round(gain.capKph / STEP_KPH).toInt()
         steps = steps.coerceIn(-capSteps, capSteps)
@@ -589,7 +623,8 @@ class ZoneControl(
         return Decision(
             next,
             "level $level bpm, aim ${"%.0f".format(aim)} (zone $targetZone " +
-                "$floor-$top), K ${"%.1f".format(k)}: " +
+                "$floor-$top), K ${"%.1f".format(k)}" +
+                (if (gain.kRun != k) "/${"%.1f".format(gain.kRun)}" else "") + ": " +
                 "${if (up) "+" else ""}${"%.1f".format(next - setpointKph)} km/h, $waited",
         )
     }

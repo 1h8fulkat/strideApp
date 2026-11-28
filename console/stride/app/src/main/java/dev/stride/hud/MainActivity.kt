@@ -2982,25 +2982,28 @@ class MainActivity : Activity() {
         val walk = "K=${"%.1f".format(e.k)} τ=${"%.0f".format(e.tauUp)}/${"%.0f".format(e.tauDown)} " +
             "θ=${"%.0f".format(e.theta)} Kg=${"%.1f".format(e.kg)} rms=${"%.1f".format(e.rms)} " +
             "events=${e.events} (${e.upEvents}↑ ${e.downEvents}↓ ${e.gradeEvents} grade), " +
-            "K averaged over learning ${"%.1f".format(e.kAvg)}"
+            "K averaged over learning ${"%.1f".format(e.kAvg)}, " +
+            "walking ${"%.1f".format(e.kAvgWalk)} (${e.walkSecs} s, ${e.walkEvents} events), " +
+            "running ${"%.1f".format(e.kAvgRun)} (${e.runSecs} s, ${e.runEvents} events)"
         val after = HrModel.endOfWalk(before, e, guest = p == null)
         when {
             p == null -> Log.i(TAG, "zone: model end of walk, guest — not kept. $walk")
             after == null -> {
                 val why = if (e.learned) "" else ", and a fit inside the bounds"
                 Log.i(TAG, "zone: model end of walk, not merged (needs " +
-                    "${HrModel.MIN_EVENTS} changes of pace with a pulse$why). $walk")
+                    "${HrModel.MIN_EVENTS} changes of pace, or of grade, with a pulse$why). $walk")
             }
             else -> {
                 cfg.setHrModel(p.id, after)
                 Log.i(TAG, "zone: model end of walk for ${p.name}: $walk. " +
-                    "Stored ${describe(before)} -> ${describe(after)}, ${after.walks} walks")
+                    "Stored ${describe(before)} -> ${describe(after)}, ${after.walks} walks " +
+                    "(${after.runWalks} running, ${after.gradeWalks} with hills)")
             }
         }
     }
 
     private fun describe(m: HrModel.Stored) =
-        "K=${"%.1f".format(m.k)} τ=${"%.0f".format(m.tauUp)}/${"%.0f".format(m.tauDown)} " +
+        "K=${"%.1f".format(m.k)}" + (if (m.kRun > 0.0) "/run ${"%.1f".format(m.kRun)}" else "") + " τ=${"%.0f".format(m.tauUp)}/${"%.0f".format(m.tauDown)} " +
             "θ=${"%.0f".format(m.theta)} Kg=${"%.1f".format(m.kg)}"
 
     /**

@@ -552,4 +552,47 @@ class ZoneControlTest {
         }
         assertFalse("steered a walker who has no zones", moved)
     }
+
+    // --- walking and running K (28 Nov 2026) -------------------------------
+
+    @Test fun `a move is sized along both gains when it crosses the break`() {
+        val g = ZoneControl.Gain(9.6, ZoneControl.CAP_KPH, kRun = 5.0)
+        // All walking, all running, and across 7 km/h both ways.
+        assertEquals(1.0, g.kphFor(5.0, 9.6), 1e-9)
+        assertEquals(1.0, g.kphFor(9.0, 5.0), 1e-9)
+        assertEquals(-1.0, g.kphFor(9.0, -5.0), 1e-9)
+        // 6.5 -> 7.0 is 4.8 bpm of walking; the other 5.2 is running: +1.04.
+        assertEquals(0.5 + 5.2 / 5.0, g.kphFor(6.5, 10.0), 1e-9)
+        // 7.5 -> 7.0 is 2.5 bpm of running; the other 7.1 is walking.
+        assertEquals(-0.5 - 7.1 / 9.6, g.kphFor(7.5, -9.6), 1e-9)
+        // One K is the old straight line, whichever side of the break.
+        val one = ZoneControl.Gain(9.6, ZoneControl.CAP_KPH)
+        assertEquals(10.0 / 9.6, one.kphFor(6.5, 10.0), 1e-9)
+    }
+
+    @Test fun `the running K is used only once two walks have taught it`() {
+        val base = HrModel.Stored(k = 9.6, walks = 5, conf = 17.0)
+        assertEquals(9.6, ZoneControl.gainFor(base).kRun, 1e-9)
+        assertEquals(9.6, ZoneControl.gainFor(base.copy(kRun = 5.0, runWalks = 1)).kRun, 1e-9)
+        assertEquals(5.0, ZoneControl.gainFor(base.copy(kRun = 5.0, runWalks = 2)).kRun, 1e-9)
+        // Not before the walking K itself has earned the full cap.
+        val young = base.copy(walks = 1, kRun = 5.0, runWalks = 2)
+        assertEquals(ZoneControl.CAP_PRIOR_KPH, ZoneControl.gainFor(young).capKph, 1e-9)
+        assertEquals(9.6, ZoneControl.gainFor(young).kRun, 1e-9)
+    }
+
+    @Test fun `a low running K does not loosen the no-answer guard`() {
+        // The guard keeps the walking K: a reading stuck at 120 from a run
+        // stops the climb exactly where it did with one K, however low the
+        // running K was learned. The worst case in SAFETY.md depends on it.
+        val one = walk(ZoneControl(), 1800.0, targetZone = 3, startKph = 8.0,
+            gain = ZoneControl.Gain(9.6, ZoneControl.CAP_KPH)) { 120 }
+        val split = walk(ZoneControl(), 1800.0, targetZone = 3, startKph = 8.0,
+            gain = ZoneControl.Gain(9.6, ZoneControl.CAP_KPH, kRun = HrModel.K_MIN)) { 120 }
+        val gained = split.last().kph - 8.0
+        assertTrue("gained ${"%.1f".format(gained)} km/h unanswered",
+            gained <= ZoneControl.GUARD_CLIMB_KPH + ZoneControl.CAP_KPH + 1e-9)
+        assertEquals(one.last().kph, split.last().kph, 1e-9)
+        assertTrue("the log names both gains: ${split[0].why}", split[0].why.contains("K 9.6/3.0"))
+    }
 }

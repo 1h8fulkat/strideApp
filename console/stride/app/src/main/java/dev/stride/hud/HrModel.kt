@@ -148,6 +148,21 @@ class HrModel(
         /** Below this many events a walk is not merged into the stored model. */
         const val MIN_EVENTS = 3
 
+        /**
+         * The belt speed at and above which a learning second, and an event,
+         * teach the walker's running K rather than their walking K.
+         *
+         * One K does not describe one heart across a walk and a run. The
+         * owner's 25 Nov run fitted 9.5 bpm per km/h below 7 km/h and 3 above;
+         * on the 28 Nov gate walk the in-walk K read 9.1–9.8 at 6.6 km/h and
+         * 6.6–7.9 at 7.2–8.0; the 28 Nov run's averaged K was 4.8. Merged
+         * into one number, every run dragged the walking K down (simulated:
+         * 9.6 to 7.4 over five runs and three walks). The owner chose 7.0
+         * (28 Nov 2026); it is the 25 Nov fit's break and about where walking
+         * turns into running.
+         */
+        const val RUN_KPH = 7.0
+
         /** Learning seconds before the bank's choice is believed over the prior. */
         const val MIN_UPDATES = 60
 
@@ -222,35 +237,56 @@ class HrModel(
          * hill in it says nothing about Kg, and a walk that never slowed down
          * says nothing about τ_down, so neither moves them.
          *
-         * K is merged from [Estimate.kAvg], the walk's time-averaged K, not
-         * the end-of-walk value (28 Nov 2026). τ and θ still take the end of
-         * the walk; the controller does not use them.
+         * K is merged from the walk's time-averaged K, not the end-of-walk
+         * value (28 Nov 2026), and separately for walking and running speeds
+         * — see [RUN_KPH]: each is moved only by a walk that spent learning
+         * time at its speeds, so a run leaves the walking K alone. τ and θ
+         * still take the end of the walk; the controller does not use them.
+         *
+         * A walk with too few changes of speed but [MIN_EVENTS] changes of
+         * grade — a route walked at one pace — merges Kg and nothing else,
+         * and does not count towards [Stored.walks], which is what earns the
+         * full move cap: it has taught nothing about K.
          */
         fun endOfWalk(stored: Stored, est: Estimate, guest: Boolean): Stored? {
             if (guest) return null
-            if (!est.learned || est.events < MIN_EVENTS) return null
+            if (!est.learned) return null
+            val speedOk = est.events >= MIN_EVENTS
+            val gradeOk = est.gradeEvents >= MIN_EVENTS
+            if (!speedOk && !gradeOk) return null
             val q = quality(est.rms)
             fun mix(old: Double, new: Double, wOld: Double, wNew: Double) =
                 if (wNew <= 0.0) old else (old * wOld + new * wNew) / (wOld + wNew)
-            val wK = est.events * q
-            val wUp = est.upEvents * q
-            val wDown = est.downEvents * q
+            // A route walked at one speed teaches the incline gain and nothing
+            // about speed; its τ and θ came back wrong in simulation (θ 5 on
+            // every preset), so K, τ and θ are left as they were.
+            val wK = if (speedOk) est.events * q else 0.0
+            val wUp = if (speedOk) est.upEvents * q else 0.0
+            val wDown = if (speedOk) est.downEvents * q else 0.0
+            val wWalk = if (speedOk && est.walkSecs >= MIN_UPDATES) est.walkEvents * q else 0.0
+            val wRun = if (speedOk && est.runSecs >= MIN_UPDATES) est.runEvents * q else 0.0
             val wG = est.gradeEvents * q
             val cK = Math.min(stored.conf, CONF_CAP)
+            val cRun = Math.min(stored.confRun, CONF_CAP)
             val cUp = Math.min(stored.confUp, CONF_CAP)
             val cDown = Math.min(stored.confDown, CONF_CAP)
             val cG = Math.min(stored.confGrade, CONF_CAP)
             return Stored(
-                k = mix(stored.k, est.kAvg, cK, wK),
+                k = mix(stored.k, est.kAvgWalk, cK, wWalk),
+                // An unlearned running K (0) is replaced outright, not averaged with 0.
+                kRun = if (wRun > 0.0) mix(stored.kRun, est.kAvgRun, if (stored.kRun > 0.0) cRun else 0.0, wRun) else stored.kRun,
                 kg = mix(stored.kg, est.kg, cG, wG),
                 tauUp = mix(stored.tauUp, est.tauUp, cUp, wUp),
                 tauDown = mix(stored.tauDown, est.tauDown, cDown, wDown),
                 theta = mix(stored.theta, est.theta, cK, wK),
-                walks = stored.walks + 1,
-                conf = Math.min(cK + wK, CONF_CAP),
+                walks = stored.walks + (if (speedOk) 1 else 0),
+                runWalks = stored.runWalks + (if (wRun > 0.0) 1 else 0),
+                conf = Math.min(cK + wWalk, CONF_CAP),
+                confRun = Math.min(cRun + wRun, CONF_CAP),
                 confUp = Math.min(cUp + wUp, CONF_CAP),
                 confDown = Math.min(cDown + wDown, CONF_CAP),
                 confGrade = Math.min(cG + wG, CONF_CAP),
+                gradeWalks = stored.gradeWalks + (if (wG > 0.0) 1 else 0),
             )
         }
 
@@ -287,12 +323,21 @@ class HrModel(
         val confDown: Double = 0.0,
         /** ... and for Kg. */
         val confGrade: Double = 0.0,
+        /** bpm per km/h at or above [RUN_KPH]; 0 for "not learned", when the
+         *  walking [k] stands in for it. [k] is the walking K. */
+        val kRun: Double = 0.0,
+        val confRun: Double = 0.0,
+        /** Walks that taught [kRun]. */
+        val runWalks: Int = 0,
+        /** Walks that taught [kg]. */
+        val gradeWalks: Int = 0,
     ) {
         /** Inside the bounds this class believes. A stored model that is not —
          *  hand-edited preferences, a future version's wider range — is
          *  ignored in favour of the textbook prior rather than trusted. */
         fun sane(): Boolean =
             k in K_MIN..K_MAX && kg in KG_MIN..KG_MAX &&
+                (kRun == 0.0 || kRun in K_MIN..K_MAX) &&
                 tauUp in TAU_MIN..TAU_MAX && tauDown in TAU_MIN..TAU_MAX &&
                 theta >= 0.0 && theta <= THETA_MAX
 
@@ -327,6 +372,15 @@ class HrModel(
          * (mean 5.3) and the last sample, taken in the cool-down, was 10.6.
          */
         val kAvg: Double = k,
+        /** [kAvg] split by belt speed at [RUN_KPH], counted only over seconds
+         *  a change of *speed* was still teaching, with the learning seconds
+         *  and events behind each. What [endOfWalk] merges. */
+        val kAvgWalk: Double = kAvg,
+        val kAvgRun: Double = kAvg,
+        val walkSecs: Int = MIN_UPDATES,
+        val runSecs: Int = 0,
+        val walkEvents: Int = events,
+        val runEvents: Int = 0,
     )
 
     /**
@@ -449,6 +503,15 @@ class HrModel(
      *  learning seconds — see [Estimate.kAvg]. */
     private var kSum = 0.0
     private var kW = 0.0
+    private var kSumWalk = 0.0
+    private var kWWalk = 0.0
+    private var kSumRun = 0.0
+    private var kWRun = 0.0
+    private var walkSecs = 0
+    private var runSecs = 0
+    private var walkEvents = 0
+    private var runEvents = 0
+    private var speedExcitedUntil = -1L
 
     private var pendingUp = false
     private var pendingDown = false
@@ -553,12 +616,14 @@ class HrModel(
                 if (sp) uRef = u
                 if (gr) gRef = g
                 excitedUntil = sec + EXCITE_SEC
+                if (sp) speedExcitedUntil = sec + EXCITE_SEC
             }
         } else {
             uRef = u; gRef = g
         }
 
         val learn = hr > 0.0 && settled && sec < excitedUntil
+        val kFrozen = sec >= speedExcitedUntil
 
         // The drift term's regressor: minutes into this model's walk.
         val minutes = sec / 60.0
@@ -580,6 +645,13 @@ class HrModel(
                 for (i in 0 until NP) yhat += th[o + i] * phi[i]
                 val e = hr - yhat
                 if (learn) {
+                    // With only the grade teaching, the belt has held one
+                    // speed and K·speed cannot be told from c: K wandered
+                    // (5.4 to 19 across the presets on a simulated route walk),
+                    // the best member ended out of bounds and the whole walk
+                    // was discarded. So K is held where it is and left out
+                    // of the update until a change of speed teaches it again.
+                    if (kFrozen) phi[0] = 0.0
                     // q = P·φ, gain = q / (λ + φᵀq)
                     var den = LAMBDA
                     for (i in 0 until NP) {
@@ -588,6 +660,7 @@ class HrModel(
                         q[i] = s
                         den += phi[i] * s
                     }
+                    if (kFrozen) q[0] = 0.0
                     for (i in 0 until NP) {
                         gain[i] = q[i] / den
                         th[o + i] += gain[i] * e
@@ -617,13 +690,23 @@ class HrModel(
                 if (updates >= MIN_UPDATES && b >= 0) {
                     kSum += th[b * NP] * updates
                     kW += updates.toDouble()
+                    // Only seconds a change of *speed* is still teaching: a
+                    // grade change says nothing about K, and the K the bank
+                    // holds then is the prior's or the last speed change's.
+                    if (sec < speedExcitedUntil) {
+                        if (u >= RUN_KPH) { kSumRun += th[b * NP] * updates; kWRun += updates; runSecs++ }
+                        else { kSumWalk += th[b * NP] * updates; kWWalk += updates; walkSecs++ }
+                    }
                 }
                 if (pendingUp || pendingDown || pendingGrade) {
                     pendingCredit++
                     if (pendingCredit >= CREDIT_SEC) {
                         // A grade-only change is an event for Kg; it is
                         // not one for K and θ, which are about speed.
-                        if (pendingUp || pendingDown) events++
+                        if (pendingUp || pendingDown) {
+                            events++
+                            if (u >= RUN_KPH) runEvents++ else walkEvents++
+                        }
                         if (pendingUp) upEvents++
                         if (pendingDown) downEvents++
                         if (pendingGrade) gradeEvents++
@@ -757,6 +840,12 @@ class HrModel(
             rms = if (learned) Math.sqrt(res[m] / (1.0 - Math.pow(SELECT_LAMBDA, updates.toDouble()))) else 0.0,
             learned = learned,
             kAvg = if (kW > 0.0) kSum / kW else if (ok) th[m * NP] else base.k,
+            kAvgWalk = if (kWWalk > 0.0) kSumWalk / kWWalk else base.k,
+            kAvgRun = if (kWRun > 0.0) kSumRun / kWRun else base.k,
+            walkSecs = walkSecs,
+            runSecs = runSecs,
+            walkEvents = walkEvents,
+            runEvents = runEvents,
         )
     }
 

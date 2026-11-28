@@ -859,6 +859,134 @@ not tripping the override. The loop never moved in those 40 s, so the next
 zone walk should be watched for RESUME appearing right after a move the loop
 made.
 
+**No zone walk since (checked 28 Nov 2026 17:18):** the capture holds nothing
+after the 17:14 Guest walk. The loop-move echo item is still open.
+
+### Rest of phase 3 — as built (28 Nov 2026; owner approved both parts and the 7.0 km/h break)
+
+Proposed from a prototype the same day, then built on the branch. The
+simulations became tests that assert. `HrModelEffortTest` covers both
+splits on simulated hearts. `walking and running K apart hold every owner
+zone` (`ZoneControlPlantTest`) runs the 96-case grid below. `ZoneControlTest`
+pins the two-gain sizing, the two-walk rule, and that the guard keeps the
+walking K. `HrModelTest` pins the merge and the saved fields. The replay
+prints the split. **133 unit tests pass** (Gradle in docker,
+`testDebugUnitTest`), and `tools/ui-test.sh all` passes.
+
+The Settings row now reads "Learned from N walks (M running, H with hills)".
+The end-of-walk log line prints the walking and running K with the seconds and
+events behind each.
+
+#### (a) Separate walking and running K
+
+**Evidence that one K is two.**
+- The 25 Nov fit: 9.5 bpm per km/h below 7 km/h and 3 above.
+- The 28 Nov run: in-walk K 3.1–7.5 at 9.7–11.7 km/h, time-weighted 4.8.
+- The 28 Nov gate walk: in-walk K 9.1–9.8 at 6.6 km/h, then 6.6–7.9 once the
+  belt was at 7.2–8.0. That is why the walk's time-weighted K was 7.5.
+- FitRec: K about 11 below 7 km/h, about 7 at 7–9, about 4.7 above 9.
+
+**As built:**
+- `HrModel.RUN_KPH = 7.0`. Each learning second, and each event, counts
+  towards walking K below this belt speed and running K at or above it.
+- K is averaged per regime, and only over seconds when a *speed* change is
+  still teaching. A grade change says nothing about K.
+- `Stored` gains `kRun`, `confRun` and `runWalks`. 0 means "not learned".
+  Persisted as `k_run`, `conf_run` and `run_walks`. **Jeff's stored 9.6 becomes
+  the walking K**, and the running K starts empty.
+- Each K merges only from walks that taught it. A run leaves walking K alone,
+  and a walk leaves running K alone.
+- `ZoneControl.Gain` gains `kRun` and `breakKph`. A move is sized along the
+  two-slope curve from the current setpoint, so a move that crosses 7 km/h
+  uses both gains.
+- The running K is used **once two walks have taught it**. Until then the
+  walking K stands in, which is today's behaviour exactly.
+- **The no-answer guard keeps the walking K**, so the worst case is unchanged:
+  2.5 km/h, then NO RESPONSE.
+- Move lines in the log show `K 9.6/6.6` once the running K is in use.
+
+**Simulation.**
+
+The owner's 28 Nov heart has walking K 9.5 and running K 5. The run below is
+eight walks in the order run, walk, run, run, walk, run, run, walk, starting
+from Jeff's stored model:
+
+| after walk | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| today's merge, one K | 8.87 | 8.88 | 8.33 | 7.89 | 8.06 | 7.67 | 7.42 | 7.64 |
+| split, walking K | 9.60 | 9.47 | 9.47 | 9.47 | 9.39 | 9.39 | 9.39 | 9.31 |
+| split, running K | 6.80 | 6.80 | 6.67 | 6.62 | 6.62 | 6.59 | 6.64 | 6.64 |
+
+- Today's rule ratchets the one K down with every run. The split holds
+  walking K at the heart's 9.5.
+- The learned running K is **6.6 against a true 5**. From the textbook prior
+  it is 6.2. It is biased high because the in-walk fit starts from, and is
+  held to, the stored walking K. That is the safe direction: running moves
+  come out smaller.
+
+On the controller, the test ran 4 hearts (the 28 Nov refit with running K 5,
+the 25 Nov fit with running K 3, a running-K-7 variant, and walk 3's slow
+heart). Each faced 6 cases: rest to zones 2, 3 and 4, mid-run zone 4 to 3,
+mid-run zone 3 to 2, and switched on inside zone 2. Each case ran with 4
+gains: 9.6 (today), 7.2 (where today's merge is heading), 9.6/5 (the split),
+and 9.6/3 (a running K wrong-low, at its bound). Results:
+- **All 96 pass the gate.** No overshoot, at most 0.3 km/h past what the zone
+  needed (0.5 allowed), at most 1 reversal, no false NO RESPONSE.
+- The split's gain is in moves at running effort. Mid-run zone 4 to 3 reaches
+  the zone in **67 s and 8 moves against 153 s and 13** on the 25 Nov heart,
+  and **82 s against 253 s** on walk 3's heart. The rest are within a move.
+- On the 28 Nov replay: zone 4's drift is handled with three −0.7 trims instead
+  of five −0.4, with the same end speed (9.6 against 9.5) and no overshoot.
+
+**Rejected for now:** fitting two K regressors (one on min(speed, 7), one on
+the excess over 7) inside the RLS bank. It is cleaner, but it doubles the
+filters and changes the fit itself. The bucketing above changes only the
+bookkeeping around the fit.
+
+#### (b) Route walks as learning events: for Kg only
+
+**Evidence:**
+- The console's three routes have 23–29 grade steps each (median 1–2.5 %,
+  about 108 s per segment at walking pace). That is plenty to learn from.
+- Every merge so far has had 0 grade events. Jeff's Kg is still the 3.0
+  prior.
+- Lauren walks routes at one steady 4.8–5.3 km/h. That is why she has no
+  model at all.
+
+**What simulation found:**
+- Counting grade events is not enough on its own. At one constant speed, K
+  times speed cannot be told from the baseline c. The fit's K wanders (its
+  time-average read 6.5–11.1 across four identical walks, and the end K 5.4 to
+  19 across presets), the best member ends out of bounds, and the walk is
+  discarded before the merge.
+- **So K is held fixed while only the grade is teaching.** With that, a
+  32-minute walk at 5 km/h over Adams Big Loop recovers Kg within about 10 % on
+  every preset (2.18 to 5.43 against true 2 to 5). On a Kg-6 heart it reads
+  6.4 to 6.5 over four walks.
+- Holding K also fixes K on route walks that do change speed: the
+  time-averaged K goes from 9.31 to 8.41 (true 8).
+- τ and θ from grades alone are poor (θ came back 5 on every preset), so a
+  route-only walk does not merge them.
+
+**As built:**
+- A walk with at least 3 grade events merges **Kg only**. K, τ and θ are left
+  alone.
+- The walk counter that unlocks the 1.0 km/h cap is not advanced by a
+  route-only walk. A separate `gradeWalks` counts those walks.
+- Kg moves no belt today. It feeds the HUD's prediction now, and phase 4's
+  zone-targeted routes later.
+
+**What it does not fix:** Lauren still gets **no K** from her route walks.
+She stays on the textbook prior (K 8, cap 0.5) until one walk with three
+changes of speed. The ACSM walking equation would give K ≈ Kg × 5.6 / speed
+(in km/h) at walking pace, but that is a guess dressed as a measurement. Not
+proposed.
+
+**For phase 4:** a route's grade step, part-way through a hold, is not a
+change by hand to the loop. The loop sees the pulse leave the band and trims
+speed while the hill's answer is still arriving. In simulation that
+under-corrects rather than overshoots. It needs its own walk.
+
 ## Critical files
 
 - `console/stride/app/src/main/java/dev/stride/hud/ZoneControl.kt`: the

@@ -3,7 +3,10 @@
 **Branch:** `heart-rate-zones` (off `main` at `38ae7f9`)
 **Started:** 21 September 2026
 **Phases 1, 2 and 3 of 6 complete, deployed, and tested on the treadmill.**
-Phase 3 was walked, retuned on what the walk said, and walked again.
+Phase 3 was walked, retuned on what the walk said, and walked again. **Its
+decision has since been replaced** by the level-off controller on
+`hr-predictive-zones`, which is what the console runs (28 November 2026,
+commit `6599707`). Phase 4 resumes on top of that controller.
 
 This file is the handoff. It exists because the work spans more sessions than
 one context window holds, and because the decisions behind it are worth more
@@ -18,7 +21,8 @@ than the diff. Read it before touching anything.
 | Done | **Phase 1** — the model, birthdays, resting rates, the settings UI, the guest age prompt. Owner-walked. |
 | Done | **Phase 2** — live zone state on the frame, the in-memory HR trace, the shared zone-coloured graph, the zone-coloured BPM box, the grey zone 0, the max-HR override. Owner-walked 21 September 2026 and reported good. |
 | Done | **Phase 3** — the zone-targeting control loop. `ZoneControl.kt` + 25 unit tests, wired into the poll loop, the ZONE ribbon and the state badge in `original.html`, the coach silenced on pace nudges, `SAFETY.md` brought up to date. **Owner-walked 23 September 2026: all eleven gate items passed.** The ramp felt slow both ways, so the step was made proportional to zone distance, and the retune was **re-walked the same day and reported good**. |
-| **Paused** | **Phase 4** — zone-targeted presets, and zone targeting for custom and route runs. Waits for the predictive controller below, so that it reuses the new decision rather than the one being replaced. |
+| Done | **Predictive control** (branch `hr-predictive-zones`) — the phase 3 decision replaced by a learned per-walker model and a level-off controller. Deployed 25 Nov 2026, retuned and gate-walked 28 Nov 2026. See below. |
+| **Paused** | **Phase 4** — zone-targeted presets, and zone targeting for custom and route runs. Waited for the predictive controller; next, on top of it. |
 | Then | Phase 5 summary analytics · Phase 6 the other four interfaces |
 
 ### Predictive control (branch `hr-predictive-zones`)
@@ -37,12 +41,19 @@ middle of the zone** (reversing "stop at the boundary" below, on purpose),
 and each walker gets a **max auto speed** ceiling. The worst-case figure
 quoted below and in `SAFETY.md` changes in its phase 2.
 
-**Phase 2 there replaces this branch's decision** (built and unit-tested 25
-Nov 2026, not yet deployed): one move sized from the walker's learned K, then
-wait at least 100 s for the pulse to level off (180 s at most), both
-directions alike, with a no-answer guard. The phase 3 description, numbers and
-worst case below are history once it deploys; `SAFETY.md` already states the
-new ones.
+**Phase 2 there has replaced this branch's decision, and is what the console
+runs.** One move sized from the walker's learned K (capped at 1.0 km/h, or
+0.5 on the textbook prior), then a wait of at least 100 s for the pulse to
+level off (180 s at most). Both directions follow the same rule, and a
+no-answer guard stops the climb. Deployed 25 November 2026 and first walked 28
+November. Its phase 3 retune (`b785b23`, deployed 28 Nov 16:22) made the first
+move wait out a change by hand, stopped the model learning in the cool-down,
+and merged a time-averaged K. The gate walk that afternoon found that the
+treadmill's own speed keys never took the belt back from the loop. That fault
+dates from this branch's phase 3. It was fixed in `6599707` (deployed 17:10,
+override and RESUME confirmed on the console the same day). **The phase 3
+description, numbers and worst case below are history.** `SAFETY.md` and
+"Worst case, as deployed" below state the current ones.
 
 One finding from its phase 1 is worth knowing here. In simulation, the
 phase 3 loop behaves on a textbook heart (τ 45 s, θ 10 s). That matches the
@@ -77,8 +88,11 @@ the shape of the work is:
    gate list is kept below and still applies to the loop's behaviour.
 
 **The max-HR question is closed.** Jeff set their own maximum to **183** on
-the console on 23 September 2026, which puts the ladder at
-**122 / 134 / 146 / 158 / 171**. Nothing wrote that automatically —
+the console on 23 September 2026, which put the ladder at
+**122 / 134 / 146 / 158 / 171**. **It is now 180** (ladder **120 / 132 / 144 /
+156 / 168**), and on 25 November 2026 the owner said it stays there. On 28
+November they called it "artificially lowered". Revisiting it is their call:
+don't change it unasked. Nothing wrote that automatically —
 `Bridge.setPersonMaxHr` is the only path that touches the field and it refuses
 while the belt is moving, precisely because under Karvonen it moves all five
 boundaries at once and would move the belt with them. The loop follows
@@ -146,14 +160,18 @@ What is **not** negotiable and is not part of that decision:
 |---|---|
 | Console | NordicTrack C 1750, FitPro board, Android 7.0, **Chromium 51 WebView** |
 | Reachable at | `192.168.10.10:5555` over adb-over-TCP |
-| Installed | `app-debug.apk`, 3.0M, built from `5da658e` — the proportional ramp |
-| Installed at | 2026-09-23 20:39 |
+| Installed | `app-debug.apk` from `hr-predictive-zones` at **`6599707`**: the level-off controller, its first phase 3 retune (`b785b23`), and the treadmill's own speed keys taking the belt back |
+| Installed at | 2026-11-28 17:10 (phase 2 first went on 25 Nov 09:59; the retune on 28 Nov 16:22) |
 | Signer SHA-256 | `f274956772b6606c3fca0264dd84f870df2addecbe4e56d13925b5447997d677` |
 | Board limits | speed 0.8–19.31 km/h, incline −3.0 to +15.0 % |
 | Units | miles (`units: mi`) — so a 0.2 km/h step reads as about 0.1 mph |
 | Monitor | "Galaxy Watch7 (64HA)", `hr_source: auto` |
-| Jeff's maximum | **183**, set by hand 23 September 2026. Ladder 122/134/146/158/171 |
+| Jeff's maximum | **180**, set by hand. Ladder 120/132/144/156/168. The owner's decision to keep it (25 Nov 2026) |
+| Jeff's max auto speed | **12.1 km/h (7.5 mph)**. It was 7.2 km/h for the 28 Nov gate walk, then set back by screen taps |
+| Jeff's heart model | K **9.6** bpm per km/h, τ 103/100 s, θ 6 s, **Kg 3.0 (the prior; never learned)**, 4 walks, confidence 17 of 20 |
 | Lauren's maximum | none set — Tanaka's 179. Ladder 120/131/143/155/167 |
+| Lauren's max auto speed | **none set**: the loop's only ceiling is the board's 19.31 km/h. Set one before her first zone walk |
+| Lauren's heart model | **none.** Her walks are routes at one steady speed (4.8–5.3 km/h), and K can only be learned from changes of speed. See the predictive plan's phase 3 |
 | Errors in log | none |
 
 The signer has not changed since phase 1, so every deploy so far has been a
@@ -165,6 +183,9 @@ plain `install -r` rather than `--replace`, and no walker data has been wiped.
 the first phase 3 deploy, taken because it was the first build that commands
 the belt: `stride-data-20260923-201747.tar` (1.5 MB). `stride-data-latest.tar`
 is a copy of the most recent. Keep them until the feature is merged.
+Predictive-control deploys each took one first: `stride-data-20261125-095841.tar`
+(phase 2), `-20261128-162217.tar` (retune) and **`-20261128-171036.tar`**
+(the keys fix, the most recent).
 
 ### Build and deploy on this machine
 
@@ -250,6 +271,12 @@ Asked and answered by the owner. Treat as settled.
 | Which maximum does the loop steer against? | **Whatever Settings holds for that walker** — their measured override when they gave one, Tanaka's estimate when they did not. Asked on 23 September 2026 with the 185/178/175 numbers on the table; the owner declined to pick a figure and chose the rule instead. `ZoneControl` is therefore handed a ladder and has no opinion about where it came from, which is also why `Bridge.setZoneTarget` refuses outright for a walker who has no ladder at all. |
 | What does the coach say while the loop drives? | **Nothing about pace.** `zone_low` and `zone_high` are suppressed while `zoneAuto` is true; everything else the coach says is untouched. Asked 23 September 2026, with "narrate each adjustment" offered and declined. The nudges come back by themselves the moment the walker takes the belt by hand, which is exactly when the advice is theirs to act on again. |
 | How hard should the loop chase a zone? | **Dwell 20 s**, chosen from three options on 23 September 2026 — the middle of the 15–30 s they had already specified. **Step 0.2 km/h per zone of distance, capped at three**, chosen from four options later the same day *after the walk*, which reported the original flat 0.2 as slow in both directions. Coarse far from the band, unchanged on the final approach. The up/down asymmetry that came with the flat step was an unasked-for default, was flagged as reversible, and went with it. |
+| Where does the loop aim? *(predictive branch, 24 Nov 2026)* | **The middle of the zone**, with the whole zone (inset 2 bpm each side) as the hold band. This reverses "stop at the boundary" on purpose. |
+| How does it move? *(24 Nov 2026)* | **One move sized from the walker's learned K, then wait** at least 100 s and until the pulse levels off, or 180 s at most. **The same rule both ways**: the "anticipatory brake" asymmetry was offered and declined, because the owner's original failure was downward stacking. |
+| A speed ceiling? *(24 Nov 2026)* | **A max auto speed per walker**, set in Settings. The loop never goes above it and shows AT LIMIT when it gets there. It never slows a walker who is already going faster by hand. |
+| Where is the model learned and kept? *(24 Nov 2026)* | **On the treadmill, per walker, from every walk.** No Home Assistant or CSV pipeline. Five numbers in `Settings.Person`. Guests are never kept. |
+| Does the first move wait after a change by hand? *(28 Nov 2026)* | **Yes**: the same wait as after one of the loop's own moves. Approved with the first retune. |
+| Do the treadmill's own speed keys take the belt back? *(28 Nov 2026)* | **Yes, exactly as the screen's do**, quick keys included. Before `6599707` only the screen did. |
 | Zone names? | **The reference screenshot's set** — Low intensity, Weight control, Aerobic, Anaerobic, Maximum. The owner was offered the plainer effort labels and chose these. The trade-off is recorded in `HrZones.ZONE_NAMES`; don't undo it. |
 
 There is **no `Directory structure.txt`** in the repo or workspace, despite the
@@ -793,10 +820,31 @@ again the same day, reported good.**
 | Stopped belt | Setpoint below `minKph` means there is no walk to steer. The loop **never starts a belt and never stops one.** |
 | Pause, warm-up, cool-down, safety key | Not steerable, and each such frame **re-arms the dwell** — so RESUME on a paused walk gets a full twenty seconds before anything moves. Without it the dwell expires while the belt stands still and the first frame back acts on a mean gathered from somebody standing on the side rail: genuinely below the target zone, and genuinely nothing to do with the pace they were walking at. |
 | Board limits | Clamped in `ZoneControl` *and* again through `paceKph()`, which is the pre-existing machine-limits rule and is not the invariant this feature removed. |
-| Worst case | A pulse that never answers leaves the loop permanently far from the zone and therefore permanently at its coarsest: **up to 1.8 km/h a minute, ~6 km/h over five unanswered minutes.** Bounded, visible on the gauge, ended by one press of SPEED. Quoted in `SAFETY.md` and pinned by a test — change it in all three places. |
+| Worst case *(history: the phase 3 loop)* | A pulse that never answers leaves the loop permanently far from the zone and therefore permanently at its coarsest: **up to 1.8 km/h a minute, ~6 km/h over five unanswered minutes.** Superseded: see "Worst case, as deployed" below. |
 | Off by default | `zoneTarget = 0` on every walk, never persisted, cleared in `resetSession()`. |
 
-**It does not aim for the middle of the zone.** It stops the moment the zone is
+**Worst case, as deployed (the level-off controller, 28 November 2026).** If
+the pulse reads low and never answers (a strap on somebody else, or a reading
+stuck where it started), the loop climbs one capped move at a time, no more than
+one move per 100 s. Once it has added **1.5 km/h** without the pulse showing
+30 % of the rise the walker's K predicts, it stops climbing and shows **NO
+RESPONSE**. The most it can add is **1.5 km/h plus one more move: 2.5 km/h**
+(1.5 + 0.5 = 2.0 km/h on the textbook prior), and never past the walker's max
+auto speed. A walker without a max auto speed, Lauren today, has the board's
+19.31 km/h as the only ceiling. One press of SPEED, on the screen or the
+treadmill's own keys, takes the belt back for the rest of the walk. The safety
+key stops it outright. Quoted in `SAFETY.md` and pinned by `ZoneControlTest`.
+Change it in all three places.
+
+*With walking and running K apart* (predictive plan, phase 3, 28 Nov 2026):
+the worst case above does not change. The guard keeps the walking K, and every
+move keeps its 1.0 km/h cap. What changes is the error a wrong K can cause. A
+running K learned too low (down to the 3 bpm per km/h bound) makes running
+moves bigger, so the cap binds more often. In simulation the worst result was
+**0.3 km/h past what the zone needed**, against the 0.5 allowed, and no
+overshoot.
+
+**The phase 3 loop below did not aim for the middle of the zone.** It stops the moment the zone is
 right, so it settles near whichever boundary it arrived from and will drift
 back and forth across it over a long walk, bounded by one step per dwell. The
 alternative — steering to a bpm inside the band — is false precision with a

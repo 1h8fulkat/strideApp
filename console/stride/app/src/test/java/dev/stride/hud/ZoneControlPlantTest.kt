@@ -427,4 +427,41 @@ class ZoneControlPlantTest {
         assertTrue(loop.atLimit)
         assertFalse(loop.noResponse)
     }
+
+    // --- walking and running K apart (28 Nov 2026) ---------------------------
+    /**
+     * Four owner hearts, six cases each, four gains: the stored 9.6 alone; 7.2,
+     * where merging runs into one K was taking it; 9.6 walking / 5 running;
+     * and a running K learned wrong-low, at its bound. The cap is what makes
+     * the last one safe; the split's gain is fewer, larger moves at running
+     * effort (mid-run zone 4 -> 3 on the 25 Nov heart: 67 s and 8 moves
+     * against 153 s and 13).
+     */
+    @Test fun `walking and running K apart hold every owner zone`() {
+        val gains = listOf(
+            "K 9.6 (today)" to ZoneControl.Gain(9.6, ZoneControl.CAP_KPH),
+            "K 7.2 (today's merge after runs)" to ZoneControl.Gain(7.2, ZoneControl.CAP_KPH),
+            "K 9.6 / run 5 (split)" to ZoneControl.Gain(9.6, ZoneControl.CAP_KPH, kRun = 5.0),
+            "K 9.6 / run 3 (split, K_MIN)" to ZoneControl.Gain(9.6, ZoneControl.CAP_KPH, kRun = 3.0),
+        )
+        val hearts = listOf<Pair<String, () -> Heart>>(
+            "nov28 (run K 5)" to { OwnerHeart.nov28() },
+            "25Nov (run K 3)" to { OwnerHeart() },
+            "nov28 run K 7" to { OwnerHeart(c = 72.0, kRun = 7.0, theta = 25.0) },
+            "walk3 slow" to { OwnerHeart.walk3() },
+        )
+        val cases = listOf(
+            Triple("rest->z2", 2, 4.8 to 60.0), Triple("rest->z3", 3, 4.8 to 60.0),
+            Triple("rest->z4", 4, 4.8 to 60.0), Triple("midrun z4->z3", 3, 12.0 to 1500.0),
+            Triple("midrun z3->z2", 2, 9.7 to 1500.0), Triple("inside z2", 2, 9.7 to 600.0),
+        )
+        val failures = mutableListOf<String>()
+        for ((hn, hm) in hearts) for ((cn, z, hand) in cases) for ((gn, g) in gains) {
+            val n = run(hm(), New(ownerFloors, z, g, ownerTop), ownerFloors, ownerTop, z, hand.first, hand.second)
+            println("  %-16s %-14s %-32s %s".format(hn, cn, gn, n))
+            if (n.overCeil > OVER_BPM || n.underFloor > OVER_BPM || n.overspeed > OVERSPEED_KPH || n.reversals > 2 || n.noResponse)
+                failures += "$hn $cn $gn: $n"
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
 }

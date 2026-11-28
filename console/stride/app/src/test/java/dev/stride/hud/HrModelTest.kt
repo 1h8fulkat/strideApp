@@ -223,6 +223,25 @@ class HrModelTest {
         assertTrue(after.k > 5.3)
     }
 
+    @Test fun `a run moves only the running K, a walk only the walking K`() {
+        val stored = HrModel.Stored(k = 9.6, conf = 17.0, confUp = 9.0, confDown = 11.0, walks = 4)
+        val run = HrModel.Estimate(k = 10.6, kg = 3.0, tauUp = 150.0, tauDown = 150.0, theta = 5.0,
+            events = 8, upEvents = 2, downEvents = 6, gradeEvents = 0, rms = 1.9, learned = true,
+            kAvg = 4.8, kAvgWalk = 9.6, kAvgRun = 4.8, walkSecs = 0, runSecs = 1100, walkEvents = 0, runEvents = 8)
+        val a = HrModel.endOfWalk(stored, run, guest = false)!!
+        assertEquals(9.6, a.k, 1e-9)
+        assertEquals("an unlearned running K is replaced, not averaged with 0", 4.8, a.kRun, 1e-9)
+        assertEquals(1, a.runWalks)
+        assertEquals(5, a.walks)
+        val walk = HrModel.Estimate(k = 9.0, kg = 3.0, tauUp = 30.0, tauDown = 30.0, theta = 10.0,
+            events = 4, upEvents = 3, downEvents = 1, gradeEvents = 0, rms = 1.5, learned = true,
+            kAvg = 9.0, kAvgWalk = 9.0, kAvgRun = 9.6, walkSecs = 600, runSecs = 0, walkEvents = 4, runEvents = 0)
+        val b = HrModel.endOfWalk(a, walk, guest = false)!!
+        assertEquals(4.8, b.kRun, 1e-9)
+        assertTrue(b.k < 9.6 && b.k > 9.0)
+        assertEquals(1, b.runWalks)
+    }
+
     @Test fun `the time-averaged K recovers the heart on a walk`() {
         val e = drive(HrModel(), HrPlant.nominal(), 1200.0, kph = ::stepped).estimate()
         println("end K=%.2f averaged K=%.2f".format(e.k, e.kAvg))
@@ -244,13 +263,24 @@ class HrModelTest {
 
     @Test fun `the stored model survives the person list, and a bad one does not`() {
         val m = HrModel.Stored(k = 7.3, kg = 2.6, tauUp = 61.0, tauDown = 44.0, theta = 12.5,
-            walks = 4, conf = 14.0, confUp = 11.0, confDown = 3.0, confGrade = 1.0)
+            walks = 4, conf = 14.0, confUp = 11.0, confDown = 3.0, confGrade = 1.0,
+            kRun = 5.1, confRun = 6.0, runWalks = 2, gradeWalks = 1)
         assertEquals(m, hrModelFrom(hrModelJson(m)))
         // Hand-edited, or written by a future version with wider bounds:
         // dropped, so the walker starts from the prior rather than from it.
         assertNull(hrModelFrom(hrModelJson(m).put("tau_up", 400.0)))
         // Missing fields are the prior's.
         assertEquals(HrModel.Stored(walks = 2), hrModelFrom(org.json.JSONObject().put("walks", 2)))
+        // A model stored before 28 Nov 2026 keeps its K as the walking K, and
+        // the running K starts unlearned rather than at zero bpm per km/h.
+        val old = hrModelJson(HrModel.Stored(k = 9.6, walks = 4, conf = 17.0))
+        listOf("k_run", "conf_run", "run_walks", "grade_walks").forEach { old.remove(it) }
+        val read = hrModelFrom(old)!!
+        assertEquals(9.6, read.k, 1e-9)
+        assertEquals(0.0, read.kRun, 1e-9)
+        assertEquals(9.6, ZoneControl.gainFor(read).kRun, 1e-9)
+        // A running K outside the bounds is as insane as any other field.
+        assertNull(hrModelFrom(hrModelJson(m).put("k_run", 1.0)))
     }
 
     @Test fun `an insane stored model is ignored for the textbook prior`() {

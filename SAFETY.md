@@ -66,7 +66,8 @@ November 2026 — the "level-off" controller). It aims at the **middle of your
 target zone** and leaves the belt alone while your pulse, averaged over **30
 seconds**, is inside the zone with a 2 bpm margin at each end. Outside that it
 makes **one move**, sized from how much your own heart answers a change of
-pace (learned by the console from your walks), **never more than 1.0 km/h** —
+pace (learned by the console from your walks, separately for walking and
+running speeds from 28 November 2026), **never more than 1.0 km/h** —
 **0.5 km/h** for a guest or anyone the console has not learned yet. Then it
 **waits for your pulse to answer**: at least **100 seconds**, and until your
 pulse has levelled off, or **three minutes** at most. The first move after you

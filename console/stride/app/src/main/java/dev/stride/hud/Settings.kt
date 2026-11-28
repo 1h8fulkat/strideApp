@@ -288,6 +288,8 @@ class Settings(context: Context) {
             // without reimplementing the calendar. Never read back in.
             .put("age", age)
             .put("hr_model_walks", hrModel?.walks ?: 0)
+            .put("hr_model_run_walks", hrModel?.runWalks ?: 0)
+            .put("hr_model_grade_walks", hrModel?.gradeWalks ?: 0)
 
         /**
          * Years today, or 0 for "has not said".
@@ -986,6 +988,8 @@ fun hrModelJson(m: HrModel.Stored): JSONObject = JSONObject()
     .put("walks", m.walks)
     .put("conf", m.conf).put("conf_up", m.confUp)
     .put("conf_down", m.confDown).put("conf_grade", m.confGrade)
+    .put("k_run", m.kRun).put("conf_run", m.confRun)
+    .put("run_walks", m.runWalks).put("grade_walks", m.gradeWalks)
 
 /** The inverse of [hrModelJson], or null for anything [HrModel] would not
  *  believe — see [HrModel.Stored.sane]. */
@@ -1002,6 +1006,12 @@ fun hrModelFrom(o: JSONObject): HrModel.Stored? {
         confUp = o.optDouble("conf_up", 0.0),
         confDown = o.optDouble("conf_down", 0.0),
         confGrade = o.optDouble("conf_grade", 0.0),
+        // Absent before 28 Nov 2026: the stored k was always a mostly-walking
+        // number, so it stays the walking K and the running K starts unlearned.
+        kRun = o.optDouble("k_run", 0.0),
+        confRun = o.optDouble("conf_run", 0.0),
+        runWalks = o.optInt("run_walks", 0),
+        gradeWalks = o.optInt("grade_walks", 0),
     )
     return if (m.sane()) m else null
 }

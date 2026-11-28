@@ -69,6 +69,9 @@ class ZoneControlReplayTest {
             ZoneControl.Gain(10.0, ZoneControl.CAP_KPH))
         replay("28 Nov refit, K 5 (running K)", OwnerHeart(c = 72.0, kRun = 5.0, theta = 25.0),
             ZoneControl.Gain(5.0, ZoneControl.CAP_KPH))
+        replay("split K 9.6 / run 5", OwnerHeart.nov28(), ZoneControl.Gain(9.6, ZoneControl.CAP_KPH, kRun = 5.0))
+        replay("split K 9.6 / run 3 (K_MIN)", OwnerHeart.nov28(), ZoneControl.Gain(9.6, ZoneControl.CAP_KPH, kRun = 3.0))
+        replay("one K merged from runs, 7.2", OwnerHeart.nov28(), ZoneControl.Gain(7.2, ZoneControl.CAP_KPH))
         replay("28 Nov refit, cap 0.7", OwnerHeart(c = 72.0, kRun = 5.0, theta = 25.0),
             ZoneControl.Gain(9.6, 0.7))
     }

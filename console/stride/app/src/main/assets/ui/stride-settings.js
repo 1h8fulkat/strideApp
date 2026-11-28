@@ -1110,17 +1110,28 @@
         try { S = JSON.parse(bridge().resetPersonHrModel(p.name)); } catch (e) {}
         var i;
         for (i = 0; i < (S.people || []).length; i++) {
-          if (S.people[i].name === p.name) p.hr_model_walks = S.people[i].hr_model_walks || 0;
+          if (S.people[i].name === p.name) {
+            p.hr_model_walks = S.people[i].hr_model_walks || 0;
+            p.hr_model_run_walks = S.people[i].hr_model_run_walks || 0;
+            p.hr_model_grade_walks = S.people[i].hr_model_grade_walks || 0;
+          }
         }
         drawModel();
       });
       modelReset.style.marginLeft = '18px';
       var drawModel = function () {
         var n = p.hr_model_walks || 0;
+        var r = p.hr_model_run_walks || 0;
+        var h = p.hr_model_grade_walks || 0;
+        var bits = [];
+        if (r > 0) bits.push(r + ' running');
+        if (h > 0) bits.push(h + ' with hills');
         modelNote.innerHTML = n > 0
-          ? 'Learned from <b>' + n + '</b> walk' + (n === 1 ? '' : 's')
-          : 'Not learned yet';
-        modelReset.style.display = n > 0 ? '' : 'none';
+          ? 'Learned from <b>' + n + '</b> walk' + (n === 1 ? '' : 's') +
+            (bits.length ? ' (' + bits.join(', ') + ')' : '')
+          : (h > 0 ? 'Hills learned from <b>' + h + '</b> walk' + (h === 1 ? '' : 's') +
+             '; pace not learned yet' : 'Not learned yet');
+        modelReset.style.display = (n > 0 || h > 0) ? '' : 'none';
       };
       modelLine.appendChild(modelNote);
       modelLine.appendChild(modelReset);
@@ -1129,7 +1140,9 @@
       detail.appendChild(row('Heart-rate model',
         'How quickly your pulse answers a change of pace, and by how much. ' +
         'Learned from your own walks — any walk with a few changes of speed ' +
-        'and a strap on — and kept on this console only. Zone targeting ' +
+        'and a strap on — and kept on this console only, separately for ' +
+        'walking and running. Routes walked at one pace teach the hills ' +
+        'only. Zone targeting ' +
         'sizes each change of speed from it, then waits for your pulse to ' +
         'level off before the next.',
         modelWrap));
