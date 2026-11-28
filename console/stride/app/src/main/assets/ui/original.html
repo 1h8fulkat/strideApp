@@ -2337,6 +2337,21 @@ function displayDistance(value, imperial){
   return imperial ? (value / 1609.344).toFixed(2) : Math.round(value).toString();
 }
 
+/* Distance walked, truncated rather than rounded, the way an odometer reads.
+   Rounding is right for a route's length (displayDistance, above) and wrong
+   for ground covered. It shows "0.25" from 0.245 mi, a lap's worth of
+   distance while the ring underneath, which turns over at the true quarter
+   mile, still has 8 m to go. The walker saw that as the ring changing late,
+   by the same amount every lap. Truncated, the banner and the ring tick on
+   the same frame, and neither claims ground that has not been walked.
+
+   The 1e-6 is for float error: a frame at exactly 402.336 m is 0.25 mi and
+   must not come out as 24.999999 hundredths. */
+function displayCovered(value, imperial){
+  return imperial ? (Math.floor(value / 1609.344 * 100 + 1e-6) / 100).toFixed(2)
+                  : Math.floor(value + 1e-6).toString();
+}
+
 /* The unit setting, kept where the whole document can see it. render() has it
    from the state, but the route cards on the welcome screen are built from a
    plan push rather than a frame and had nothing to consult — so they printed
@@ -2568,7 +2583,7 @@ window.render = function(s){
   $('inclineTarget').textContent = (s.targetIncline == null ? 0 : s.targetIncline).toFixed(1);
 
   $('elapsed').textContent  = mmss(s.elapsed == null ? 0 : s.elapsed);
-  $('distance').textContent = displayDistance(s.distance == null ? 0 : s.distance, imperial);
+  $('distance').textContent = displayCovered(s.distance == null ? 0 : s.distance, imperial);
   $('calories').textContent = nf(s.calories == null ? 0 : s.calories);
   $('pulse').textContent    = s.pulse ? s.pulse : '—';
   renderZones(s);
@@ -2597,7 +2612,7 @@ window.render = function(s){
     $('pausedWhere').textContent = [
       mmss(s.phaseLeft == null ? 0 : s.phaseLeft) + ' left',
       displaySpeed(s.speed == null ? 0 : s.speed, imperial) + (imperial ? ' mph' : ' km/h'),
-      displayDistance(s.distance == null ? 0 : s.distance, imperial) + (imperial ? ' mi' : ' m'),
+      displayCovered(s.distance == null ? 0 : s.distance, imperial) + (imperial ? ' mi' : ' m'),
     ].join(' · ');
   } else if (mode === 'paused'){
     $('confirmTitle').textContent = 'Workout paused';
@@ -2606,7 +2621,7 @@ window.render = function(s){
        fourteen stretches long can have the walker on none of them — Kotlin
        sends segment 0 for that, and this read "Beacon Hill · 0 of 14". */
     if (s.segments && s.segment > 0) where.push(`${s.segmentLabel || 'segment ' + s.segment} · ${s.segment} of ${s.segments}`);
-    else where.push(displayDistance(s.distance == null ? 0 : s.distance, imperial) +
+    else where.push(displayCovered(s.distance == null ? 0 : s.distance, imperial) +
                     (imperial ? ' mi' : ' m'));
     where.push('the belt has stopped');
     $('pausedWhere').textContent = where.join(' · ');
@@ -2773,7 +2788,7 @@ function renderSummary(s){
   $('sumCoach').textContent = s.summaryLine || '';
   $('sumSub').textContent  = kind + ' complete';
   $('sumTime').textContent = mmss(s.elapsed == null ? 0 : s.elapsed);
-  $('sumDist').textContent = displayDistance(s.distance == null ? 0 : s.distance, IMPERIAL);
+  $('sumDist').textContent = displayCovered(s.distance == null ? 0 : s.distance, IMPERIAL);
   $('sumCal').textContent  = nf(s.calories == null ? 0 : s.calories);
   $('sumAvg').textContent  = displaySpeed(s.avgSpeed == null ? 0 : s.avgSpeed, IMPERIAL);
   $('sumMax').textContent  = displaySpeed(s.maxSpeed == null ? 0 : s.maxSpeed, IMPERIAL);

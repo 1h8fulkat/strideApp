@@ -86,7 +86,7 @@ load().then(({ w, errors }) => {
     const unitM = units === 'mi' ? 1609.344 : 1;
     const shown = units === 'mi' ? 'mi' : 'm';
     console.log(`\n${units === 'mi' ? 'Imperial' : 'Metric'} walk, ${LAPS} laps of ${lapM} m:`);
-    console.log('  lap   ring turns over at   banner reaches lap at   ring early by');
+    console.log('  lap   ring turns over at   banner reaches lap at   banner minus ring');
     for (let n = 1; n <= LAPS; n++) {
       const early = (bannerAt[n] - lapAt[n]);
       console.log('  ' + String(n).padStart(3) +
@@ -95,22 +95,21 @@ load().then(({ w, errors }) => {
         '         ' + early.toFixed(1).padStart(6) + ' m' +
         (units === 'mi' ? '  (' + (early / unitM).toFixed(4) + ' ' + shown + ')' : ''));
     }
-    /* The banner rounds to the nearest 0.01 mi (or whole metre), so it reads
-       "0.25" from 0.245 mi onwards: up to 8 m before the lap is really done.
-       That is the banner's resolution, not a disagreement, so the test is
-       against the true lap boundary — the ring turns over on the frame that
-       crosses n × lap, and the banner already reads n laps when it does. */
+    /* Both must change on the true lap boundary. The ring turns over on the
+       frame that crosses n x lap. The banner must read n laps on that same
+       frame: neither before, which is what a rounding banner did (it read
+       "0.25" from 0.245 mi, 8 m early, so the ring looked late), nor after. */
     for (let n = 1; n <= LAPS; n++) {
       const boundary = n * lapM;
       const okRing = lapAt[n] != null && lapAt[n] >= boundary - 1e-6 && lapAt[n] < boundary + STEP_M + 1e-6;
-      const okBanner = bannerAt[n] != null && bannerAt[n] <= lapAt[n];
+      const okBanner = bannerAt[n] != null && lapAt[n] != null && Math.abs(bannerAt[n] - lapAt[n]) < 1e-6;
       if (!okRing || !okBanner) {
         console.log(`  FAIL  lap ${n}: ring at ${lapAt[n] && lapAt[n].toFixed(2)} m, ` +
                     `true boundary ${boundary.toFixed(2)} m, banner at ${bannerAt[n] && bannerAt[n].toFixed(2)} m`);
         fail = 1;
       }
     }
-    if (!fail) console.log(`  ok    every lap turns over on its true ${lapM} m boundary, with the banner already showing it`);
+    if (!fail) console.log(`  ok    every lap: ring and banner turn over on the same frame, on the true ${lapM} m boundary`);
   }
   if (errors.length) { console.log('\nwindow errors:\n  ' + errors.join('\n  ')); fail = 1; }
   console.log(fail ? '\nFAIL' : '\nok');
