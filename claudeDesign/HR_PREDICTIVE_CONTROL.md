@@ -847,7 +847,10 @@ board step) from the speed the console last set, after our own write has had
 b km/h)". The threshold is wider than the gap between a speed asked for off the
 board's grid (max auto 4.5 mph = 7.242) and its echo (7.2). A false positive only
 switches the loop off and offers RESUME, which is the safe direction. The owner
-confirmed the 6.4 / 8.0 km/h presses were the quick keys.
+confirmed the 6.4 / 8.0 km/h presses were the quick keys. **Deployed 28 Nov 2026 17:10** (commit
+6599707; backup `.stride-build/stride-data-20261128-171036.tar`). Jeff's max
+auto speed was put back to 7.5 mph (12.1 km/h) on the console afterwards. Not
+yet walked.
 
 ## Critical files
 

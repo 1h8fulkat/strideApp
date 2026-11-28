@@ -16,8 +16,10 @@ Everything below still applies. **State (28 Nov 2026):** phase 1 deployed
 (shadow model); phase 2 — the level-off controller — deployed 25 Nov and
 first walked 28 Nov (core gate items pass; override, RESUME, strap, safety key,
 max auto speed still to walk). **Phase 3's first retune (b785b23) is
-deployed (28 Nov 2026, 16:22) and not yet walked** — see "First retune — as
-built" in the plan.
+deployed and gate-walked (28 Nov 2026); the walk found the treadmill's own
+speed keys did not take the belt back from the loop, fixed in 6599707
+(deployed 17:10, not yet walked)** — see "The 28 November gate walk" in the
+plan.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
 Phases 1, 2 and 3 are complete, deployed and owner-walked. **Phase 4 is next:
