@@ -211,6 +211,24 @@ class HrModelTest {
         assertTrue(stored.conf <= HrModel.CONF_CAP)
     }
 
+    @Test fun `the merge takes the walk's time-averaged K, not where the fit ended`() {
+        // 28 Nov 2026: the fit read about 5 through the run and 10.6 at the
+        // very end. The end must not be what is kept.
+        val e = HrModel.Estimate(k = 10.6, kg = 3.0, tauUp = 150.0, tauDown = 150.0, theta = 5.0,
+            events = 8, upEvents = 2, downEvents = 6, gradeEvents = 0, rms = 1.9, learned = true,
+            kAvg = 5.3)
+        val stored = HrModel.Stored(k = 9.6, conf = 8.0, confUp = 4.0, confDown = 4.0, walks = 2)
+        val after = HrModel.endOfWalk(stored, e, guest = false)!!
+        assertTrue("stored K moved towards the end-of-walk 10.6: ${after.k}", after.k < 9.6)
+        assertTrue(after.k > 5.3)
+    }
+
+    @Test fun `the time-averaged K recovers the heart on a walk`() {
+        val e = drive(HrModel(), HrPlant.nominal(), 1200.0, kph = ::stepped).estimate()
+        println("end K=%.2f averaged K=%.2f".format(e.k, e.kAvg))
+        assertEquals(8.0, e.kAvg, 1.5)
+    }
+
     @Test fun `a walk with no hill and no slowing leaves Kg and tauDown alone`() {
         val stored = HrModel.Stored(kg = 4.2, tauDown = 52.0, conf = 8.0, confDown = 8.0, confGrade = 8.0, walks = 3)
         val e = drive(HrModel(stored), HrPlant.nominal(), 1200.0) { t ->

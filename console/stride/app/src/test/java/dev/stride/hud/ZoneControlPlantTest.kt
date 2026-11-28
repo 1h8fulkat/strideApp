@@ -65,6 +65,7 @@ class ZoneControlPlantTest {
     ) : Loop {
         val c = ZoneControl()
         override fun step(nowMs: Long, pulse: Int, kph: Double): Double? {
+            c.noteSetpoint(nowMs, kph)
             c.sample(nowMs, pulse)
             return c.decide(nowMs, pulse, floors, target, kph, MIN_KPH, MAX_KPH, gain, top, autoMax)?.kph
         }
@@ -313,6 +314,97 @@ class ZoneControlPlantTest {
         assertTrue("fell out under the zone: $n", n.underFloor <= OVER_BPM)
         assertEquals("turned round: $n", 0, n.reversals)
         assertTrue("no fewer moves than the old loop: $n vs $o", n.moves * 2 <= o.moves)
+    }
+
+    /** The 28 Nov run's start on its refitted heart: 62 s at 4.8, 9.7 by
+     *  hand, zone 4 two seconds later, 22 min. [seeHand] false is the loop
+     *  as walked, which never heard about the walker's step. */
+    private fun nov28Start(seeHand: Boolean): Triple<Metrics, Double, Double> {
+        val heart = OwnerHeart.nov28()
+        val c = ZoneControl()
+        val floor = ownerFloors[4]
+        val ceil = ownerFloors[5] - 1
+        var kph = 4.8
+        var e = 0.0
+        var firstAt = -1.0
+        var firstKph = 0.0
+        var over = 0.0
+        var beenUnder = false
+        var overspeed = -99.0
+        var peak = kph
+        var moves = 0
+        var noResp = false
+        var toZone = -1.0
+        while (e < 1400.0) {
+            val now = Math.round(e * 1000.0)
+            if (e >= 62.0 && e < 62.2) kph = 9.7
+            if (seeHand || e >= 64.0) c.noteSetpoint(now, kph)
+            val pulse = heart.step(kph, 0.0)
+            c.sample(now, pulse)
+            if (e >= 64.0 && e < 64.2) c.reset(now)
+            if (e >= 64.0) {
+                val d = c.decide(now, pulse, ownerFloors, 4, kph, MIN_KPH, MAX_KPH, ownerGain, ownerTop)
+                if (d != null && Math.abs(d.kph - kph) > 1e-6) {
+                    if (d.kph > kph) overspeed = Math.max(overspeed, d.kph - heart.kphFor(ceil.toDouble()))
+                    if (firstAt < 0) { firstAt = e; firstKph = d.kph }
+                    kph = d.kph
+                    moves++
+                }
+                if (c.noResponse) noResp = true
+                val h = heart.truth
+                if (h <= ceil) beenUnder = true
+                if (beenUnder) over = Math.max(over, h - ceil)
+                if (toZone < 0 && h >= floor) toZone = e - 64.0
+                peak = Math.max(peak, kph)
+            }
+            e += 0.2
+        }
+        val m = Metrics(toZone, over, 0.0, overspeed, peak, 9.7, moves, 0, noResp, c.atLimit, kph, heart.truth)
+        return Triple(m, firstAt, firstKph)
+    }
+
+    @Test fun `28 Nov start - the first move waits for the walker's own step`() {
+        val (was, wasAt, wasKph) = nov28Start(seeHand = false)
+        val (now, nowAt, nowKph) = nov28Start(seeHand = true)
+        println("28 Nov start, as walked:  first move %4.0f s -> %4.1f  %s".format(wasAt, wasKph, was))
+        println("28 Nov start, hand seen:  first move %4.0f s -> %4.1f  %s".format(nowAt, nowKph, now))
+        assertEquals("the walked loop's first move was the 20 s dwell", 84.0, wasAt, 0.5)
+        assertTrue("first move inside the wait after the hand change: $nowAt",
+            nowAt >= 62.0 + ZoneControl.MIN_WAIT_MS / 1000.0)
+        assertTrue("over the ceiling: $now", now.overCeil <= OVER_BPM)
+        assertTrue("past need: $now", now.overspeed <= OVERSPEED_KPH)
+        assertFalse("NO RESPONSE on an answering heart", now.noResponse)
+    }
+
+    @Test fun `a stored K pulled down by running walks still holds walking zones`() {
+        // Merging the time-averaged K, the 28 Nov run would have taken the
+        // owner's stored K from 9.6 to about 7.2 — right for running (5–6),
+        // too small for walking (9.5), so walking moves come out about a
+        // third too big. The cap is what bounds that; check it does, on the
+        // walking-effort scenarios and on a preset with K a quarter low.
+        val low = ZoneControl.Gain(7.2, ZoneControl.CAP_KPH)
+        val cases = listOf(
+            Scenario("owner rest->z2, K 7.2", { OwnerHeart() }, ownerFloors, ownerTop, 2, 4.8, 60.0, low),
+            Scenario("owner rest->z3, K 7.2", { OwnerHeart() }, ownerFloors, ownerTop, 3, 4.8, 60.0, low),
+            Scenario("owner inside z2, K 7.2", { OwnerHeart() }, ownerFloors, ownerTop, 2, 9.7, 600.0, low),
+            Scenario("owner midrun z3->z2, K 7.2", { OwnerHeart() }, ownerFloors, ownerTop, 2, 9.7, 1500.0, low),
+            Scenario("nov28 rest->z2, K 7.2", { OwnerHeart.nov28() }, ownerFloors, ownerTop, 2, 4.8, 60.0, low),
+            Scenario("nominal z1->3, K 6", { HrPlant.nominal() }, planFloors, planTop, 3,
+                HrPlant.nominal().kphFor(planFloors[1] + 2.0), 0.0, ZoneControl.Gain(6.0, ZoneControl.CAP_KPH)),
+            Scenario("highGain z1->3, K 10.5", { HrPlant.highGain() }, planFloors, planTop, 3,
+                HrPlant.highGain().kphFor(planFloors[1] + 2.0), 0.0, ZoneControl.Gain(10.5, ZoneControl.CAP_KPH)),
+        )
+        val failures = mutableListOf<String>()
+        for (sc in cases) {
+            val n = runNew(sc)
+            println("%-28s %s".format(sc.name, n))
+            if (n.overCeil > OVER_BPM) failures += "${sc.name}: ${"%.1f".format(n.overCeil)} bpm over the ceiling"
+            if (n.underFloor > OVER_BPM) failures += "${sc.name}: ${"%.1f".format(n.underFloor)} bpm under the floor"
+            if (n.overspeed > OVERSPEED_KPH) failures += "${sc.name}: ${"%.1f".format(n.overspeed)} km/h past need"
+            if (n.reversals > 2) failures += "${sc.name}: ${n.reversals} reversals"
+            if (n.noResponse) failures += "${sc.name}: NO RESPONSE"
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
     @Test fun `the walker's max auto speed is respected and shown`() {

@@ -63,6 +63,17 @@ class OwnerHeart(
             theta = 25.0, slowShare = 0.6, tauSlow = 200.0, tauFastDown = 45.0, seed = seed,
         )
 
+        /**
+         * The heart of the 28 November run — the first on the level-off
+         * controller — refitted open-loop to its real setpoints: 1.7 bpm rms.
+         * Same structure and drift as the 25 Nov fit, but **running K 5**
+         * (6 fits as well; 3 worst) and a baseline 12 bpm higher. The run's
+         * small moves at running effort measured the running gain directly,
+         * which 25 Nov's single speed could not. On this heart the controller
+         * reproduces the real run almost move for move.
+         */
+        fun nov28(seed: Long = 1L) = OwnerHeart(c = 72.0, kRun = 5.0, theta = 25.0, seed = seed)
+
         /** The FitRec population's running gain (about 5 bpm per km/h)
          *  instead of the fitted 3: the corner where the stored K is least
          *  wrong at running effort. */

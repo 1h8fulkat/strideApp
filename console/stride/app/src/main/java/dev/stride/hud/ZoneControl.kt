@@ -36,6 +36,15 @@ package dev.stride.hud
  * The same rule both ways. Downward moves are not larger or quicker than
  * upward ones.
  *
+ * **The first move after a change by hand waits the same way** (28 November
+ * 2026). On the owner's first walk on this loop they stepped 4.8 → 9.7 km/h
+ * and switched zone 4 on two seconds later; the first move came after the
+ * 20 s dwell, sized from a pulse still climbing from their own step — +5.3
+ * km/h wanted, the cap holding it to 1.0. So a setpoint change the loop did
+ * not make (the walker's buttons, a warm-up ending, the belt starting) counts
+ * as a move for the first wait: the first move waits for the level-off, or
+ * [MAX_WAIT_MS], from that change. See [noteSetpoint].
+ *
  * ## Why it was rewritten
  *
  * The phase 3 loop stepped every 20 s by 0.2 km/h per zone of distance. A
@@ -50,10 +59,11 @@ package dev.stride.hud
  * owner chose this on 24 November 2026; see
  * `claudeDesign/HR_PREDICTIVE_CONTROL.md`, phase 2.
  *
- * The stored K is a walking-effort number. The 25 November run showed the
- * owner's heart answers about a third as much per km/h above 7 km/h. A K
- * that is too big makes moves too *small*, which is the safe direction: the
- * loop gets there in more moves, never past.
+ * The stored K is mostly a walking-effort number. At running effort the
+ * owner's heart answers less per km/h: about a third on the 25 November run,
+ * and 5–6 bpm per km/h — just over half — on the 28 November run, where small
+ * moves measured it directly. A K that is too big makes moves too *small*,
+ * which is the safe direction: the loop gets there in more moves, never past.
  *
  * ## The things that stop it
  *
@@ -139,7 +149,11 @@ class ZoneControl(
          * from at least [CONFIDENT_WALKS] walks, km/h.
          *
          * On the owner's walking heart (K ≈ 9.5) 1.0 km/h is about 9 bpm —
-         * most of a zone. At running effort (K ≈ 3) it is 3 bpm.
+         * most of a zone. At running effort (K 5–6 on 28 Nov) it is 5–6 bpm.
+         * Kept on that run's evidence: the only moves it held were the first
+         * after each switch-on, and holding them was what bounded the one
+         * sized from an unsettled pulse. 0.7 in simulation added a move and
+         * reached the zone no sooner.
          */
         const val CAP_KPH = 1.0
 
@@ -162,15 +176,27 @@ class ZoneControl(
          * show once the climb passes [GUARD_CLIMB_KPH].
          *
          * Lenient on purpose. At running effort the owner's heart answers
-         * about a third of the walking K, so a guard set much tighter than
-         * this would cry NO RESPONSE at a real heart. A strap on somebody else
-         * or a stuck reading shows nothing at all, which is what this is for.
+         * a third (25 Nov) to just over half (28 Nov) of the walking K, so a
+         * guard set much tighter than this would cry NO RESPONSE at a real
+         * heart. A strap on somebody else or a stuck reading shows nothing at
+         * all, which is what this is for.
+         *
+         * The rise is measured from the levelled pulse at the first upward
+         * move of a climb. That first move now waits for the level-off after
+         * any change by hand, so the baseline is a settled pulse rather than
+         * one still answering the walker's own step — on 28 Nov the old
+         * baseline would have credited 45 bpm of the owner's 4.8 → 9.7 km/h
+         * step to the loop, and the guard could never have fired.
          */
         const val GUARD_SHARE = 0.3
 
         /** Valid readings needed in a 30 s window — ten seconds' worth at
          *  the poll loop's 5 Hz — before a mean means anything. */
         const val MIN_SAMPLES = 50
+
+        /** Two setpoints closer than this are the same one: under the
+         *  board's 0.1 km/h quantum, over float noise from unit conversion. */
+        private const val SAME_KPH = 0.05
 
         /** Ring capacity: comfortably over the plateau test's 60 s at 5 Hz. */
         private const val RING = 512
@@ -227,6 +253,22 @@ class ZoneControl(
     /** Whether [lastMoveAt] means anything yet — armed by the first reading,
      *  so a controller nobody [reset] still waits a dwell. */
     private var armed = false
+
+    /**
+     * The setpoint as last seen by [noteSetpoint], and the speed the loop
+     * last commanded and has not yet seen come back. NaN for "none".
+     */
+    private var seenKph = Double.NaN
+    private var commandedKph = Double.NaN
+
+    /** When the setpoint last changed other than by this loop, or
+     *  [Long.MIN_VALUE] for never. See [noteSetpoint]. */
+    private var handAt = Long.MIN_VALUE
+
+    /** Whether the levelled pulse has been inside the hold band since the
+     *  last move. For the log only: a move after a long wait was usually the
+     *  pulse creeping back out of the band, not the wait running out. */
+    private var heldSinceMove = false
 
     /** km/h of upward moves since the last downward move or engage, and the
      *  levelled pulse when that climb began. */
@@ -317,6 +359,10 @@ class ZoneControl(
     fun clear() {
         head = 0
         count = 0
+        seenKph = Double.NaN
+        commandedKph = Double.NaN
+        handAt = Long.MIN_VALUE
+        heldSinceMove = false
         lastMoveAt = 0L
         engagedAt = 0L
         armed = false
@@ -340,6 +386,28 @@ class ZoneControl(
         bpmAt[head] = pulse
         head = (head + 1) % RING
         if (count < RING) count++
+    }
+
+    /**
+     * Tell the loop the setpoint, on every frame, whether or not it is
+     * driving — before a zone is chosen too, so a walker who changes speed
+     * and then switches the loop on is seen to have done so.
+     *
+     * A change the loop did not command is a change by hand (the speed
+     * buttons, a warm-up handing over to the workout, the belt starting), and
+     * the first move after it waits for the heart to answer it — see the
+     * first-move wait in [decide]. The loop's own moves come back through
+     * here too, and are recognised by matching what [decide] last returned.
+     */
+    fun noteSetpoint(nowMs: Long, kph: Double) {
+        if (seenKph.isNaN()) { seenKph = kph; return }
+        if (Math.abs(kph - seenKph) < SAME_KPH) return
+        if (!commandedKph.isNaN() && Math.abs(kph - commandedKph) < SAME_KPH) {
+            commandedKph = Double.NaN
+        } else {
+            handAt = nowMs
+        }
+        seenKph = kph
     }
 
     /**
@@ -431,13 +499,22 @@ class ZoneControl(
         // The pulse has caught up with the climb after all.
         if (noResponse && lv - climbFromBpm >= GUARD_SHARE * k * climbKph) noResponse = false
 
-        if (lv >= floor + INSET_BPM && lv <= top - INSET_BPM) return null
+        if (lv >= floor + INSET_BPM && lv <= top - INSET_BPM) {
+            if (movedSinceEngage) heldSinceMove = true
+            return null
+        }
 
         // The wait. Decided after the hold so the HUD learns "in the zone"
         // on every frame, not when a wait runs out.
         val since = nowMs - lastMoveAt
+        val sinceHand = if (handAt == Long.MIN_VALUE) Long.MAX_VALUE else nowMs - handAt
         if (!movedSinceEngage) {
             if (armed && since < dwellMs) { waiting = true; return null }
+            // A change by hand is a move the loop did not make, and the
+            // heart is still answering it: the same wait as after a move.
+            if (sinceHand < MAX_WAIT_MS && (sinceHand < MIN_WAIT_MS || !plateau(nowMs))) {
+                waiting = true; return null
+            }
         } else if (since < MAX_WAIT_MS) {
             if (since < MIN_WAIT_MS || !plateau(nowMs)) { waiting = true; return null }
         }
@@ -462,10 +539,14 @@ class ZoneControl(
             if (Math.abs(next - setpointKph) < 0.001) { atLimit = true; return null }
         }
 
-        val waited = if (movedSinceEngage) {
-            if (since >= MAX_WAIT_MS) "after ${since / 1000} s, not levelled"
-            else "after ${since / 1000} s, levelled"
-        } else "first move"
+        val waited = when {
+            !movedSinceEngage && sinceHand <= MAX_WAIT_MS + dwellMs ->
+                "first move, ${sinceHand / 1000} s after a change by hand"
+            !movedSinceEngage -> "first move"
+            heldSinceMove -> "after ${since / 1000} s, back out of the band"
+            since >= MAX_WAIT_MS -> "after ${since / 1000} s, not levelled"
+            else -> "after ${since / 1000} s, levelled"
+        }
         if (up) {
             if (climbKph == 0.0) climbFromBpm = lv
             climbKph += next - setpointKph
@@ -477,6 +558,8 @@ class ZoneControl(
         lastMoveAt = nowMs
         movedSinceEngage = true
         armed = true
+        heldSinceMove = false
+        commandedKph = next
         return Decision(
             next,
             "level $level bpm, aim ${"%.0f".format(aim)} (zone $targetZone " +

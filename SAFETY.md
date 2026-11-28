@@ -70,7 +70,10 @@ pace (learned by the console from your walks), **never more than 1.0 km/h** —
 **0.5 km/h** for a guest or anyone the console has not learned yet. Then it
 **waits for your pulse to answer**: at least **100 seconds**, and until your
 pulse has levelled off, or **three minutes** at most. The first move after you
-switch it on or press RESUME comes 20 seconds in. Up and down follow the same
+switch it on or press RESUME comes 20 seconds in — or, if you (or a warm-up
+ending) changed the speed in the last few minutes, only once your pulse has
+answered that change by the same rule: at least 100 seconds after it and
+levelled off, or three minutes at most (28 November 2026). Up and down follow the same
 rule; it never cuts faster than it climbs. It will not start a stopped belt and
 it will not stop a moving one. Each walker can set a **max auto speed** in
 Settings: the loop will not take the belt above it, and says AT LIMIT when it

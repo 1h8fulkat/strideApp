@@ -5,7 +5,10 @@
 **Status:** Phase 1 built, deployed, walked three times (24 Nov 2026); gate not
 passed as written, and phase 2 redesigned on the owner's decision. The owner's
 25 Nov run is analysed below. **Phase 2 built, unit-tested and deployed (25
-Nov 2026, 09:59, commit 49fd3fb) on the owner's go-ahead; not yet walked.**
+Nov 2026, 09:59, commit 49fd3fb) on the owner's go-ahead. First walk 28 Nov
+2026 (zone 4 then zone 5 on a run): the core behaviours pass; the override,
+RESUME, strap, safety-key and max-auto-speed items were not exercised. See
+"The 28 November run" under phase 2.**
 Backup taken first: `.stride-build/stride-data-20261125-095841.tar`. Jeff's
 max HR stays 180 (owner, 25 Nov). See "Phase 2 — as built".
 
@@ -660,6 +663,96 @@ is about the owner's running K ÷ stored K); the number of downward moves per
 10 min in a long steady run (drift); and whether the loop's level matches the
 pulse on screen within a bpm or two.
 
+### The 28 November run (owner, 31 min, zone 4 then zone 5, first walk on phase 2)
+
+Captured by `stride-logcap.sh`: 1,913 one-second `zone: trace` lines, no gap
+over 2.5 s, 48 s without a pulse (the first minute, before the watch connected).
+Custom run, flat deck: 62 s at 4.8 km/h, 9.7 by hand, **zone 4 on 2 s later**,
+**zone 5 on at 23:38**, the program's cool-down (4.0 km/h, loop held) at
+28:52. No override, no RESUME, no NO RESPONSE, no AT LIMIT. The owner said it
+felt natural, and that the belt slowed too early once, perhaps because their
+max HR is set low.
+
+**Every move** (level = 30 s mean; zone 4 hold band 158–165, zone 5 170–178):
+
+| t | → km/h | level | move | wait ended by |
+|---|---|---|---|---|
+| 1:24 | 10.7 | 111 | +1.0 (capped; uncapped +5.3) | first move, 20 s dwell — 22 s after the owner's own 4.8→9.7 |
+| 3:40 | 11.7 | 148 | +1.0 (capped; +1.5) | level-off at 136 s — the pulse then climbed 12 more |
+| 9:25 | 11.3 | 165 | −0.4 | pulse left the hold band after 344 s |
+| 11:06 | 10.9 | 165 | −0.4 | level-off at 101 s |
+| 12:46 | 10.5 | 166 | −0.4 | level-off at 100 s |
+| 15:59 | 10.1 | 165 | −0.4 | left the band after 192 s |
+| 19:17 | 9.7 | 165 | −0.4 | left the band after 198 s |
+| 23:58 | 10.7 | 163 | +1.0 (capped; +1.15) | first move after zone 5 on |
+| 25:38 | 11.4 | 167 | +0.7 | level-off at 100 s (on a 2 bpm dip) |
+| 28:38 | 10.9 | 179 | −0.5 | **the 180 s cap**, pulse still rising |
+
+- **The log's "not levelled" means only "≥ 180 s since the last move".** On
+  three of the four, the pulse had been inside the hold band and the move fired
+  when it crept back out. Only the last move was genuinely ended by the cap.
+- **Zone 4:** in the zone (level ≥ 156) 4 min 13 s after switch-on, from 111.
+  Highest level 166.6 against a ceiling of 167; highest reading 168. No
+  overshoot. Then 14 min of drift: five −0.4 trims (3.5 per 10 min), all
+  downwards, no reversal, level 161.5–166.6, riding the top of the band about
+  2 bpm above the aim. 11.7 → 9.7 km/h over 14 min with the pulse held is
+  ~0.6–0.7 bpm/min of drift at a running K of 5 — the 25 Nov figure again.
+  **No cut to walking pace and no ramp back**: the loop ended zone 4 at the
+  owner's own starting pace.
+- **Zone 5:** the pulse reached the aim (173) by 27:00 and held for a minute.
+  At 28:07, with no belt change for 150 s, it jumped 173 → 180 in 6 s and read
+  177–183 for the next 45 s (183 for 6 s). That is not an answer to the belt.
+  The 180 s cap then cut 0.5 at 179, 14 s before the cool-down. That move is
+  correct by the rules, and is most likely the one that felt early: 180 is the
+  owner's set maximum.
+- **The loop's level matched the 1 Hz trace's 30 s mean within 0.5 bpm** at
+  every move.
+- **NO RESPONSE was never evaluated.** The climb never reached 1.5 km/h before
+  an upward move. Counterfactually it would not have fired: the zone 5 climb
+  (1.7 km/h) brought 5.7 bpm per km/h before the jump, against the 2.9 the
+  guard needs. **But its baseline is weak**: `climbFromBpm` was taken at the
+  first move (111) while the pulse was still answering the owner's own 4.9 km/h
+  step, so in zone 4 the guard would have credited 45 bpm of that step to the
+  loop's moves.
+- **The model merge took the cool-down, not the run.** Through the running
+  stretch the in-walk K read 3.1–10.6, mean 5.3, median 4.3 (93 non-prior
+  lines). Learning carried on into the cool-down; the 10.9 → 4.0 drop counted
+  as the 6th downward event, and in the last 90 s the fit jumped to K 10.6,
+  τ 150/150 (both on the bound), θ 5. That is what merged: stored **K 9.6 →
+  10.0**, τ 99/55 → 113/118, 3 walks. The direction is wrong: the run says the
+  owner's running K is about 5.
+
+**Against the simulation** (`ZoneControlReplayTest`, test sources, prints the
+same profile; open-loop fits in Python on the real setpoints):
+- **`OwnerHeart` as fitted on 25 Nov misses the run by 19 bpm rms, all low.**
+  Closed-loop it predicts seven upward moves to 16.4 km/h for zone 4 and
+  17.3 for zone 5; the real run peaked at 11.7. `fitrecGain` (running K 5)
+  predicts 13.5. Neither predicts NO RESPONSE (the baseline problem above).
+- **Refit to this run** (same structure, θ 15–25, slow share 0.4, drift
+  +0.6 bpm/min): **running K 5–6, baseline c 68–72** (+8–12 bpm on 25 Nov),
+  1.7 bpm rms. K 3 fits worst (2.35 rms). The small moves at running effort
+  identify the running gain directly for the first time.
+- **On the refit heart the controller reproduces the real run almost move for
+  move**: +1.0 at 84 s, +1.0 at 238 (real 220), five −0.4 trims at 581–1287
+  (real 565–1157), end of zone 4 at 9.7, zone 5 +1.0 then +0.5 (real +0.7).
+  The only missing move is the −0.5 at 28:38, which the simulated heart
+  (no jump) does not call for. **Where the run and the simulation differ, the
+  heart differs, not the controller.**
+- The same heart with K 10.0 behaves identically to K 9.6 (quantisation). With
+  K 5: three −0.7 trims instead of five −0.4, same end speed. With cap 0.7:
+  three upward moves to 11.7 instead of two, the same time to zone.
+
+**Walk gate, 28 Nov:**
+
+| Item | Result |
+|---|---|
+| Gentle ramp, belt never near sprint | Pass: two +1.0 moves ≥ 136 s apart, peak 11.7 km/h. |
+| Real dwell | Pass: 20 s on both switch-ons. |
+| Zone 4 during a run: no cut to walking, no ramp back | **Pass**: lowest 9.7 (the starting pace), all trims downward. |
+| No overshoot past the ceiling | Zone 4 pass (0.4 bpm under). Zone 5 at the ceiling (level 180, readings 183) after a jump the belt did not cause. |
+| Logcat reasons | Pass, apart from the "not levelled" label. |
+| Override, RESUME, strap pull, safety key, max auto speed, zone 1 → 3 from walking | **Not exercised.** Need another walk. |
+
 ---
 
 ## Phase 3 — Retune and record
@@ -670,6 +763,52 @@ pulse on screen within a bpm or two.
   new worst case, and the deployment state.
 - Then resume the original Phase 4 (zone presets) on top of this
   controller.
+
+### First retune — as built (28 Nov 2026, from the 28 Nov run; owner approved; not deployed)
+
+Kept: the move cap (1.0 / 0.5 km/h), the guard's 30 %, the waits, the hold
+band. Changed:
+
+1. **The first move after a change by hand waits for the heart** (`ZoneControl`).
+   `noteSetpoint(now, kph)` is called by `driveZone` on every frame, before
+   the zone check, so a change made before the loop is switched on is seen. A
+   setpoint change the loop did not command (buttons, a warm-up ending, the
+   belt starting) sets `handAt`; the loop's own moves are recognised by
+   matching the speed `decide` last returned. The first move after an
+   engage then needs the dwell **and**, within 180 s of a hand change, ≥ 100 s
+   since it plus the level-off. On the 28 Nov start (refit heart): first move
+   at 232 s instead of 84, zone 4 reached at 296 s instead of 221, peak 11.5
+   instead of 11.7, same seven moves, no overshoot.
+2. **The guard's baseline** follows from 1: the first upward move's level is
+   now a settled pulse. `ZoneControlTest` pins it: a pulse that answers the
+   walker's step and then nothing now trips NO RESPONSE after two moves; the
+   old baseline would have satisfied the guard for ever.
+3. **No learning in the cool-down** (`MainActivity.feedHrModel` feeds it as
+   not moving), and **the merge takes a time-averaged K** (`HrModel`,
+   `Estimate.kAvg`), weighted linearly by learning seconds. An even average
+   trailed the end-of-walk K by ~0.5 bpm per km/h on a heart whose K had
+   changed (the fit starts from the stored K), and failed the "follows a
+   fitter heart" test (6.75 against 6.7); weighted, it trails by ~0.3 and
+   passes (6.60). On 28 Nov's logged fit the weighted K is 4.8, so the merge
+   would have taken stored K **9.6 → about 7.2** rather than 10.0.
+   - **Consequence, checked:** a running walk now pulls the single stored K
+     towards running K, below walking K (9.5), so walking moves come out about
+     a third too big. `a stored K pulled down by running walks still holds
+     walking zones` runs the walking scenarios at K 7.2 (and two presets with
+     K 25 % low): no overshoot, no undershoot, ≤ 0.5 km/h past need, ≤ 1
+     reversal. The cap is what bounds it. A per-effort K (walking / running)
+     is the proper fix, deferred until there is another walking-zone walk.
+   - **The stored K on the console is still 10.0** (merged by the old rule on
+     28 Nov). It is not touched; the next walks will move it.
+4. **Log label:** a move after the pulse sat in the hold band says "back out
+   of the band"; "not levelled" now means only the 180 s cap.
+
+`OwnerHeart.nov28()` (c 72, running K 5, θ 25) is the 28 Nov refit;
+`ZoneControlReplayTest` prints the run on it with the hand change unseen (as
+walked) and seen. **Tests:** 123 unit tests pass (Gradle in docker,
+`testDebugUnitTest`); APK builds. `tools/ui-test.sh all` was not run — the
+session's permission classifier refused it; no JS, HTML or CSS changed.
+`SAFETY.md` says when the first move comes.
 
 ---
 

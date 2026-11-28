@@ -26,7 +26,7 @@ class ZoneControlTest {
     private val floors = HrZones.floors(43, 60)
 
     /** One thing the loop did: when, and what it asked the belt for. */
-    private class Move(val at: Double, val kph: Double)
+    private class Move(val at: Double, val kph: Double, val why: String = "")
 
     /** Drive a walk through the loop at the poll loop's real 5 Hz, applying
      *  every adjustment to the setpoint the way MainActivity does.
@@ -44,6 +44,7 @@ class ZoneControlTest {
         gain: ZoneControl.Gain = ZoneControl.Gain.PRIOR,
         topPulse: Int = 0,
         autoMax: Double = 0.0,
+        hand: (Double) -> Double? = { null },
         bpm: (Double) -> Int,
     ): MutableList<Move> {
         val moves = mutableListOf<Move>()
@@ -51,10 +52,16 @@ class ZoneControlTest {
         var at = 0.0
         while (at <= seconds) {
             val now = Math.round(at * 1000.0)
+            // The walker's own buttons, when the test scripts them. Every
+            // frame then tells the loop the setpoint, as driveZone does — so
+            // every test here also checks the loop's own moves are never
+            // mistaken for a change by hand.
+            hand(at)?.let { kph = it }
+            c.noteSetpoint(now, kph)
             val pulse = bpm(at)
             c.sample(now, pulse)
             val d = c.decide(now, pulse, floors, targetZone, kph, minKph, maxKph, gain, topPulse, autoMax)
-            if (d != null) { kph = d.kph; moves.add(Move(at, kph)) }
+            if (d != null) { kph = d.kph; moves.add(Move(at, kph, d.why)) }
             at += 0.2
         }
         return moves
@@ -242,6 +249,82 @@ class ZoneControlTest {
             assertTrue("moves closer than the minimum wait",
                 moves[i].at - moves[i - 1].at >= ZoneControl.MIN_WAIT_MS / 1000.0 - 0.3)
         }
+    }
+
+    // --- the first move after a change by hand (28 Nov 2026) --------------------
+
+    /** The owner's 28 Nov start: 4.8 → 9.7 km/h by hand at 10 s, the loop
+     *  already on; the pulse climbs from 105 to 150 over 90 s, then holds. */
+    private fun handStep(t: Double): Double? = if (t >= 10.0 && t < 10.2) 9.7 else null
+    private fun answersHandStep(t: Double): Int = when {
+        t < 10.0 -> 105
+        t < 100.0 -> 105 + ((t - 10.0) / 2.0).toInt()
+        else -> 150
+    }
+
+    @Test fun `the first move after a change by hand waits for the heart to answer it`() {
+        val moves = walk(ZoneControl(), 200.0, targetZone = 4, startKph = 4.8, gain = owner,
+            hand = ::handStep, bpm = ::answersHandStep)
+        assertTrue("never moved: $moves", moves.isNotEmpty())
+        // Not the 20 s dwell: at least the minimum wait after the change,
+        // and not before the pulse has levelled off (about 145 s here).
+        assertTrue("first move at ${moves[0].at} s, inside the wait after the hand change",
+            moves[0].at >= 10.0 + ZoneControl.MIN_WAIT_MS / 1000.0)
+        assertTrue("first move at ${moves[0].at} s, before the pulse levelled", moves[0].at >= 140.0)
+        // Sized from the settled 150, not a reading half-way up the climb:
+        // zone 4 here is 154..165, aim 159.5, (159.5 − 150) / 9.6 = 1.0.
+        assertEquals(10.7, moves[0].kph, 0.001)
+        assertTrue(moves[0].why, moves[0].why.contains("after a change by hand"))
+    }
+
+    @Test fun `a change by hand that never levels is moved on at 180 s`() {
+        // Still climbing 1 bpm every 10 s after the change, far under the zone.
+        val moves = walk(ZoneControl(), 220.0, targetZone = 4, startKph = 4.8, gain = owner,
+            hand = ::handStep) { t -> if (t < 10.0) 105 else 105 + ((t - 10.0) / 10.0).toInt() }
+        assertEquals(10.0 + ZoneControl.MAX_WAIT_MS / 1000.0, moves[0].at, 0.3)
+    }
+
+    @Test fun `the guard counts the rise from the settled pulse, not the walker's own step`() {
+        // The pulse answers the walker's step and then nothing the loop
+        // does. Measured from the first move's reading, the 45 bpm of the
+        // walker's own step would satisfy the guard for ever. Measured from
+        // the settled pulse, two moves without an answer stop the climb.
+        val c = ZoneControl()
+        val moves = walk(c, 900.0, targetZone = 4, startKph = 4.8, gain = owner,
+            hand = ::handStep, bpm = ::answersHandStep)
+        assertTrue("climbed without an answer and never said so: ${moves.map { it.kph }}", c.noResponse)
+        assertEquals(2, moves.size)
+        assertEquals(11.7, moves.last().kph, 0.001)
+    }
+
+    @Test fun `the loop's own move is not a change by hand`() {
+        // Move at the dwell, then RESUME: the next first move is one dwell
+        // after it, not the minimum wait after the loop's own move.
+        val c = ZoneControl()
+        var kph = 5.0
+        var at = 0.0
+        val moves = mutableListOf<Double>()
+        while (at <= 60.0) {
+            val now = Math.round(at * 1000.0)
+            if (at >= 30.0 && at < 30.2) c.reset(now)
+            c.noteSetpoint(now, kph)
+            c.sample(now, 120)
+            val d = c.decide(now, 120, floors, 3, kph, 0.8, 19.31, owner)
+            if (d != null) { kph = d.kph; moves.add(at) }
+            at += 0.2
+        }
+        assertEquals(listOf(20.0, 50.0).toString(), moves.map { Math.round(it) .toDouble() }.toString())
+    }
+
+    @Test fun `a move after the pulse sat in the band says so in the log`() {
+        // Over the zone, one move down; the pulse drops into the band for
+        // four minutes, then creeps back out. That move is not the 180 s
+        // wait running out, and the log should not call it "not levelled".
+        val moves = walk(ZoneControl(), 400.0, targetZone = 3, startKph = 8.0, gain = owner) { t ->
+            when { t < 60.0 -> 158; t < 360.0 -> 148; else -> 155 }
+        }
+        assertEquals(2, moves.size)
+        assertTrue(moves[1].why, moves[1].why.contains("back out of the band"))
     }
 
     @Test fun `NO RESPONSE clears on reset and when the pulse catches up`() {

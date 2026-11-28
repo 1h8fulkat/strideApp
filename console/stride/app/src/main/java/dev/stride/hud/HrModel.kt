@@ -221,6 +221,10 @@ class HrModel(
          * each parameter only by the events that could teach it: a walk with no
          * hill in it says nothing about Kg, and a walk that never slowed down
          * says nothing about τ_down, so neither moves them.
+         *
+         * K is merged from [Estimate.kAvg], the walk's time-averaged K, not
+         * the end-of-walk value (28 Nov 2026). τ and θ still take the end of
+         * the walk; the controller does not use them.
          */
         fun endOfWalk(stored: Stored, est: Estimate, guest: Boolean): Stored? {
             if (guest) return null
@@ -237,7 +241,7 @@ class HrModel(
             val cDown = Math.min(stored.confDown, CONF_CAP)
             val cG = Math.min(stored.confGrade, CONF_CAP)
             return Stored(
-                k = mix(stored.k, est.k, cK, wK),
+                k = mix(stored.k, est.kAvg, cK, wK),
                 kg = mix(stored.kg, est.kg, cG, wG),
                 tauUp = mix(stored.tauUp, est.tauUp, cUp, wUp),
                 tauDown = mix(stored.tauDown, est.tauDown, cDown, wDown),
@@ -313,6 +317,16 @@ class HrModel(
         val rms: Double,
         /** False while the answer is still the prior's. */
         val learned: Boolean,
+        /**
+         * The believed K averaged over every learning second it was believed,
+         * weighted towards the later ones, or [k] when it never was. What
+         * [endOfWalk] merges.
+         *
+         * The end-of-walk K is wherever the bank's choice last landed, and
+         * the choice flaps: on 28 Nov 2026 it read 3.1–10.6 through the run
+         * (mean 5.3) and the last sample, taken in the cool-down, was 10.6.
+         */
+        val kAvg: Double = k,
     )
 
     /**
@@ -430,6 +444,11 @@ class HrModel(
     private var gRef = 0.0
     private var excitedUntil = -1L
     private var updates = 0
+
+    /** Weighted sum and total weight of the believed member's K over the
+     *  learning seconds — see [Estimate.kAvg]. */
+    private var kSum = 0.0
+    private var kW = 0.0
 
     private var pendingUp = false
     private var pendingDown = false
@@ -587,6 +606,18 @@ class HrModel(
             }
             if (learn) {
                 updates++
+                // Weighted by learning seconds so far: the fit starts from the
+                // stored K and walks away from it as evidence comes in, so an
+                // even average held every walk back towards what was already
+                // stored (by about 0.5 bpm per km/h on a heart whose K had
+                // changed) — the opposite of learning. The ramp keeps the
+                // smoothing that matters, against the bank's choice flapping
+                // from one member to the next, and gives the end most say.
+                val b = best()
+                if (updates >= MIN_UPDATES && b >= 0) {
+                    kSum += th[b * NP] * updates
+                    kW += updates.toDouble()
+                }
                 if (pendingUp || pendingDown || pendingGrade) {
                     pendingCredit++
                     if (pendingCredit >= CREDIT_SEC) {
@@ -725,6 +756,7 @@ class HrModel(
             gradeEvents = gradeEvents,
             rms = if (learned) Math.sqrt(res[m] / (1.0 - Math.pow(SELECT_LAMBDA, updates.toDouble()))) else 0.0,
             learned = learned,
+            kAvg = if (kW > 0.0) kSum / kW else if (ok) th[m * NP] else base.k,
         )
     }
 

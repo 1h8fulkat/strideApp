@@ -2819,9 +2819,13 @@ class MainActivity : Activity() {
      * plan tick above it, and the same bug avoided.
      */
     private fun driveZone(pulse: Int) {
+        val now = SystemClock.elapsedRealtime()
+        // Before the zone check: a walker who changes speed and then switches
+        // the loop on has to be seen doing it, so the first move waits for
+        // the heart to answer their change — see ZoneControl.noteSetpoint.
+        zoneControl.noteSetpoint(now, targetKph)
         if (zoneTarget < 1 || zoneTarget > HrZones.TOP) return
 
-        val now = SystemClock.elapsedRealtime()
         zoneControl.sample(now, pulse)
 
         // Not a walk this loop may steer: the safety key is out, or the belt
@@ -2927,7 +2931,14 @@ class MainActivity : Activity() {
         }
         if (session == Session.WELCOME) { hrPredicted = 0; return }
 
-        val moving = Session.isMoving(session) && !dmk && kph > 0.0
+        // A cool-down is fed as "not moving": the filters keep running, but
+        // nothing in it is learned. On 28 Nov 2026 the cool-down's cut from a
+        // run to 4 km/h was counted as an event, the last 90 s of the walk
+        // pulled the fit to K 10.6 against the run's 4–5, and that is what
+        // was merged. The step from running to a slow walk is not the linear
+        // answer the model describes, any more than the start-up is.
+        val moving = Session.isMoving(session) && session != Session.COOLDOWN &&
+            !dmk && kph > 0.0
         val ticked = model.sample(now, pulse, kph, grade, moving)
         if (!ticked) return
 
@@ -2968,7 +2979,8 @@ class MainActivity : Activity() {
         val before = p?.hrModel ?: HrModel.Stored.PRIOR
         val walk = "K=${"%.1f".format(e.k)} τ=${"%.0f".format(e.tauUp)}/${"%.0f".format(e.tauDown)} " +
             "θ=${"%.0f".format(e.theta)} Kg=${"%.1f".format(e.kg)} rms=${"%.1f".format(e.rms)} " +
-            "events=${e.events} (${e.upEvents}↑ ${e.downEvents}↓ ${e.gradeEvents} grade)"
+            "events=${e.events} (${e.upEvents}↑ ${e.downEvents}↓ ${e.gradeEvents} grade), " +
+            "K averaged over learning ${"%.1f".format(e.kAvg)}"
         val after = HrModel.endOfWalk(before, e, guest = p == null)
         when {
             p == null -> Log.i(TAG, "zone: model end of walk, guest — not kept. $walk")
