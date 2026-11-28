@@ -1146,7 +1146,6 @@ const standalone = STRIDE.stub();
 /* The coach's suggested pace, so tapping it can take it. */
 let suggestKph = 0;
 
-const LAP_M = 400;
 const $ = STRIDE.$;
 const nf = STRIDE.nf;
 const mmss = STRIDE.mmss;
@@ -2366,6 +2365,16 @@ function distanceLeft(metres, imperial){
 
 function applyUnits(imperial){
   IMPERIAL = imperial;
+  /* stride-core keeps its own copy of the setting, and the oval's lap length
+     comes from it: TRACK.laps() asks lapMetres(), which answers 400 m or a
+     quarter mile depending on that copy. The other interfaces update it by
+     calling STRIDE.adapt() every frame; this one reads the raw frame and never
+     did, so the copy stayed metric for the whole walk. The ring counted 400 m
+     laps under a "0.25 mi" label and turned over 2.34 m early every time
+     round — lap 12 at 4800 m instead of 4828 m, while the banner above it
+     still read 2.98. 963d5dc fixed the lap length and missed that this page
+     never told stride-core which one to use. */
+  STRIDE.setUnits(imperial ? 'mi' : 'km');
   $('speedUnit').textContent = imperial ? 'mph' : 'km/h';
   $('distanceUnit').textContent = imperial ? 'mi' : 'm';
   $('sumDistanceUnit').textContent = imperial ? 'mi' : 'm';
