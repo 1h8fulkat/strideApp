@@ -5,6 +5,7 @@
 #   tools/ui-test.sh ui         the interface suite only (path, map, console)
 #   tools/ui-test.sh engine     the Chromium 51 checks only
 #   tools/ui-test.sh es         the language-ceiling audit only
+#   tools/ui-test.sh laps       the oval's lap counter against the banner only
 #
 # What each one is for is written at the top of the file it runs. The short
 # version: `es` stops a `?.` reaching a machine that cannot run it, `engine`
@@ -56,13 +57,15 @@ one() {
 case "$WHICH" in
   ui)     for m in path map console; do one ui "$m"; done ;;
   engine) one engine ;;
+  laps)   one laps ;;
   es)     one es ;;
   all)
     one es
     one engine
+    one laps
     for m in path map console; do one ui "$m"; done
     ;;
-  *) echo "usage: $0 [all|ui|engine|es]" >&2; exit 2 ;;
+  *) echo "usage: $0 [all|ui|engine|es|laps]" >&2; exit 2 ;;
 esac
 
 echo

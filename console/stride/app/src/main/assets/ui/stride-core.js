@@ -2043,6 +2043,11 @@ global.STRIDE = {
   elev: elev,
   distUnit: distUnit,
   lapMetres: lapMetres,
+  /* For an interface that reads the raw frame instead of adapt() — which is
+     the only other thing that sets the unit here. original.html is one, and
+     without this its ring went on counting 400 m laps on a console set to
+     miles; see applyUnits() there. */
+  setUnits: setUnits,
   spdUnit: spdUnit,
   elevUnit: elevUnit,
   applyUnitLabels: applyUnitLabels,
