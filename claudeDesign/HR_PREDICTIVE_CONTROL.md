@@ -764,7 +764,7 @@ same profile; open-loop fits in Python on the real setpoints):
 - Then resume the original Phase 4 (zone presets) on top of this
   controller.
 
-### First retune — as built (28 Nov 2026, from the 28 Nov run; owner approved; not deployed)
+### First retune — as built (28 Nov 2026, from the 28 Nov run; owner approved; deployed 16:22 the same day, commit b785b23)
 
 Kept: the move cap (1.0 / 0.5 km/h), the guard's 30 %, the waits, the hold
 band. Changed:
@@ -806,9 +806,11 @@ band. Changed:
 `OwnerHeart.nov28()` (c 72, running K 5, θ 25) is the 28 Nov refit;
 `ZoneControlReplayTest` prints the run on it with the hand change unseen (as
 walked) and seen. **Tests:** 123 unit tests pass (Gradle in docker,
-`testDebugUnitTest`); APK builds. `tools/ui-test.sh all` was not run — the
-session's permission classifier refused it; no JS, HTML or CSS changed.
-`SAFETY.md` says when the first move comes.
+`testDebugUnitTest`); APK builds. `tools/ui-test.sh all` passes.
+`SAFETY.md` says when the first move comes. **Deployed 28 Nov 2026 16:22**
+on the owner's go-ahead, after a backup
+(`.stride-build/stride-data-20261128-162217.tar`); app restarted while idle,
+clean start. Not yet walked. Jeff's max auto speed on the console is 12.1 km/h.
 
 ---
 
