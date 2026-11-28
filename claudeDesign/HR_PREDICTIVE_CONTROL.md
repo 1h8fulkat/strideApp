@@ -849,8 +849,15 @@ board's grid (max auto 4.5 mph = 7.242) and its echo (7.2). A false positive onl
 switches the loop off and offers RESUME, which is the safe direction. The owner
 confirmed the 6.4 / 8.0 km/h presses were the quick keys. **Deployed 28 Nov 2026 17:10** (commit
 6599707; backup `.stride-build/stride-data-20261128-171036.tar`). Jeff's max
-auto speed was put back to 7.5 mph (12.1 km/h) on the console afterwards. Not
-yet walked.
+auto speed was put back to 7.5 mph (12.1 km/h) on the console afterwards.
+**Walked 28 Nov 17:14 (40 s, as Guest, zone 3):** one press of the treadmill's
+SPEED − at 30 s logged "taken over by hand on the treadmill's keys (4.8 -> 4.7
+km/h)" and offered RESUME; RESUME at 34 s handed the belt back. Owner confirmed
+it on the screen. Not covered by that walk: the wait and move after RESUME,
+the quick keys, and — the one false-positive risk — a loop move's own echo
+not tripping the override. The loop never moved in those 40 s, so the next
+zone walk should be watched for RESUME appearing right after a move the loop
+made.
 
 ## Critical files
 

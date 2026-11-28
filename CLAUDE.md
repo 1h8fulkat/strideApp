@@ -18,7 +18,7 @@ first walked 28 Nov (core gate items pass; override, RESUME, strap, safety key,
 max auto speed still to walk). **Phase 3's first retune (b785b23) is
 deployed and gate-walked (28 Nov 2026); the walk found the treadmill's own
 speed keys did not take the belt back from the loop, fixed in 6599707
-(deployed 17:10, not yet walked)** — see "The 28 November gate walk" in the
+(deployed 17:10, override and RESUME confirmed on a short walk the same day)** — see "The 28 November gate walk" in the
 plan.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
