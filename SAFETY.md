@@ -86,7 +86,8 @@ showing even a third of the rise it expected, then stops climbing and shows
 **NO RESPONSE**. The most it can add before that is **1.5 km/h plus one more
 move: 2.5 km/h, at no more than one move every 100 seconds**, and then it stops
 and says so. (Before 25 November it was up to 1.8 km/h a minute for as long as
-the reading stayed wrong.) One press of SPEED takes the belt back for the rest
+the reading stayed wrong.) One press of SPEED — on the screen or on the
+treadmill's own keys, quick keys included — takes the belt back for the rest
 of the walk. The safety key still stops it outright and is still the stop of
 record.
 

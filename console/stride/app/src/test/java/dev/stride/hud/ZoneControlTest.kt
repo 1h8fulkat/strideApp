@@ -327,6 +327,22 @@ class ZoneControlTest {
         assertTrue(moves[1].why, moves[1].why.contains("back out of the band"))
     }
 
+    @Test fun `a speed set on the treadmill's own keys is a hand on the belt`() {
+        // The 28 Nov gate walk: 7.2 -> 6.6 on the console keys, quick keys
+        // to 6.4 and 8.0, and a single press of 0.1.
+        assertTrue(ZoneControl.isHandEcho(6.6, 7.2))
+        assertTrue(ZoneControl.isHandEcho(8.0, 7.2))
+        assertTrue(ZoneControl.isHandEcho(7.1, 7.2))
+        assertTrue(ZoneControl.isHandEcho(7.3, 7.2))
+        // The board's echo of a speed the loop asked for off its 0.1 grid —
+        // a max auto speed of 4.5 mph is 7.242 km/h — is not a press.
+        assertFalse(ZoneControl.isHandEcho(7.2, 7.242))
+        assertFalse(ZoneControl.isHandEcho(8.9, 8.851))
+        assertFalse(ZoneControl.isHandEcho(7.2, 7.2))
+        // A stopped belt is the safety key or a pause, handled elsewhere.
+        assertFalse(ZoneControl.isHandEcho(0.0, 7.2))
+    }
+
     @Test fun `NO RESPONSE clears on reset and when the pulse catches up`() {
         val c = ZoneControl()
         walk(c, 600.0, targetZone = 3, startKph = 5.0, gain = owner) { 120 }

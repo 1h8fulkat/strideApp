@@ -2883,14 +2883,16 @@ class MainActivity : Activity() {
     /**
      * Take the belt back from the loop for the rest of the walk.
      *
-     * Called from both speed controls. The person on the treadmill outranks
-     * the loop, which is the same rule [Bridge.incline] applies to the plan —
+     * Called from both on-screen speed controls, and from the poll loop when
+     * the board reports a speed set on the treadmill's own keys — see
+     * [ZoneControl.isHandEcho]. The person on the treadmill outranks the
+     * loop, which is the same rule [Bridge.incline] applies to the plan —
      * except that this one does not expire. See [zoneAuto].
      */
-    private fun zoneTakenByHand() {
+    private fun zoneTakenByHand(how: String = "") {
         if (!zoneAuto || zoneTarget < 1) return
         zoneAuto = false
-        Log.i(TAG, "zone: belt taken over by hand, targeting is off until RESUME")
+        Log.i(TAG, "zone: belt taken over by hand$how, targeting is off until RESUME")
     }
 
     /**
@@ -3712,7 +3714,22 @@ class MainActivity : Activity() {
             // Physical presses still come through: they are not writes of ours,
             // so nothing is holding the window open.
             if (writes == null && SystemClock.elapsedRealtime() - lastWriteMs > FOLLOW_SETTLE_MS) {
-                v[FitPro.Field.KPH]?.let { targetKph = quantise(it, KPH_STEP) }
+                v[FitPro.Field.KPH]?.let {
+                    val echo = quantise(it, KPH_STEP)
+                    // A speed set on the treadmill's own keys is a hand on the
+                    // belt exactly as the screen's SPEED buttons are. Until 28
+                    // Nov 2026 only the screen counted: the owner slowed from
+                    // 7.2 to 6.6 km/h on the console keys, the loop stayed on
+                    // with no RESUME offered, and 130 s later it put the belt
+                    // back to 7.2. Our own writes have landed by now (the
+                    // settle window above), so a change here is not ours.
+                    if (zoneAuto && session == Session.ACTIVE && !dmk && pendingWrite == null &&
+                        ZoneControl.isHandEcho(echo, targetKph)) {
+                        zoneTakenByHand(" on the treadmill's keys " +
+                            "(${"%.1f".format(targetKph)} -> ${"%.1f".format(echo)} km/h)")
+                    }
+                    targetKph = echo
+                }
                 v[FitPro.Field.GRADE]?.let { targetGrade = it }
             }
 

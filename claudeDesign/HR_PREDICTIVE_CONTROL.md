@@ -814,6 +814,41 @@ clean start. Not yet walked. Jeff's max auto speed on the console is 12.1 km/h.
 
 ---
 
+### The 28 November gate walk (owner, 12 min, on b785b23)
+
+Captured: 1 Hz trace with no gaps. Custom run, flat: warm-up at 4.8 km/h, SPEED+
+on screen to 5.6 at 16:36:07, zone 3 at 16:36:10, max auto speed 7.2 km/h (4.5
+mph) for the walk. The owner slowed the belt with **the treadmill's own
+buttons**, not the screen: there is no "taken over by hand" line anywhere, and
+the screen's SPEED − always logs one.
+
+| Item | Result |
+|---|---|
+| First move waits after a change by hand | **Pass.** 16:37:47, "first move, 100 s after a change by hand", +1.0 to 6.6 from level 122. |
+| Climb | Pass: 5.6 → 6.6 → 7.2 at 121 s, levelled. |
+| AT LIMIT | **Pass.** 16:44:43 at 7.2, level 141 (zone 3 floor 144). |
+| Strap pull | **Pass.** Stale 136 for 10 s, then no reading for 70 s (16:41:11–16:42:20). Belt held at 6.6. |
+| Safety key | **Pass.** Belt stopped and paused; resumed at 4.8. The loop stayed engaged, re-armed, and the new hand-change wait held it for the 50 s left. Without the wait it would have climbed to 5.8 twenty seconds after the key went back. |
+| Override | **Fail.** The treadmill's own speed buttons are followed but never treated as a hand on the belt. 7.2 → 6.6 by hand at 16:40:38; **at 16:42:48 the loop put it back to 7.2** ("after 180 s, not levelled"). 6.4 / 8.0 / 6.4 followed by hand, then 7.2 again; zone 3 re-selected at 16:43:09. A second slowing by hand (7.2 → 7.1 at 16:45:36, then to 4.8) would have been undone at about 16:47:16 had the key not been pulled. |
+| RESUME | Not tested: it never appeared, because the override never happened. |
+| Model merge | End K 8.7, averaged 7.5, 3 events (2↑ 2↓): stored K 10.0 → 9.6, 4 walks. The hand presses (including 9 s at 8.0) are in it. |
+
+**The fault is older than this branch.** The board echo is adopted as
+`targetKph` once our own write has had `FOLLOW_SETTLE_MS` to land, because
+"physical button presses never reach this app". But only the screen's
+`speed()` and `setSpeed()` call `zoneTakenByHand()`, so a press on the console's
+own keys silently changes the speed under a loop that is still steering. The
+"a hand on the belt outranks the loop, permanently" rule held only for the
+screen. **Fixed** (owner approved, 28 Nov 2026): where the echo is adopted,
+a change of at least `ZoneControl.HAND_ECHO_KPH` (0.09 km/h, just under one
+board step) from the speed the console last set, after our own write has had
+`FOLLOW_SETTLE_MS` to land, while the loop is driving an ACTIVE walk, calls
+`zoneTakenByHand()` and logs "taken over by hand on the treadmill's keys (a ->
+b km/h)". The threshold is wider than the gap between a speed asked for off the
+board's grid (max auto 4.5 mph = 7.242) and its echo (7.2). A false positive only
+switches the loop off and offers RESUME, which is the safe direction. The owner
+confirmed the 6.4 / 8.0 km/h presses were the quick keys.
+
 ## Critical files
 
 - `console/stride/app/src/main/java/dev/stride/hud/ZoneControl.kt`: the

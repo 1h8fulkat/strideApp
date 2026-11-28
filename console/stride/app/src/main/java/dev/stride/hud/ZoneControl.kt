@@ -72,8 +72,9 @@ package dev.stride.hud
  *    exactly where it is until a real reading comes back. Judged on the
  *    instantaneous pulse, so a strap that came off this second stops the
  *    loop this second rather than when the window empties.
- * 2. **A hand on the speed buttons.** [MainActivity] drops `zoneAuto`; [reset]
- *    is how RESUME comes back.
+ * 2. **A hand on the speed buttons** — the screen's, or the treadmill's own
+ *    keys, seen through the board's echo ([isHandEcho]). [MainActivity] drops
+ *    `zoneAuto`; [reset] is how RESUME comes back.
  * 3. **A belt that is not running.** A setpoint below the board's minimum is
  *    not a walk to steer. The loop never starts or stops the belt; the safety
  *    key is the stop of record.
@@ -200,6 +201,31 @@ class ZoneControl(
 
         /** Ring capacity: comfortably over the plateau test's 60 s at 5 Hz. */
         private const val RING = 512
+
+        /**
+         * The board reports a speed this far from the one the console last
+         * set, km/h, after the console's own write has had time to land, and
+         * that is somebody's hand: just under the board's 0.1 km/h step, so
+         * one press of the treadmill's own keys counts. Wider than the
+         * difference between a speed the loop asked for off the board's grid
+         * (a max auto speed of 4.5 mph is 7.242 km/h) and the board's echo of
+         * it (7.2), which must not count.
+         */
+        const val HAND_ECHO_KPH = 0.09
+
+        /**
+         * Whether the board's reported speed [echoKph] says somebody changed
+         * the speed on the treadmill's own keys, against [setKph], the speed
+         * the console last set.
+         *
+         * Until 28 November 2026 only the screen's SPEED buttons took the belt
+         * back from the loop. The owner slowed down on the console's keys,
+         * the loop never heard about it, and 130 s later it put the belt back
+         * to where it had been. A false positive here only switches the loop
+         * off and offers RESUME, which is the safe direction.
+         */
+        fun isHandEcho(echoKph: Double, setKph: Double): Boolean =
+            echoKph > 0.0 && Math.abs(echoKph - setKph) >= HAND_ECHO_KPH
 
         /**
          * The gain to size moves by for a walker with this stored model, or
