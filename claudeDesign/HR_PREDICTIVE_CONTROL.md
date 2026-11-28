@@ -877,6 +877,17 @@ The Settings row now reads "Learned from N walks (M running, H with hills)".
 The end-of-walk log line prints the walking and running K with the seconds and
 events behind each.
 
+**Deployed 28 Nov 2026 17:36** (commit `f1fae7a`, after a backup
+`.stride-build/stride-data-20261128-173558.tar`). The app was restarted idle
+and started clean. Jeff's stored model carried over: K 9.6 is now the walking
+K, and the running K is unlearned, so the loop sizes moves exactly as before
+until two runs have taught it. **Lauren's max auto speed was set to 7.0 mph
+(11.3 km/h)** on the owner's instruction, by screen taps. Not yet walked.
+**Watch on the next walks:** the end-of-walk line's walking/running split; a
+run should leave the walking K alone. On a route walked at one pace, Kg
+should move and K should not. The loop-move echo item from the gate walk is
+still open.
+
 #### (a) Separate walking and running K
 
 **Evidence that one K is two.**

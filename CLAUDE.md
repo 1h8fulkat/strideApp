@@ -21,7 +21,7 @@ speed keys did not take the belt back from the loop, fixed in 6599707
 (deployed 17:10, override and RESUME confirmed on a short walk the same day)** — see "The 28 November gate walk" in the
 plan. **The rest of phase 3** — walking and running K kept apart at 7.0 km/h,
 and routes walked at one pace teaching Kg with K held — is built and
-approved; see "Rest of phase 3 — as built". Phase 4 of `heart-rate-zones`
+deployed (`f1fae7a`, 28 Nov 17:36, not yet walked); see "Rest of phase 3 — as built". Phase 4 of `heart-rate-zones`
 is next.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.

@@ -160,18 +160,18 @@ What is **not** negotiable and is not part of that decision:
 |---|---|
 | Console | NordicTrack C 1750, FitPro board, Android 7.0, **Chromium 51 WebView** |
 | Reachable at | `192.168.10.10:5555` over adb-over-TCP |
-| Installed | `app-debug.apk` from `hr-predictive-zones` at **`6599707`**: the level-off controller, its first phase 3 retune (`b785b23`), and the treadmill's own speed keys taking the belt back |
-| Installed at | 2026-11-28 17:10 (phase 2 first went on 25 Nov 09:59; the retune on 28 Nov 16:22) |
+| Installed | `app-debug.apk` from `hr-predictive-zones` at **`f1fae7a`**: the level-off controller, its phase 3 retune, the treadmill's own speed keys taking the belt back (`6599707`), and walking/running K apart with routes teaching Kg |
+| Installed at | 2026-11-28 17:36 (phase 2 first went on 25 Nov 09:59; the retune 28 Nov 16:22; the keys fix 17:10) |
 | Signer SHA-256 | `f274956772b6606c3fca0264dd84f870df2addecbe4e56d13925b5447997d677` |
 | Board limits | speed 0.8–19.31 km/h, incline −3.0 to +15.0 % |
 | Units | miles (`units: mi`) — so a 0.2 km/h step reads as about 0.1 mph |
 | Monitor | "Galaxy Watch7 (64HA)", `hr_source: auto` |
 | Jeff's maximum | **180**, set by hand. Ladder 120/132/144/156/168. The owner's decision to keep it (25 Nov 2026) |
 | Jeff's max auto speed | **12.1 km/h (7.5 mph)**. It was 7.2 km/h for the 28 Nov gate walk, then set back by screen taps |
-| Jeff's heart model | K **9.6** bpm per km/h, τ 103/100 s, θ 6 s, **Kg 3.0 (the prior; never learned)**, 4 walks, confidence 17 of 20 |
+| Jeff's heart model | Walking K **9.6** bpm per km/h, running K not learned yet (the walking K stands in until two runs teach it), τ 103/100 s, θ 6 s, **Kg 3.0 (the prior; never learned)**, 4 walks, confidence 17 of 20 |
 | Lauren's maximum | none set — Tanaka's 179. Ladder 120/131/143/155/167 |
-| Lauren's max auto speed | **none set**: the loop's only ceiling is the board's 19.31 km/h. Set one before her first zone walk |
-| Lauren's heart model | **none.** Her walks are routes at one steady speed (4.8–5.3 km/h), and K can only be learned from changes of speed. See the predictive plan's phase 3 |
+| Lauren's max auto speed | **7.0 mph (11.3 km/h)**, set 28 Nov 2026 on the owner's instruction |
+| Lauren's heart model | **none.** Her walks are routes at one steady speed (4.8–5.3 km/h). From `f1fae7a` those teach her Kg, but K can only be learned from changes of speed, so zone targeting stays on the textbook prior (K 8, moves ≤ 0.5 km/h) until one walk with three |
 | Errors in log | none |
 
 The signer has not changed since phase 1, so every deploy so far has been a
@@ -185,7 +185,8 @@ the belt: `stride-data-20260923-201747.tar` (1.5 MB). `stride-data-latest.tar`
 is a copy of the most recent. Keep them until the feature is merged.
 Predictive-control deploys each took one first: `stride-data-20261125-095841.tar`
 (phase 2), `-20261128-162217.tar` (retune) and **`-20261128-171036.tar`**
-(the keys fix, the most recent).
+(the keys fix) and **`-20261128-173558.tar`** (walking/running K, the most
+recent).
 
 ### Build and deploy on this machine
 
@@ -830,8 +831,8 @@ one move per 100 s. Once it has added **1.5 km/h** without the pulse showing
 30 % of the rise the walker's K predicts, it stops climbing and shows **NO
 RESPONSE**. The most it can add is **1.5 km/h plus one more move: 2.5 km/h**
 (1.5 + 0.5 = 2.0 km/h on the textbook prior), and never past the walker's max
-auto speed. A walker without a max auto speed, Lauren today, has the board's
-19.31 km/h as the only ceiling. One press of SPEED, on the screen or the
+auto speed. A walker without a max auto speed has the board's 19.31 km/h as the only
+ceiling. Both walkers have one set as of 28 November 2026. One press of SPEED, on the screen or the
 treadmill's own keys, takes the belt back for the rest of the walk. The safety
 key stops it outright. Quoted in `SAFETY.md` and pinned by `ZoneControlTest`.
 Change it in all three places.
