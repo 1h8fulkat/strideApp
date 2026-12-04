@@ -25,9 +25,12 @@ deployed (`f1fae7a`, 28 Nov 17:36); see "Rest of phase 3 — as built". **Run
 three times at zone 4 (30 Nov, 3 Dec, 4 Dec 2026): every gate item passes, no
 retune; phase 3 proposed closed** (route-taught Kg carried into phase 4's gate,
 since no route has been walked with a pulse). See "The December zone 4 runs".
-Phase 4 of `heart-rate-zones` is planned and its route case simulated
-(`ZoneRouteSimTest`); it waits on the owner's decisions listed in
-"Phase 4 — plan" in `HEART_RATE_ZONES.md`.
+Phase 4 of `heart-rate-zones` is re-scoped by the owner (4 Dec 2026): **no
+presets**; zone targeting on custom runs, and on routes with the belt steady on
+hills while the loop predicts them from the learned Kg, plus a climb guard that
+slows the belt early when the predicted peak passes max HR − 6. Simulated in
+`ZoneRouteSimTest`, not built; see "The owner's second answers" in
+`HEART_RATE_ZONES.md`. Awaiting approval to build.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
 Phases 1, 2 and 3 are complete, deployed and owner-walked. **Phase 4 is next:

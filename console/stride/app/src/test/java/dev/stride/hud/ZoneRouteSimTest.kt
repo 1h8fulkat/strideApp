@@ -54,13 +54,13 @@ class ZoneRouteSimTest {
         return route[i + 1]
     }
 
-    enum class Mode { AS_BUILT, FLAT_EQUIVALENT, FEED_FORWARD, ACSM_UP, ACSM_BOTH, PREDICTIVE, PREDICTIVE_MID }
+    enum class Mode { AS_BUILT, FLAT_EQUIVALENT, FEED_FORWARD, ACSM_UP, ACSM_BOTH, PREDICTIVE, PREDICTIVE_MID, PREDICTIVE_GUARD }
 
     class Result(
         val toZone: Double, val inBand: Double, val overSec: Int, val maxRead: Int,
         val maxLevel: Double, val minLevel: Double, val loopMoves: Int, val ffMoves: Int,
         val lo: Double, val hi: Double, val endKph: Double, val secs: Double,
-        val noResp: Boolean, val limit: Boolean,
+        val noResp: Boolean, val limit: Boolean, val overMax: Int = 0,
     ) {
         override fun toString() =
             "zone@%4.0fs  in-zone %3.0f%%  >167 %4ds  max read %3d lvl %5.1f..%5.1f  moves %2d+%2d ff  kph %4.1f..%4.1f end %4.1f  %4.0fs%s"
@@ -72,6 +72,7 @@ class ZoneRouteSimTest {
         route: DoubleArray?, heart: OwnerHeart, gain: ZoneControl.Gain, mode: Mode,
         storedKg: Double = HrModel.PRIOR_KG, trace: Boolean = false,
         tauP: Double = 60.0, thetaP: Int = 15, windowP: Int = 180,
+        capBpm: Double = 177.0,
     ): Result {
         val c = ZoneControl()
         val end = route?.get(route.size - 2) ?: 5000.0
@@ -87,7 +88,7 @@ class ZoneRouteSimTest {
         var lastGoal = 0.0
         val levels = ArrayList<Double>()
         var toZone = -1.0
-        var overSec = 0; var maxRead = 0; var loopMoves = 0; var ffMoves = 0
+        var overSec = 0; var overMax = 0; var maxRead = 0; var loopMoves = 0; var ffMoves = 0
         var lo = 99.0; var hi = 0.0; var noResp = false; var limit = false
         var lastOverSec = -1L
         // Feed-forward: the loop steers [kph] as if the road were flat, and
@@ -108,6 +109,17 @@ class ZoneRouteSimTest {
         var gNow = 0.0
         var shift = 0.0
         var lastPredSec = -1L
+        // PREDICTIVE_GUARD: as PREDICTIVE, plus one exception to the steady
+        // belt. When the pulse predicted over the next [windowP] s at this
+        // speed (the raw 30 s level + Kg × the coming rise in grade response)
+        // passes [capBpm], the loop moves down at once, without its usual
+        // wait: just enough by the running K, at most its 1.0 km/h cap, and
+        // no more than once a minute. That counts as a move: the loop's wait
+        // restarts, and the speed comes back only through its own predictive
+        // moves, when the road ahead allows it.
+        val rawQ = ArrayDeque<Int>()
+        var lastUrgent = -1e9
+        var urgentMoves = 0
         while (dist < end && e < 2700.0) {
             val now = Math.round(e * 1000.0)
             if (e >= 61.0 && e < 61.2) kph = 9.7
@@ -135,7 +147,7 @@ class ZoneRouteSimTest {
             val pulse = heart.step(belt, deck)
             lagQ.addLast(deck)
             hillBpm += (storedKg * lagQ.removeFirst() - hillBpm) * (1.0 - Math.exp(-0.2 / 30.0))
-            if (mode == Mode.PREDICTIVE || mode == Mode.PREDICTIVE_MID) {
+            if (mode == Mode.PREDICTIVE || mode == Mode.PREDICTIVE_MID || mode == Mode.PREDICTIVE_GUARD) {
                 val sec = Math.floor(e).toLong()
                 if (sec != lastPredSec) {
                     lastPredSec = sec
@@ -156,11 +168,23 @@ class ZoneRouteSimTest {
                     // MID centres the predicted swing in the band rather than
                     // its average: the peak and the trough equally far out.
                     shift = storedKg * ((if (mode == Mode.PREDICTIVE_MID) (gMax + gMin) / 2.0 else sum / windowP) - gNow)
+                    if (pulse > 0) { rawQ.addLast(pulse); if (rawQ.size > 30) rawQ.removeFirst() }
+                    if (mode == Mode.PREDICTIVE_GUARD && target > 0 && rawQ.size >= 10 && e - lastUrgent >= 60.0) {
+                        val peak = rawQ.average() + storedKg * (gMax - gNow)
+                        if (peak > capBpm) {
+                            val dv = Math.ceil((peak - capBpm) / gain.kRun / ZoneControl.STEP_KPH)
+                                .coerceIn(1.0, 10.0) * ZoneControl.STEP_KPH
+                            kph = Math.max(kph - dv, 0.8)
+                            c.reset(now)
+                            lastUrgent = e; urgentMoves++
+                            if (trace) println("  %5.0f %5.0fm %4.1f%% -> %4.1f  climb guard, predicted peak %.0f".format(e, dist, deck, kph, peak))
+                        }
+                    }
                 }
             }
             val seen = if (pulse <= 0) pulse else when (mode) {
                 Mode.FLAT_EQUIVALENT -> Math.round(pulse - hillBpm).toInt()
-                Mode.PREDICTIVE, Mode.PREDICTIVE_MID -> Math.round(pulse + shift).toInt()
+                Mode.PREDICTIVE, Mode.PREDICTIVE_MID, Mode.PREDICTIVE_GUARD -> Math.round(pulse + shift).toInt()
                 else -> pulse
             }
             c.sample(now, seen)
@@ -176,6 +200,7 @@ class ZoneRouteSimTest {
                 if (s != lastOverSec) {
                     lastOverSec = s
                     if (pulse > ceil) overSec++
+                    if (pulse > 180) overMax++
                     maxRead = Math.max(maxRead, pulse)
                     // The real pulse's 30 s level, which is what the walker
                     // and the zone ribbon see, whatever the loop was fed.
@@ -195,7 +220,7 @@ class ZoneRouteSimTest {
                      else levels.count { it >= floor4 && it <= ceil }.toDouble() / levels.size
         return Result(toZone, inBand, overSec, maxRead,
             levels.maxOrNull() ?: 0.0, levels.minOrNull() ?: 0.0,
-            loopMoves, ffMoves, lo, hi, belt, e, noResp, limit)
+            loopMoves, ffMoves + urgentMoves, lo, hi, belt, e, noResp, limit, overMax)
     }
 
     /** A 30 s mean of the real pulse, one reading a second. */
@@ -260,6 +285,23 @@ class ZoneRouteSimTest {
         val flat = (1L..8L).map { ride(null, OwnerHeart.dec(seed = it), deployed, Mode.PREDICTIVE) }
         println("  cmp flat, predictive: in-zone %3.0f%%  moves %.1f (a flat road must be unchanged)".format(
             flat.map { it.inBand }.average() * 100, flat.map { it.loopMoves }.average()))
+    }
+
+    @Test fun `predictive hills with a climb guard`() {
+        for ((rn, r) in routes) for (kg in listOf(1.5, 3.0, 4.5, 6.0)) {
+            for ((label, mode, cap) in listOf(
+                Triple("as built", Mode.AS_BUILT, 0.0),
+                Triple("predict", Mode.PREDICTIVE, 0.0),
+                Triple("predict+guard 177", Mode.PREDICTIVE_GUARD, 177.0),
+                Triple("predict+guard 174", Mode.PREDICTIVE_GUARD, 174.0),
+            )) {
+                val rs = (1L..8L).map { ride(r, OwnerHeart.dec(kg = kg, seed = it), deployed, mode, storedKg = kg, capBpm = cap) }
+                println("  grd %-17s Kg %3.1f %-18s in-zone %3.0f%%  >167 %4.0fs  >180 %4.0fs  max read %d  loop moves %4.1f  + guard moves %4.1f  min kph %4.1f".format(
+                    rn, kg, label, rs.map { it.inBand }.average() * 100, rs.map { it.overSec }.average(),
+                    rs.map { it.overMax }.average(), rs.maxOf { it.maxRead }, rs.map { it.loopMoves }.average(),
+                    rs.map { it.ffMoves }.average(), rs.minOf { it.lo }))
+            }
+        }
     }
 
     @Test fun `zone 4 on Adams 5k, move by move`() {

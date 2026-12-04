@@ -1321,13 +1321,84 @@ same run.)
 - **To simulate before building** (`HrModelEffortTest`): Kg learned on a
   zone-targeted route run, where the loop's moves and the grade both change.
 
-**Still open:**
+#### The owner's second answers (4 Dec 2026)
 
-1. **Steep routes at a steady belt**: the pulse will pass the zone's ceiling
-   on long climbs, and on Big Loop at zone 4 past 180. Accept it as the price
-   of a steady belt, or allow the loop one extra move — a trim before a climb
-   whose predicted peak passes the walker's maximum?
-2. **Presets** (re-asked; see the summary given to the owner).
+1. **"Why can't it slow me down on a steep climb to avoid going over the
+   max?"** It can. It was held back only because a steady belt had been
+   chosen. **The climb guard below is the proposed answer**: the one exception
+   to the steady belt.
+2. **Ready-made workouts (zone presets, 4a) are removed from phase 4.** The
+   owner doesn't want them now. Phase 4 is zone targeting on custom runs (4b)
+   and routes (4c).
+
+**The climb guard** (`ZoneRouteSimTest`, `Mode.PREDICTIVE_GUARD`):
+
+- **When it fires:** once a second, the loop predicts the peak of the pulse
+  over the next 180 s of route at the current speed: the raw 30 s level plus
+  Kg × the coming rise in grade response. If that passes the cap, the loop
+  moves **down at once, without its usual 100 s wait**.
+- **How far:** just enough by the running K, at most its 1.0 km/h cap, and no
+  more than once a minute.
+- **Afterwards:** the move counts as one of the loop's own, so its wait
+  restarts. The speed comes back only through its normal predictive moves,
+  when the road ahead allows it.
+- **What was rejected:** a first design that slowed the belt by an offset and
+  gave it back at the crest. On Big Loop it fired 37–84 times, flapping
+  between back-to-back climbs, and starved the loop (2 moves, stuck at 9.7).
+
+Simulated, cap = max HR − 3 (177) and − 6 (174), with Kg learned. Figures
+are in zone 4 / seconds over 180 / highest reading / loop moves + guard
+moves, 8 seeds:
+
+| route, heart Kg | predicting, no guard | guard at 177 | **guard at 174** |
+|---|---|---|---|
+| Adams 5k, ≤ 3; Montour, ≤ 4.5 | never fires: identical | identical | identical |
+| Adams 5k, 6 | 80 % / 0 / 176 / 11 + 0 | 81 / 0 / 176 / 11 + 1 | 74 / 0 / 177 / 8 + 6 |
+| Montour, 6 | 90 / 0 / 173 / 9 + 0 | identical | 88 / 0 / 176 / 8 + 1 |
+| Big Loop, 1.5 | 93 / 0 / 171 / 9 + 0 | identical | 93 / 0 / 171 / 9 + 0 |
+| Big Loop, 3 | 74 / 0 / **181** / 11 + 0 | 67 / 0 / 178 / 8 + 6 | **80 / 0 / 175 / 8 + 7** |
+| Big Loop, 4.5 | 50 / **44** / **186** / 11 + 0 | 50 / 0 / 179 / 6 + 10 | 44 / 0 / **175** / 7 + 12 |
+| Big Loop, 6 | 48 / **170** / **191** / 11 + 0 | 32 / 0 / 181 / 8 + 12 | 28 / 0 / **177** / 8 + 13 |
+
+Moves are the loop's own plus the guard's. On Big Loop with a high Kg the
+belt moves 14–21 times in all, against 11 without the guard.
+
+**What the guard does:**
+
+- **It keeps every reading at or under the walker's maximum on every route
+  and Kg simulated.** At the 174 cap the highest reading is 175–177
+  everywhere, against up to 191 without it.
+- **On the gentle routes it almost never fires.** Adams 5k and Montour are
+  unchanged at the Kg the owner probably has (≤ 4.5).
+- **On Big Loop it trades zone time for the ceiling when Kg is high.** At Kg
+  4.5–6 the slow-downs before each climb leave the pulse under the zone on the
+  descents, so time in zone 4 falls (48 → 28–32 %). The belt goes as low as
+  6.4–6.8 km/h, a walk. At Kg 3 it is better on both counts (80 % against
+  74 %, top reading 175 against 181).
+- **It depends on the learned Kg like the rest of the prediction.** A Kg
+  learned too low fires the guard late. So it is switched on with prediction,
+  once two route walks have taught Kg; until then routes run as built.
+
+**Proposed: the guard at max HR − 6 (174 for the owner's 180).** It holds
+every reading under the maximum, and costs zone time only on Big Loop with a
+high Kg, where zone 4 at running pace was not holdable anyway.
+
+The guard is the only move allowed to skip the 100 s wait, so `SAFETY.md` would
+say so. It only ever slows the belt, never speeds it up. It never starts or
+stops it.
+
+**Phase 4 as it now stands (not built):**
+
+- **4b:** a target zone in custom-run setup.
+- **4c:** on routes, the loop predicts the hills with the learned Kg, the belt
+  steady apart from the climb guard. Both switch on once two route walks with a
+  pulse have taught Kg.
+- **Kg split** at 7.0 km/h, like K.
+- **Simulate in `HrModelEffortTest`** before building: Kg learned on a
+  zone-targeted route run.
+- **Gate:** Montour at zone 4, then Adams 5k, then Big Loop; and a route
+  walked with a pulse merging Kg (carried from predictive phase 3).
+- **Lauren** joins once the models are final (owner, 4 Dec).
 
 ---
 
