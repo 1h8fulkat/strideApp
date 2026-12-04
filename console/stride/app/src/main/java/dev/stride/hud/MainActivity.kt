@@ -634,6 +634,16 @@ class MainActivity : Activity() {
     /** The walker's max auto speed, km/h, or 0 for the board's maximum. */
     @Volatile private var walkerMaxAutoKph = 0.0
 
+    /**
+     * The speed the zone loop steers while the belt is paced to the grade:
+     * what would hold the zone on a level road. The belt itself is
+     * [HillPace.belt] of this on the deck's grade — see [driveZone]. Equal to
+     * [targetKph] whenever the belt is not being paced.
+     */
+    @Volatile private var zoneFlatKph = 0.0
+    /** The belt is being paced to the grade this frame. */
+    @Volatile private var zoneHillPacing = false
+
     // --- guided walk ---------------------------------------------------------
     /** Empty on a casual walk. Set once at START and never rewritten mid-walk. */
     @Volatile private var planName = ""
@@ -2820,10 +2830,33 @@ class MainActivity : Activity() {
      */
     private fun driveZone(pulse: Int) {
         val now = SystemClock.elapsedRealtime()
+        // Pace with the grade (phase 4, owner's choice of 4 Dec 2026): while
+        // the loop drives a walk whose deck a route or plan is moving, the
+        // loop steers a flat speed and the belt is that speed paced to the
+        // deck's grade — HillPace. Picked up from wherever the belt is, so
+        // switching on, or RESUME, part-way up a hill is not itself a change
+        // of pace; and put down where the belt is, so a hand on the deck or
+        // a pause is not one either.
+        val gain = walkerZoneGain
+        val hill = zoneTarget in 1..HrZones.TOP && zoneAuto && session == Session.ACTIVE && !dmk &&
+            planSteps.isNotEmpty() && inclineAuto
+        if (hill && !zoneHillPacing) {
+            zoneFlatKph = HillPace.flat(targetKph, targetGrade, gain.kRun, gain.kgsRun)
+            Log.i(TAG, "zone: pacing with the grade — flat ${"%.1f".format(zoneFlatKph)} km/h " +
+                "(belt ${"%.1f".format(targetKph)} at ${"%.1f".format(targetGrade)}%), " +
+                "K ${"%.1f".format(gain.kRun)}, hill ${"%.2f".format(gain.kgsRun)} bpm per % per km/h")
+        }
+        if (!hill) {
+            if (zoneHillPacing) Log.i(TAG, "zone: pacing with the grade off at ${"%.1f".format(targetKph)} km/h")
+            zoneFlatKph = targetKph
+        }
+        zoneHillPacing = hill
         // Before the zone check: a walker who changes speed and then switches
         // the loop on has to be seen doing it, so the first move waits for
         // the heart to answer their change — see ZoneControl.noteSetpoint.
-        zoneControl.noteSetpoint(now, targetKph)
+        // The flat speed, so the hill's own pace changes are not mistaken for
+        // a hand on the belt.
+        zoneControl.noteSetpoint(now, zoneFlatKph)
         if (zoneTarget < 1 || zoneTarget > HrZones.TOP) return
 
         zoneControl.sample(now, pulse)
@@ -2853,8 +2886,8 @@ class MainActivity : Activity() {
         val wasNoResponse = zoneControl.noResponse
         val wasLimit = zoneLimitLogged
         val d = zoneControl.decide(
-            now, pulse, walkerZoneFloors, zoneTarget, targetKph, minKph, maxKph,
-            walkerZoneGain, walkerHrMax, walkerMaxAutoKph,
+            now, pulse, walkerZoneFloors, zoneTarget, zoneFlatKph, minKph, maxKph,
+            gain, walkerHrMax, walkerMaxAutoKph,
         )
         // The two states that stop the loop without a move are each logged
         // once, when they begin, so a walk log says why the belt sat still.
@@ -2868,16 +2901,33 @@ class MainActivity : Activity() {
                 "${zoneControl.level} bpm" +
                 if (walkerMaxAutoKph > 0.0) " (max auto ${"%.1f".format(walkerMaxAutoKph)})" else "")
         }
-        if (d == null) return
+        if (!hill) {
+            if (d == null) return
+            // Through paceKph like every other commanded speed, so the board's own
+            // reported range has the last word. ZoneControl already clamps to the
+            // same limits; this is the belt-and-braces the safety document keeps
+            // even though the suggest-only invariant went — it is a machine-limits
+            // rule, not that one.
+            targetKph = paceKph(d.kph)
+            pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
+            Log.i(TAG, "zone: speed -> ${"%.1f".format(targetKph)} km/h — ${d.why}")
+            return
+        }
 
-        // Through paceKph like every other commanded speed, so the board's own
-        // reported range has the last word. ZoneControl already clamps to the
-        // same limits; this is the belt-and-braces the safety document keeps
-        // even though the suggest-only invariant went — it is a machine-limits
-        // rule, not that one.
-        targetKph = paceKph(d.kph)
+        if (d != null) zoneFlatKph = d.kph
+        val ceiling = if (walkerMaxAutoKph > 0.0) Math.min(maxKph, walkerMaxAutoKph) else maxKph
+        val belt = paceKph(HillPace.belt(zoneFlatKph, targetGrade, gain.kRun, gain.kgsRun, ceiling))
+        if (d != null) {
+            Log.i(TAG, "zone: speed -> ${"%.1f".format(zoneFlatKph)} km/h flat, belt " +
+                "${"%.1f".format(belt)} at ${"%.1f".format(targetGrade)}% — ${d.why}")
+        }
+        if (Math.abs(belt - targetKph) < 0.05) return
+        if (d == null) {
+            Log.i(TAG, "zone: hill pace -> ${"%.1f".format(belt)} km/h at " +
+                "${"%.1f".format(targetGrade)}% (flat ${"%.1f".format(zoneFlatKph)})")
+        }
+        targetKph = belt
         pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
-        Log.i(TAG, "zone: speed -> ${"%.1f".format(targetKph)} km/h — ${d.why}")
     }
 
     /**
@@ -2941,7 +2991,11 @@ class MainActivity : Activity() {
         // answer the model describes, any more than the start-up is.
         val moving = Session.isMoving(session) && session != Session.COOLDOWN &&
             !dmk && kph > 0.0
-        val ticked = model.sample(now, pulse, kph, grade, moving)
+        // Changes of speed are judged on the loop's flat speed while the belt
+        // is paced to the grade, so a hill stays a lesson about hills — see
+        // HrModel.sample.
+        val ticked = model.sample(now, pulse, kph, grade, moving,
+            eventKph = if (zoneHillPacing) zoneFlatKph else kph)
         if (!ticked) return
 
         // No reading is "cannot say", from the instantaneous pulse as well as
@@ -2984,7 +3038,8 @@ class MainActivity : Activity() {
             "events=${e.events} (${e.upEvents}↑ ${e.downEvents}↓ ${e.gradeEvents} grade), " +
             "K averaged over learning ${"%.1f".format(e.kAvg)}, " +
             "walking ${"%.1f".format(e.kAvgWalk)} (${e.walkSecs} s, ${e.walkEvents} events), " +
-            "running ${"%.1f".format(e.kAvgRun)} (${e.runSecs} s, ${e.runEvents} events)"
+            "running ${"%.1f".format(e.kAvgRun)} (${e.runSecs} s, ${e.runEvents} events), " +
+            "running hill ${"%.2f".format(e.kgsRun)} (${e.kgsRunSecs} s, ${e.gradeRunEvents} events)"
         val after = HrModel.endOfWalk(before, e, guest = p == null)
         when {
             p == null -> Log.i(TAG, "zone: model end of walk, guest — not kept. $walk")
@@ -3004,7 +3059,8 @@ class MainActivity : Activity() {
 
     private fun describe(m: HrModel.Stored) =
         "K=${"%.1f".format(m.k)}" + (if (m.kRun > 0.0) "/run ${"%.1f".format(m.kRun)}" else "") + " τ=${"%.0f".format(m.tauUp)}/${"%.0f".format(m.tauDown)} " +
-            "θ=${"%.0f".format(m.theta)} Kg=${"%.1f".format(m.kg)}"
+            "θ=${"%.0f".format(m.theta)} Kg=${"%.1f".format(m.kg)}" +
+            (if (m.kgsRun > 0.0) " hill ${"%.2f".format(m.kgsRun)}/km/h (${m.gradeRunWalks} runs)" else "")
 
     /**
      * Arm the warm-up: WARMUP for [Settings.warmupMs], belt at

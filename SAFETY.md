@@ -46,9 +46,9 @@ What it means in practice:
   and ending a walk eases it down.
 * **Zone targeting drives it continuously.** Give the console a target zone and
   it raises and lowers the belt for as long as the walk lasts to keep your pulse
-  in a band. It moves in small steps and then waits fifteen to thirty seconds
-  for your heart to answer before moving again, so it is not chasing a
-  transient. A pulse of zero is read as a monitor that has come off rather than
+  in a band. It makes one move and then waits at least 100 seconds for your
+  heart to answer before moving again, so it is not chasing a transient (the
+  numbers are below). A pulse of zero is read as a monitor that has come off rather than
   as a resting heart, and the belt holds its speed until a real reading returns.
 * **A manual speed press takes the belt back** for the rest of the walk, with a
   control to hand it back deliberately.
@@ -79,6 +79,21 @@ rule; it never cuts faster than it climbs. It will not start a stopped belt and
 it will not stop a moving one. Each walker can set a **max auto speed** in
 Settings: the loop will not take the belt above it, and says AT LIMIT when it
 gets there. It never slows you down if you are already going faster by hand.
+
+**On a route or a guided plan, the pace also follows the hills** (December
+2026). While zone targeting is driving a walk whose incline the route or plan
+is moving, and you are running (the loop's speed is 7.0 km/h or more), the
+belt changes pace **at the same moment the deck tilts** — never before a hill
+starts: slower on a climb and faster on a descent, by what that grade costs at
+that speed for your heart (learned from your route runs; a textbook figure
+until two have taught it). These pace changes do **not** wait the 100 seconds
+the zone loop's own moves do, because they are the hill, not a correction.
+They are bounded: **never below 7.0 km/h** while you are running (a climb that
+needs more slowing lets your pulse ride above the zone instead), **never more
+than 1.0 km/h above** the loop's own speed on a descent, **never above your
+max auto speed**. At walking pace the hills are not paced at all. Changing the
+incline yourself stops the pacing for that segment, and a press of SPEED takes
+the whole belt back as always.
 
 **The worst case, stated so nobody has to work it out.** If your monitor reads
 low and never answers — a strap on somebody else, a reading stuck where it

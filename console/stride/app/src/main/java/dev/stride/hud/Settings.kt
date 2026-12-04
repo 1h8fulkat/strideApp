@@ -990,6 +990,8 @@ fun hrModelJson(m: HrModel.Stored): JSONObject = JSONObject()
     .put("conf_down", m.confDown).put("conf_grade", m.confGrade)
     .put("k_run", m.kRun).put("conf_run", m.confRun)
     .put("run_walks", m.runWalks).put("grade_walks", m.gradeWalks)
+    .put("kgs_run", m.kgsRun).put("conf_grade_run", m.confGradeRun)
+    .put("grade_run_walks", m.gradeRunWalks)
 
 /** The inverse of [hrModelJson], or null for anything [HrModel] would not
  *  believe — see [HrModel.Stored.sane]. */
@@ -1012,6 +1014,10 @@ fun hrModelFrom(o: JSONObject): HrModel.Stored? {
         confRun = o.optDouble("conf_run", 0.0),
         runWalks = o.optInt("run_walks", 0),
         gradeWalks = o.optInt("grade_walks", 0),
+        // Absent before Dec 2026: the running hill cost starts unlearned.
+        kgsRun = o.optDouble("kgs_run", 0.0),
+        confGradeRun = o.optDouble("conf_grade_run", 0.0),
+        gradeRunWalks = o.optInt("grade_run_walks", 0),
     )
     return if (m.sane()) m else null
 }

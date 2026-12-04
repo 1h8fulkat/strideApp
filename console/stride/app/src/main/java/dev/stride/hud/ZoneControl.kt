@@ -236,7 +236,7 @@ class ZoneControl(
          */
         fun gainFor(stored: HrModel.Stored?): Gain = when {
             stored == null || !stored.sane() -> Gain.PRIOR
-            stored.walks >= CONFIDENT_WALKS -> Gain(stored.k, CAP_KPH, runK(stored))
+            stored.walks >= CONFIDENT_WALKS -> Gain(stored.k, CAP_KPH, runK(stored), kgsRun = runKgs(stored))
             else -> Gain(stored.k, CAP_PRIOR_KPH)
         }
 
@@ -244,6 +244,11 @@ class ZoneControl(
          *  the walking K: a K too big makes moves too small, the safe way. */
         private fun runK(s: HrModel.Stored) =
             if (s.runWalks >= CONFIDENT_WALKS && s.kRun > 0.0) s.kRun else s.k
+
+        /** The running hill cost once [CONFIDENT_WALKS] running route walks
+         *  have taught it, else the textbook's — see [HillPace]. */
+        private fun runKgs(s: HrModel.Stored) =
+            if (s.gradeRunWalks >= CONFIDENT_WALKS && s.kgsRun > 0.0) s.kgsRun else HrModel.PRIOR_KGS_RUN
     }
 
     /** bpm per km/h to size moves by, and the most one move may be. */
@@ -255,6 +260,8 @@ class ZoneControl(
          *  what SAFETY.md says however low a running K is learned. */
         val kRun: Double = kPerKph,
         val breakKph: Double = HrModel.RUN_KPH,
+        /** bpm per % grade per km/h at running speed, for [HillPace]. */
+        val kgsRun: Double = HrModel.PRIOR_KGS_RUN,
     ) {
         /** The change of speed from [fromKph] that should move the pulse by
          *  [dBpm], along the two gains: a move that crosses [breakKph] is

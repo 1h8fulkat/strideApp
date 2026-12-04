@@ -1754,3 +1754,98 @@ s over 167 / highest reading / slowest belt:
 6. Gate: Montour at zone 4, then Adams 5k (both hold 96–100 % even on the
    guess). Big Loop only after those runs have taught the coefficient, and
    after the owner has seen the HUD on a steep route.
+
+### Phase 4 — pace with the grade, as built (4 Dec 2026; owner approved the 7.0 km/h floor; not deployed)
+
+**What runs:**
+
+- While zone targeting drives an ACTIVE walk whose deck a route or guided plan
+  is moving (`inclineAuto`), the loop steers a **flat speed** (`zoneFlatKph`).
+- The belt is `HillPace.belt(flat, deck grade, running K, running hill cost,
+  max auto)`.
+- It is re-evaluated every frame, so the pace follows the deck's own 1 %
+  steps.
+- `ZoneControl` is untouched and sees only the flat speed: `noteSetpoint`,
+  `decide`, the waits, the cap, the guard, AT LIMIT.
+
+**`HillPace`** (new, pure):
+
+- v = K × flat ÷ (K + kgs × grade).
+- Only at a flat speed ≥ 7.0 km/h.
+- Never under 7.0, at most +1.0 on a descent, never over the max auto speed,
+  on the board's 0.1 km/h grid inside those limits.
+- `HillPace.flat` is the inverse, so switching on or RESUME part-way up a hill
+  is not a change of pace.
+
+**The model** (`HrModel`):
+
+- **Running hill cost.** `Stored.kgsRun` (bpm per % per km/h), `confGradeRun`,
+  `gradeRunWalks`, persisted as `kgs_run`, `conf_grade_run`, `grade_run_walks`.
+  `ZoneControl.Gain.kgsRun` uses it once two running route walks taught it,
+  else `PRIOR_KGS_RUN` 0.35.
+- **Speed changes judged on the flat speed.** `sample(eventKph)` is fed the
+  flat speed while pacing, so a hill's pace change is not a change of speed.
+- **Hill cost fitted against the stored gains.** For a walker whose running K
+  is learned, it is fitted against the **stored** walking/running K, through
+  the stored dynamics: pulse minus the stored K's share, regressed on
+  speed × grade.
+  - Read through the bank instead, it came back 0.14–0.35 against a true 0.2,
+    because the bank's in-run K wanders.
+- **While paced, the bank's Kg is held**, and its K learning and speed events
+  don't count. A paced walk teaches the hill cost only; flat runs keep
+  teaching K.
+  - Without this, one simulated Montour run drove Kg under zero and the whole
+    walk, K included, was discarded.
+  - Separately, the K learned on paced runs read 5.1–9.8 against a true 8.1.
+
+**Tests** — 156 unit tests pass (Gradle in docker, `testDebugUnitTest`), and
+`tools/ui-test.sh all` passes. `HillPaceTest` pins:
+
+- the formula, the floor, the descent and ceiling caps, the grid;
+- the inverse;
+- the prior until two runs; persistence; the merge;
+- **closed loop**, the console's classes wired as `MainActivity` wires them,
+  on `OwnerHeart.dec()` with a speed-scaled hill cost of 0.2 / 0.35 / 0.5:
+
+| | Montour, Adams 5k | Big Loop |
+|---|---|---|
+| In zone 4, Jeff's model, hill cost on the prior | 95–100 % | 82–99 % |
+| Lowest / highest belt | 8.5 / 12.1 km/h | 7.0 / 12.1 |
+| Highest reading | 169–171 | 169–172 |
+| Loop's own moves | 7–9 | 9–13 |
+
+- **Learning.** Over six alternating route runs the stored hill cost settles
+  at 0.20 / 0.34 / 0.47 for hearts at 0.2 / 0.35 / 0.5. Walking and running K
+  are untouched.
+- **One run alone is noisy.** It reads the heart's distance from the prior
+  about 1.5× over; the stored dynamics are slower than this heart. That
+  settles over runs because each is paced by the last.
+
+**The logs:**
+
+- `zone: pacing with the grade — flat … (belt … at …%)` when it starts, and
+  `… off` when it stops.
+- `zone: speed -> F km/h flat, belt B at G% — why` for the loop's own moves.
+- `zone: hill pace -> B km/h at G% (flat F)` for each pace change.
+- The end-of-walk line adds `running hill X (s, events)`.
+
+**`SAFETY.md`** says what the pace changes do and their bounds. It also no
+longer says the loop waits "fifteen to thirty seconds" (a leftover from before
+25 Nov).
+
+**Not built:** a target zone in custom-run setup (4b), and any HUD sign of the
+pacing beyond the belt speed itself.
+
+**Gate, when deployed:**
+
+1. Montour at zone 4.
+2. Then Adams 5k.
+3. Big Loop only after those have taught the hill cost.
+
+Watch for:
+
+- the pace changes in the log;
+- no "taken over by hand" after any of them;
+- the belt never under 7.0;
+- the loop's own moves near a flat run's 8;
+- the end-of-walk line's running hill cost.

@@ -90,6 +90,18 @@ class HrModel(
         const val K_MAX = 20.0
         const val KG_MIN = 0.0
         const val KG_MAX = 12.0
+
+        /**
+         * The textbook running hill cost, bpm per % grade per km/h: what a
+         * hill adds to the pulse scales with the speed it is climbed at (the
+         * ACSM running equation's grade term is 0.9 × speed × grade, against
+         * 0.2 × speed on the flat). 0.35 is that ratio on the owner's running
+         * K: about 3.8 bpm per % at 11 km/h. Used by [HillPace] until two
+         * running route walks have taught the walker's own — see
+         * [Stored.kgsRun].
+         */
+        const val PRIOR_KGS_RUN = 0.35
+        const val KGS_MAX = 1.5
         const val TAU_MIN = 15.0
         const val TAU_MAX = 150.0
         const val THETA_MAX = 25
@@ -266,6 +278,9 @@ class HrModel(
             val wWalk = if (speedOk && est.walkSecs >= MIN_UPDATES) est.walkEvents * q else 0.0
             val wRun = if (speedOk && est.runSecs >= MIN_UPDATES) est.runEvents * q else 0.0
             val wG = est.gradeEvents * q
+            val wGR = if (est.gradeRunEvents >= MIN_EVENTS && est.kgsRunSecs >= MIN_UPDATES &&
+                est.kgsRun in 0.0..KGS_MAX) est.gradeRunEvents * q else 0.0
+            val cGR = Math.min(stored.confGradeRun, CONF_CAP)
             val cK = Math.min(stored.conf, CONF_CAP)
             val cRun = Math.min(stored.confRun, CONF_CAP)
             val cUp = Math.min(stored.confUp, CONF_CAP)
@@ -287,6 +302,10 @@ class HrModel(
                 confDown = Math.min(cDown + wDown, CONF_CAP),
                 confGrade = Math.min(cG + wG, CONF_CAP),
                 gradeWalks = stored.gradeWalks + (if (wG > 0.0) 1 else 0),
+                // An unlearned running hill cost (0) is replaced, not averaged with 0.
+                kgsRun = if (wGR > 0.0) mix(stored.kgsRun, est.kgsRun, if (stored.kgsRun > 0.0) cGR else 0.0, wGR) else stored.kgsRun,
+                confGradeRun = Math.min(cGR + wGR, CONF_CAP),
+                gradeRunWalks = stored.gradeRunWalks + (if (wGR > 0.0) 1 else 0),
             )
         }
 
@@ -331,6 +350,13 @@ class HrModel(
         val runWalks: Int = 0,
         /** Walks that taught [kg]. */
         val gradeWalks: Int = 0,
+        /** bpm per % grade per km/h at running speed (Kg ÷ belt speed, from
+         *  seconds when only the grade was teaching); 0 for "not learned",
+         *  when [PRIOR_KGS_RUN] stands in. Sizes [HillPace]. */
+        val kgsRun: Double = 0.0,
+        val confGradeRun: Double = 0.0,
+        /** Walks that taught [kgsRun]. */
+        val gradeRunWalks: Int = 0,
     ) {
         /** Inside the bounds this class believes. A stored model that is not —
          *  hand-edited preferences, a future version's wider range — is
@@ -338,6 +364,7 @@ class HrModel(
         fun sane(): Boolean =
             k in K_MIN..K_MAX && kg in KG_MIN..KG_MAX &&
                 (kRun == 0.0 || kRun in K_MIN..K_MAX) &&
+                (kgsRun == 0.0 || kgsRun in 0.0..KGS_MAX) &&
                 tauUp in TAU_MIN..TAU_MAX && tauDown in TAU_MIN..TAU_MAX &&
                 theta >= 0.0 && theta <= THETA_MAX
 
@@ -381,6 +408,12 @@ class HrModel(
         val runSecs: Int = 0,
         val walkEvents: Int = events,
         val runEvents: Int = 0,
+        /** Kg ÷ belt speed averaged over seconds at running speed when only
+         *  the grade was teaching, with the seconds and grade events behind
+         *  it — see [Stored.kgsRun]. */
+        val kgsRun: Double = 0.0,
+        val kgsRunSecs: Int = 0,
+        val gradeRunEvents: Int = 0,
     )
 
     /**
@@ -488,6 +521,7 @@ class HrModel(
     private var binSec = Long.MIN_VALUE
     private var binU = 0.0
     private var binG = 0.0
+    private var binE = 0.0
     private var binN = 0
     private var binHr = 0.0
     private var binHrN = 0
@@ -512,6 +546,56 @@ class HrModel(
     private var walkEvents = 0
     private var runEvents = 0
     private var speedExcitedUntil = -1L
+    private var gradeExcitedUntil = -1L
+    /** Until when the belt has recently been paced to the grade (the belt
+     *  and the flat speed apart) — see the turn-taking in [step]. */
+    private var pacedUntil = -1L
+    private var kgsSum = 0.0
+    private var kgsW = 0.0
+
+    /*
+     * The running hill cost, fitted against the walker's *stored* gains.
+     *
+     * While the belt is paced to the grade the hill is mostly cancelled by
+     * design, and what is left to learn from is the mismatch between the
+     * hill cost the pace was sized by and the heart's own. Read through the
+     * bank, that mismatch lands on whatever K the bank holds at the moment,
+     * and the bank's K wanders over a run (7.3–11 on simulated zone 4 route
+     * runs against a true 8.1): the hill cost came back 0.14–0.35 against a
+     * true 0.2. So a walker whose running K is already learned (two runs)
+     * gets this fit instead: pulse minus the stored two-slope K's share,
+     * regressed on speed × grade, both through the stored dynamics (the
+     * bank's member 0), with its own baseline and drift. Learns only at
+     * running speed, while only the grade is teaching.
+     */
+    private val hillFit: Boolean
+    private val hillKWalk: Double
+    private val hillKRun: Double
+    private var zU0 = 0.0
+    private var zUG0 = 0.0
+    private val hTh = DoubleArray(3)
+    private val hP = DoubleArray(9)
+    private val hPhi = DoubleArray(3)
+    private val hQ = DoubleArray(3)
+    private var hReady = false
+    private var hUpdates = 0
+    private var hSum = 0.0
+    private var hW = 0.0
+
+    init {
+        val b0 = if (prior.sane()) prior else Stored.PRIOR
+        hillFit = b0.kRun > 0.0 && b0.runWalks >= ZoneControl.CONFIDENT_WALKS
+        hillKWalk = b0.k
+        hillKRun = if (b0.kRun > 0.0) b0.kRun else b0.k
+        hTh[0] = if (b0.kgsRun > 0.0) b0.kgsRun else PRIOR_KGS_RUN
+        val nv = NOISE_SD * NOISE_SD
+        hP[0] = 0.3 * 0.3 / (1.0 + b0.confGradeRun / 3.0) / nv
+        hP[4] = PRIOR_C_SD * PRIOR_C_SD / nv
+        hP[8] = PRIOR_DRIFT_SD * PRIOR_DRIFT_SD / nv
+    }
+
+    private var kgsRunSecs = 0
+    private var gradeRunEvents = 0
 
     private var pendingUp = false
     private var pendingDown = false
@@ -540,25 +624,35 @@ class HrModel(
      *                and heart are answering, rather than the setpoint.
      * @param moving  the belt is running and the walk is one the console may
      *                learn from: not paused, safety key in.
+     * @param eventKph the speed a change *of speed* is judged on. The belt
+     *                itself, except while [HillPace] is pacing the belt to the
+     *                grade: then the zone loop's flat speed. A pace change
+     *                that comes with every change of grade is part of the
+     *                hill, and judged as a speed change it would tie K to Kg
+     *                — speed would then follow grade exactly and the fit
+     *                could not tell one gain from the other. Judged on the
+     *                flat speed, a hill stays a grade-only lesson: K is held
+     *                and Kg is learned against the real belt.
      * @return true when a second was completed, so the caller can do its
      *         once-a-second work off the back of it.
      */
-    fun sample(nowMs: Long, pulse: Int, kph: Double, grade: Double, moving: Boolean): Boolean {
+    fun sample(nowMs: Long, pulse: Int, kph: Double, grade: Double, moving: Boolean, eventKph: Double = kph): Boolean {
         // elapsedRealtime, so never negative and plain division floors.
         val s = nowMs / 1000L
         var ticked = false
         if (binSec != Long.MIN_VALUE && s != binSec && binN > 0) {
             val u = binU / binN
             val g = binG / binN
+            val ue = binE / binN
             val hr = if (binHrN > 0) binHr / binHrN else 0.0
-            step(u, g, hr, binMoving)
+            step(u, g, hr, binMoving, ue)
             ticked = true
             // A gap: replay it with the belt as it was and no pulse, up to a
             // point; past that, the filters are re-seated where the belt is
             // now rather than marched through a minute of guesswork.
             val missing = s - binSec - 1
             if (missing in 1..MAX_GAP_SEC) {
-                for (i in 0 until missing) step(u, g, 0.0, binMoving)
+                for (i in 0 until missing) step(u, g, 0.0, binMoving, ue)
             } else if (missing > MAX_GAP_SEC) {
                 started = false
                 movingSecs = 0
@@ -566,25 +660,27 @@ class HrModel(
         }
         if (s != binSec) {
             binSec = s
-            binU = 0.0; binG = 0.0; binN = 0
+            binU = 0.0; binG = 0.0; binE = 0.0; binN = 0
             binHr = 0.0; binHrN = 0
             binMoving = true
         }
         binU += kph
         binG += grade
+        binE += eventKph
         binN++
         if (pulse > 0) { binHr += pulse; binHrN++ }
         if (!moving) binMoving = false
         return ticked
     }
 
-    private fun step(u: Double, g: Double, hr: Double, moving: Boolean) {
+    private fun step(u: Double, g: Double, hr: Double, moving: Boolean, ue: Double = u) {
         if (!started) {
             val u0 = if (seedFromRest) 0.0 else u
             seedFromRest = false
             for (i in 0 until RING) { uHist[i] = u0; gHist[i] = g; hrHist[i] = 0.0 }
             for (m in 0 until n) { zu[m] = u0; zg[m] = g }
-            uRef = u; gRef = g
+            zU0 = u0; zUG0 = u0 * g
+            uRef = ue; gRef = g
             started = true
         }
         val idx = (sec % RING).toInt()
@@ -592,6 +688,7 @@ class HrModel(
         gHist[idx] = g
         hrHist[idx] = hr
 
+        if (Math.abs(u - ue) >= 0.05) pacedUntil = sec + EXCITE_SEC
         movingSecs = if (moving) movingSecs + 1 else 0
         // Latched once reached, and dropped whenever the belt stops: a
         // resume from pause is a start of its own and waits the same way.
@@ -604,7 +701,7 @@ class HrModel(
         // that, the reference simply follows, so the walk's own start — and a
         // resume from pause — is not mistaken for a lesson.
         if (settled) {
-            val du = u - uRef
+            val du = ue - uRef
             val dg = g - gRef
             val sp = Math.abs(du) >= SPEED_EVENT_KPH
             val gr = Math.abs(dg) >= GRADE_EVENT_PCT
@@ -613,17 +710,26 @@ class HrModel(
                 if (sp && du < 0) pendingDown = true
                 if (gr) pendingGrade = true
                 pendingCredit = 0
-                if (sp) uRef = u
+                if (sp) uRef = ue
                 if (gr) gRef = g
                 excitedUntil = sec + EXCITE_SEC
                 if (sp) speedExcitedUntil = sec + EXCITE_SEC
+                if (gr) gradeExcitedUntil = sec + EXCITE_SEC
             }
         } else {
-            uRef = u; gRef = g
+            uRef = ue; gRef = g
         }
 
         val learn = hr > 0.0 && settled && sec < excitedUntil
         val kFrozen = sec >= speedExcitedUntil
+        // While the belt is paced to the grade the bank's Kg is held, all
+        // the time. The pace cancels most of the hill by design, so what the
+        // bank could learn about Kg is mostly noise against whatever K it
+        // holds that second: on simulated zone 4 route runs it learned a hill
+        // cost of 0.06–0.35 against a true 0.2, and on one Montour run drove
+        // Kg under zero, which threw the whole walk away — K and all. The
+        // hill is learned instead by the fit against the stored gains below.
+        val kgFrozen = sec < pacedUntil
 
         // The drift term's regressor: minutes into this model's walk.
         val minutes = sec / 60.0
@@ -652,6 +758,7 @@ class HrModel(
                     // was discarded. So K is held where it is and left out
                     // of the update until a change of speed teaches it again.
                     if (kFrozen) phi[0] = 0.0
+                    if (kgFrozen) phi[1] = 0.0
                     // q = P·φ, gain = q / (λ + φᵀq)
                     var den = LAMBDA
                     for (i in 0 until NP) {
@@ -661,6 +768,7 @@ class HrModel(
                         den += phi[i] * s
                     }
                     if (kFrozen) q[0] = 0.0
+                    if (kgFrozen) q[1] = 0.0
                     for (i in 0 until NP) {
                         gain[i] = q[i] / den
                         th[o + i] += gain[i] * e
@@ -687,7 +795,15 @@ class HrModel(
                 // smoothing that matters, against the bank's choice flapping
                 // from one member to the next, and gives the end most say.
                 val b = best()
-                if (updates >= MIN_UPDATES && b >= 0) {
+                // A walk paced to the grade teaches the hill cost and nothing
+                // about K: with the hill's pace on the belt, the K the bank
+                // learns from the loop's own moves read 5.1–9.8 across
+                // simulated zone 4 route runs against a true 8.1, depending on
+                // how far the pace's hill cost was off. Merged, that would
+                // have dragged a running K already right on flat runs. So
+                // paced seconds and paced changes of speed count for nothing
+                // here; flat runs keep teaching K.
+                if (updates >= MIN_UPDATES && b >= 0 && !kgFrozen) {
                     kSum += th[b * NP] * updates
                     kW += updates.toDouble()
                     // Only seconds a change of *speed* is still teaching: a
@@ -697,22 +813,56 @@ class HrModel(
                         if (u >= RUN_KPH) { kSumRun += th[b * NP] * updates; kWRun += updates; runSecs++ }
                         else { kSumWalk += th[b * NP] * updates; kWWalk += updates; walkSecs++ }
                     }
+                    // The running hill cost per km/h, from seconds when only
+                    // the grade is teaching (K held — see kFrozen), at
+                    // running speed. Kg is what this belt speed's hills
+                    // cost; ÷ speed is what any running speed's would.
+                    if (!hillFit && kFrozen && !kgFrozen && sec < gradeExcitedUntil && u >= RUN_KPH) {
+                        kgsSum += th[b * NP + 1] / u * updates; kgsW += updates; kgsRunSecs++
+                    }
                 }
                 if (pendingUp || pendingDown || pendingGrade) {
                     pendingCredit++
                     if (pendingCredit >= CREDIT_SEC) {
                         // A grade-only change is an event for Kg; it is
                         // not one for K and θ, which are about speed.
-                        if (pendingUp || pendingDown) {
+                        if ((pendingUp || pendingDown) && !kgFrozen) {
                             events++
                             if (u >= RUN_KPH) runEvents++ else walkEvents++
+                            if (pendingUp) upEvents++
+                            if (pendingDown) downEvents++
                         }
-                        if (pendingUp) upEvents++
-                        if (pendingDown) downEvents++
-                        if (pendingGrade) gradeEvents++
+                        if (pendingGrade) {
+                            gradeEvents++
+                            if (u >= RUN_KPH) gradeRunEvents++
+                        }
                         pendingUp = false; pendingDown = false; pendingGrade = false
                     }
                 }
+            }
+        }
+
+        if (hillFit && hr > 0.0 && settled && u >= RUN_KPH) {
+            val y = hr - (hillKWalk * Math.min(zU0, RUN_KPH) + hillKRun * Math.max(zU0 - RUN_KPH, 0.0))
+            if (!hReady) { hTh[1] = y - hTh[0] * zUG0; hReady = true }
+            hPhi[0] = zUG0; hPhi[1] = 1.0; hPhi[2] = minutes
+            var yh = 0.0
+            for (i in 0 until 3) yh += hTh[i] * hPhi[i]
+            val e = y - yh
+            if (kFrozen && sec < gradeExcitedUntil) {
+                var den = LAMBDA
+                for (i in 0 until 3) {
+                    var acc = 0.0
+                    for (j in 0 until 3) acc += hP[i * 3 + j] * hPhi[j]
+                    hQ[i] = acc; den += hPhi[i] * acc
+                }
+                for (i in 0 until 3) hTh[i] += hQ[i] / den * e
+                for (i in 0 until 3) for (j in 0 until 3) hP[i * 3 + j] = (hP[i * 3 + j] - hQ[i] * hQ[j] / den) / LAMBDA
+                hUpdates++
+                kgsRunSecs++
+                if (hUpdates >= 30) { hSum += hTh[0] * hUpdates; hW += hUpdates.toDouble() }
+            } else {
+                hTh[1] += C_NUDGE * e
             }
         }
 
@@ -725,6 +875,13 @@ class HrModel(
             val gi = gHist[j]
             zu[m] += (if (ui > zu[m]) aUp[m] else aDown[m]) * (ui - zu[m])
             zg[m] += (if (gi > zg[m]) aUp[m] else aDown[m]) * (gi - zg[m])
+        }
+        run {
+            val j = (((sec - thetaOf[0]) % RING + RING) % RING).toInt()
+            val ui = uHist[j]
+            val ug = ui * gHist[j]
+            zU0 += (if (ui > zU0) aUp[0] else aDown[0]) * (ui - zU0)
+            zUG0 += (if (ug > zUG0) aUp[0] else aDown[0]) * (ug - zUG0)
         }
         sec++
     }
@@ -846,6 +1003,13 @@ class HrModel(
             runSecs = runSecs,
             walkEvents = walkEvents,
             runEvents = runEvents,
+            kgsRun = when {
+                hillFit -> if (hW > 0.0) hSum / hW else 0.0
+                kgsW > 0.0 -> kgsSum / kgsW
+                else -> 0.0
+            },
+            kgsRunSecs = kgsRunSecs,
+            gradeRunEvents = gradeRunEvents,
         )
     }
 

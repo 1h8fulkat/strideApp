@@ -40,19 +40,9 @@ class ZoneRouteSimTest {
     private val ceil = floors[5] - 1
     private val floor4 = floors[4]
 
-    /** The console's routes, from routes.json in the 28 Nov backup:
-     *  (end metre, grade %) per segment. */
-    private val routes = listOf(
-        "Adams 5k" to doubleArrayOf(150.0, 2.0, 450.0, -0.5, 600.0, -2.0, 750.0, -2.5, 900.0, -1.0, 1200.0, 0.0, 1350.0, 1.5, 1500.0, 0.5, 1650.0, -2.0, 1800.0, 1.5, 1950.0, -1.5, 2100.0, 2.0, 2250.0, -1.0, 2400.0, 2.0, 2550.0, -2.0, 2700.0, 0.5, 2850.0, 3.0, 3000.0, 2.0, 3150.0, -1.5, 3300.0, -2.0, 3450.0, 0.0, 3600.0, 3.0, 3900.0, -3.0, 4050.0, 1.0, 4200.0, 0.5, 4350.0, -0.5, 4500.0, -1.0, 4650.0, 0.5, 4800.0, 0.0, 5021.4, 2.0),
-        "Montour Trail 5k" to doubleArrayOf(150.0, 1.5, 300.0, -0.5, 450.0, 1.5, 1200.0, 0.5, 1500.0, 1.0, 1650.0, 1.5, 1800.0, -0.5, 1950.0, 0.5, 2100.0, 3.0, 2850.0, 0.0, 3000.0, 0.5, 3150.0, 0.0, 3300.0, 1.5, 3450.0, 1.0, 3600.0, 0.0, 3750.0, 1.0, 3900.0, 2.0, 4050.0, 0.5, 4200.0, -0.5, 4350.0, 2.0, 4500.0, 0.5, 4650.0, 0.0, 4800.0, 1.0, 4997.9, 1.5),
-        "Adams Big Loop 3x" to doubleArrayOf(150.0, -2.5, 300.0, 6.5, 450.0, 5.5, 900.0, -3.0, 1050.0, -1.0, 1200.0, 1.5, 1350.0, 2.5, 1500.0, 6.0, 1650.0, 7.0, 2100.0, -3.0, 2250.0, -0.5, 2400.0, 0.5, 2550.0, 2.5, 2700.0, 5.5, 2850.0, 7.0, 3000.0, -1.5, 3300.0, -3.0, 3450.0, -0.5, 3600.0, 0.0, 3750.0, 2.5, 3900.0, 4.5, 4050.0, 7.0, 4200.0, 2.0, 4500.0, -3.0, 4650.0, -1.5, 4800.0, -1.0, 5016.2, 2.5),
-    )
+    private val routes = ConsoleRoutes.all
 
-    private fun gradeAt(route: DoubleArray, m: Double): Double {
-        var i = 0
-        while (i < route.size - 2 && m >= route[i]) i += 2
-        return route[i + 1]
-    }
+    private fun gradeAt(route: DoubleArray, m: Double) = ConsoleRoutes.gradeAt(route, m)
 
     enum class Mode { AS_BUILT, FLAT_EQUIVALENT, FEED_FORWARD, ACSM_UP, ACSM_BOTH, PREDICTIVE, PREDICTIVE_MID, PREDICTIVE_GUARD, NOW, NOW_GUARD, PACE_SCALED }
 
@@ -134,15 +124,15 @@ class ZoneRouteSimTest {
             if (e >= 77.0 && target == 0) { target = 4; c.reset(now) }
             val goal = if (route != null && e >= 60.0) gradeAt(route, dist) else 0.0
             if (mode == Mode.PACE_SCALED && target > 0) {
-                // Pace with the grade, the hill's cost scaling with speed:
-                // the speed v on grade g that costs what the flat speed does,
-                // K (v − flat) + kgs v g = 0, so v = K flat / (K + kgs g).
-                // Never below [floorKph] (a run stays a run), at most +1.0 on
-                // a descent, never above the max auto speed.
-                val k = gain.kRun
-                val v = k * kph / Math.max(k + kgPerKphStored * goal, 1.0)
-                val q = Math.round(v / ZoneControl.STEP_KPH) * ZoneControl.STEP_KPH
-                val next = Math.min(Math.max(q.coerceAtMost(kph + 1.0), Math.min(floorKph, kph)), Math.max(kph, 12.1))
+                // The console's own HillPace, on the deck as it is now: the
+                // pace follows the deck's 1 % steps, as on the treadmill.
+                // [floorKph] 0 is the "no floor" comparison, kept as before.
+                val next = if (floorKph > 0.0) HillPace.belt(kph, deck, gain.kRun, kgPerKphStored, 12.1)
+                    else run {
+                        val v = gain.kRun * kph / Math.max(gain.kRun + kgPerKphStored * deck, 1.0)
+                        val q = Math.round(v / ZoneControl.STEP_KPH) * ZoneControl.STEP_KPH
+                        Math.min(q.coerceAtMost(kph + 1.0), Math.max(kph, 12.1))
+                    }
                 if (Math.abs(next - belt) > 1e-6 && goal != lastGoal) ffMoves++
                 belt = next
             } else if ((mode == Mode.FEED_FORWARD || mode == Mode.ACSM_UP || mode == Mode.ACSM_BOTH) && target > 0) {

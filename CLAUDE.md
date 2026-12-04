@@ -29,8 +29,12 @@ Phase 4 of `heart-rate-zones` is re-scoped by the owner (4 Dec 2026): **no
 presets**; zone targeting on custom runs, and on routes with the belt steady on
 hills while the loop predicts them from the learned Kg, plus a climb guard that
 slows the belt early when the predicted peak passes max HR − 6. Simulated in
-`ZoneRouteSimTest`, not built; see "The owner's second answers" in
-`HEART_RATE_ZONES.md`. Awaiting approval to build.
+`ZoneRouteSimTest`. **Superseded: the owner chose pace with the grade** (belt
+changes pace with the deck, sized by a learned speed-scaled hill cost, never
+under 7.0 km/h while running). **Built 4 Dec 2026 (`HillPace.kt`, HrModel
+running hill cost, `driveZone`), 156 unit tests and ui-test.sh pass, not
+deployed** — see "Phase 4 — pace with the grade, as built" in
+`HEART_RATE_ZONES.md`.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
 Phases 1, 2 and 3 are complete, deployed and owner-walked. **Phase 4 is next:
