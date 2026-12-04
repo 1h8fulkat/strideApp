@@ -1,0 +1,218 @@
+package dev.stride.hud
+
+import org.junit.Test
+
+/**
+ * Zone 4 on a route with hills, simulated: the question phase 4 of
+ * `heart-rate-zones` has to answer before zone targeting is offered on route
+ * runs. Nobody has walked it. Prints only; it pins nothing.
+ *
+ * Two things are new on a route, and the deployed loop knows about neither:
+ * - **A grade change is not a change by hand.** The deck moves under the
+ *   walker every segment, the heart answers it like a change of speed, and
+ *   the loop sees only a pulse leaving the band.
+ * - **Segments are shorter than the loop's wait at running pace.** Every
+ *   segment of the console's three routes is 150 m or more, so about 108 s
+ *   at 5 km/h but 49 s at 11 km/h, against the loop's 100 s minimum between
+ *   moves. A move made on one hill lands on the next.
+ *
+ * The profile copies the owner's flat zone 4 runs of 30 Nov – 4 Dec 2026:
+ * 60 s at 4.8 km/h, 9.7 by hand, zone 4 on at 77 s, max auto speed 12.1. The
+ * deck is flat for the 60 s warm-up, then follows the route by distance,
+ * moving at about 0.67 % a second as the console's 1 % nags do. The heart is
+ * the joint refit of the December runs ([OwnerHeart.dec]) with its incline
+ * gain swept, because the owner's Kg has never been measured (the stored 3.0
+ * is the textbook prior).
+ *
+ * Three ways to handle the hills, all built from [ZoneControl]'s public calls
+ * so that nothing here changes what the console runs:
+ * - **as built** — the grade is invisible to the loop.
+ * - **flat-equivalent** — the loop is fed the pulse minus the stored Kg's
+ *   share of it (the grade through a lag like the heart's), so it steers the
+ *   effort a flat road would need and lets the hills ride on top.
+ * - **feed-forward** — on each change of grade the belt is moved at once by
+ *   −Kg × Δgrade ÷ K (stored gains), so effort stays level, and the loop is
+ *   fed the flat-equivalent pulse as above.
+ */
+class ZoneRouteSimTest {
+
+    private val floors = HrZones.floors(43, 60, 180)
+    private val ceil = floors[5] - 1
+    private val floor4 = floors[4]
+
+    /** The console's routes, from routes.json in the 28 Nov backup:
+     *  (end metre, grade %) per segment. */
+    private val routes = listOf(
+        "Adams 5k" to doubleArrayOf(150.0, 2.0, 450.0, -0.5, 600.0, -2.0, 750.0, -2.5, 900.0, -1.0, 1200.0, 0.0, 1350.0, 1.5, 1500.0, 0.5, 1650.0, -2.0, 1800.0, 1.5, 1950.0, -1.5, 2100.0, 2.0, 2250.0, -1.0, 2400.0, 2.0, 2550.0, -2.0, 2700.0, 0.5, 2850.0, 3.0, 3000.0, 2.0, 3150.0, -1.5, 3300.0, -2.0, 3450.0, 0.0, 3600.0, 3.0, 3900.0, -3.0, 4050.0, 1.0, 4200.0, 0.5, 4350.0, -0.5, 4500.0, -1.0, 4650.0, 0.5, 4800.0, 0.0, 5021.4, 2.0),
+        "Montour Trail 5k" to doubleArrayOf(150.0, 1.5, 300.0, -0.5, 450.0, 1.5, 1200.0, 0.5, 1500.0, 1.0, 1650.0, 1.5, 1800.0, -0.5, 1950.0, 0.5, 2100.0, 3.0, 2850.0, 0.0, 3000.0, 0.5, 3150.0, 0.0, 3300.0, 1.5, 3450.0, 1.0, 3600.0, 0.0, 3750.0, 1.0, 3900.0, 2.0, 4050.0, 0.5, 4200.0, -0.5, 4350.0, 2.0, 4500.0, 0.5, 4650.0, 0.0, 4800.0, 1.0, 4997.9, 1.5),
+        "Adams Big Loop 3x" to doubleArrayOf(150.0, -2.5, 300.0, 6.5, 450.0, 5.5, 900.0, -3.0, 1050.0, -1.0, 1200.0, 1.5, 1350.0, 2.5, 1500.0, 6.0, 1650.0, 7.0, 2100.0, -3.0, 2250.0, -0.5, 2400.0, 0.5, 2550.0, 2.5, 2700.0, 5.5, 2850.0, 7.0, 3000.0, -1.5, 3300.0, -3.0, 3450.0, -0.5, 3600.0, 0.0, 3750.0, 2.5, 3900.0, 4.5, 4050.0, 7.0, 4200.0, 2.0, 4500.0, -3.0, 4650.0, -1.5, 4800.0, -1.0, 5016.2, 2.5),
+    )
+
+    private fun gradeAt(route: DoubleArray, m: Double): Double {
+        var i = 0
+        while (i < route.size - 2 && m >= route[i]) i += 2
+        return route[i + 1]
+    }
+
+    enum class Mode { AS_BUILT, FLAT_EQUIVALENT, FEED_FORWARD, ACSM_UP, ACSM_BOTH }
+
+    class Result(
+        val toZone: Double, val inBand: Double, val overSec: Int, val maxRead: Int,
+        val maxLevel: Double, val minLevel: Double, val loopMoves: Int, val ffMoves: Int,
+        val lo: Double, val hi: Double, val endKph: Double, val secs: Double,
+        val noResp: Boolean, val limit: Boolean,
+    ) {
+        override fun toString() =
+            "zone@%4.0fs  in-zone %3.0f%%  >167 %4ds  max read %3d lvl %5.1f..%5.1f  moves %2d+%2d ff  kph %4.1f..%4.1f end %4.1f  %4.0fs%s"
+                .format(toZone, inBand * 100, overSec, maxRead, minLevel, maxLevel, loopMoves, ffMoves,
+                    lo, hi, endKph, secs, (if (noResp) " NORESP" else "") + (if (limit) " LIMIT" else ""))
+    }
+
+    fun ride(
+        route: DoubleArray?, heart: OwnerHeart, gain: ZoneControl.Gain, mode: Mode,
+        storedKg: Double = HrModel.PRIOR_KG, trace: Boolean = false,
+    ): Result {
+        val c = ZoneControl()
+        val end = route?.get(route.size - 2) ?: 5000.0
+        var kph = 4.8
+        var deck = 0.0
+        var dist = 0.0
+        var target = 0
+        var e = 0.0
+        // The model's idea of the hill's share of the pulse: the grade
+        // through the stored dead time and a 30 s lag.
+        val lagQ = ArrayDeque<Double>(); repeat(75) { lagQ.addLast(0.0) }
+        var hillBpm = 0.0
+        var lastGoal = 0.0
+        val levels = ArrayList<Double>()
+        var toZone = -1.0
+        var overSec = 0; var maxRead = 0; var loopMoves = 0; var ffMoves = 0
+        var lo = 99.0; var hi = 0.0; var noResp = false; var limit = false
+        var lastOverSec = -1L
+        // Feed-forward: the loop steers [kph] as if the road were flat, and
+        // the belt runs at that plus an offset for the grade being walked,
+        // −Kg × grade ÷ K from the stored gains, held to the board step,
+        // limited to −2.0…+1.0 km/h and to the max auto speed. The offset
+        // follows the grade, not the change of it, so a long climb and the
+        // descent after it cancel rather than ratchet.
+        var belt = kph
+        while (dist < end && e < 2700.0) {
+            val now = Math.round(e * 1000.0)
+            if (e >= 61.0 && e < 61.2) kph = 9.7
+            if (e >= 77.0 && target == 0) { target = 4; c.reset(now) }
+            val goal = if (route != null && e >= 60.0) gradeAt(route, dist) else 0.0
+            if ((mode == Mode.FEED_FORWARD || mode == Mode.ACSM_UP || mode == Mode.ACSM_BOTH) && target > 0) {
+                // ACSM: running costs 0.2 S + 0.9 S G (S in m/min, G a
+                // fraction), so the same effort on a grade is S / (1 + 4.5 G).
+                // Not valid downhill: ACSM_UP holds the flat speed on a
+                // descent, ACSM_BOTH applies the same formula to it.
+                val raw = when (mode) {
+                    Mode.FEED_FORWARD -> -storedKg * goal / gain.kRun
+                    Mode.ACSM_UP -> if (goal > 0) kph / (1.0 + 4.5 * goal / 100.0) - kph else 0.0
+                    else -> kph / (1.0 + 4.5 * goal / 100.0) - kph
+                }
+                val lim = if (mode == Mode.FEED_FORWARD) -2.0 else -3.0
+                val off = (Math.round(raw / ZoneControl.STEP_KPH) * ZoneControl.STEP_KPH).coerceIn(lim, 1.0)
+                val next = Math.min(kph + off, Math.max(kph, 12.1))
+                if (Math.abs(next - belt) > 1e-6 && goal != lastGoal) ffMoves++
+                belt = next
+            } else belt = kph
+            lastGoal = goal
+            deck += (goal - deck).coerceIn(-0.134, 0.134)
+            c.noteSetpoint(now, kph)
+            val pulse = heart.step(belt, deck)
+            lagQ.addLast(deck)
+            hillBpm += (storedKg * lagQ.removeFirst() - hillBpm) * (1.0 - Math.exp(-0.2 / 30.0))
+            val seen = if (mode != Mode.FLAT_EQUIVALENT || pulse <= 0) pulse
+                       else Math.round(pulse - hillBpm).toInt()
+            c.sample(now, seen)
+            if (target > 0) {
+                val d = c.decide(now, seen, floors, 4, kph, 0.8, 19.31, gain, 180, 12.1)
+                if (c.noResponse) noResp = true
+                if (c.atLimit) limit = true
+                if (d != null && Math.abs(d.kph - kph) > 1e-6) {
+                    if (trace) println("  %5.0f %5.0fm %4.1f%% -> %4.1f  %s".format(e, dist, deck, d.kph, d.why))
+                    kph = d.kph; loopMoves++
+                }
+                val s = Math.floor(e).toLong()
+                if (s != lastOverSec) {
+                    lastOverSec = s
+                    if (pulse > ceil) overSec++
+                    maxRead = Math.max(maxRead, pulse)
+                    // The real pulse's 30 s level, which is what the walker
+                    // and the zone ribbon see, whatever the loop was fed.
+                    val lv = realLevel.add(pulse)
+                    if (lv > 0) {
+                        if (toZone < 0 && lv >= floor4) toZone = e - 77.0
+                        if (toZone >= 0) levels.add(lv)
+                    }
+                    lo = Math.min(lo, belt); hi = Math.max(hi, belt)
+                }
+            }
+            if (e >= 60.0) dist += belt / 3.6 * 0.2
+            e += 0.2
+        }
+        realLevel.clear()
+        val inBand = if (levels.isEmpty()) 0.0
+                     else levels.count { it >= floor4 && it <= ceil }.toDouble() / levels.size
+        return Result(toZone, inBand, overSec, maxRead,
+            levels.maxOrNull() ?: 0.0, levels.minOrNull() ?: 0.0,
+            loopMoves, ffMoves, lo, hi, belt, e, noResp, limit)
+    }
+
+    /** A 30 s mean of the real pulse, one reading a second. */
+    private val realLevel = object {
+        val q = ArrayDeque<Int>()
+        fun add(p: Int): Double {
+            q.addLast(p); if (q.size > 30) q.removeFirst()
+            val v = q.filter { it > 0 }
+            return if (v.size < 10) 0.0 else v.average()
+        }
+        fun clear() = q.clear()
+    }
+
+    private val deployed = ZoneControl.Gain(9.6, ZoneControl.CAP_KPH, kRun = 7.6)
+
+    @Test fun `zone 4 on a route, across Kg`() {
+        println("  Zone 4 run on each route; heart = December refit, Kg swept; stored gain 9.6/7.6, stored Kg 3.0 (prior)")
+        println("  in-zone = share of seconds after first reaching the zone with the real 30 s level in 156-167")
+        for ((name, r) in listOf<Pair<String, DoubleArray?>>("flat (reference)" to null) + routes) {
+            for (kg in if (r == null) listOf(0.0) else listOf(0.0, 1.5, 3.0, 4.5, 6.0, 8.0)) {
+                for (mode in if (r == null) listOf(Mode.AS_BUILT) else Mode.values().toList()) {
+                    val res = ride(r, OwnerHeart.dec(kg = kg), deployed, mode)
+                    println("  %-18s Kg %3.1f %-15s %s".format(name, kg, mode, res))
+                }
+                // Feed-forward again with the heart's own Kg, as if learned.
+                if (r != null && kg != HrModel.PRIOR_KG) {
+                    val res = ride(r, OwnerHeart.dec(kg = kg), deployed, Mode.FEED_FORWARD, storedKg = kg)
+                    println("  %-18s Kg %3.1f %-15s %s".format(name, kg, "FF, Kg learned", res))
+                }
+            }
+        }
+    }
+
+    @Test fun `zone 4 on Adams 5k, move by move`() {
+        for (mode in Mode.values()) {
+            println("  == Adams 5k, Kg 3, $mode")
+            println("  " + ride(routes[0].second, OwnerHeart.dec(kg = 3.0), deployed, mode, trace = true))
+        }
+    }
+
+    @Test fun `zone 4 on a route, seeds`() {
+        // Noise and drift aside, a route is one fixed input: check the table
+        // above is not one lucky seed.
+        for ((label, mode, learned) in listOf(
+            Triple("AS_BUILT", Mode.AS_BUILT, false), Triple("FLAT_EQUIVALENT", Mode.FLAT_EQUIVALENT, false),
+            Triple("FF, Kg prior", Mode.FEED_FORWARD, false), Triple("FF, Kg learned", Mode.FEED_FORWARD, true),
+            Triple("ACSM, climbs", Mode.ACSM_UP, false), Triple("ACSM, both", Mode.ACSM_BOTH, false),
+        )) for ((rn, r) in routes) for (kg in listOf(1.5, 3.0, 6.0)) {
+            val rs = (1L..8L).map {
+                ride(r, OwnerHeart.dec(kg = kg, seed = it), deployed, mode, storedKg = if (learned) kg else HrModel.PRIOR_KG)
+            }
+            println("  %-17s Kg %3.1f %-15s in-zone %3.0f%% (min %3.0f%%)  >167 mean %4.0fs max %4ds  max read %d  moves %.1f+%.1f".format(
+                rn, kg, label, rs.map { it.inBand }.average() * 100, rs.minOf { it.inBand } * 100,
+                rs.map { it.overSec }.average(), rs.maxOf { it.overSec }, rs.maxOf { it.maxRead },
+                rs.map { it.loopMoves }.average(), rs.map { it.ffMoves }.average()))
+        }
+    }
+}

@@ -21,8 +21,8 @@ than the diff. Read it before touching anything.
 | Done | **Phase 1** — the model, birthdays, resting rates, the settings UI, the guest age prompt. Owner-walked. |
 | Done | **Phase 2** — live zone state on the frame, the in-memory HR trace, the shared zone-coloured graph, the zone-coloured BPM box, the grey zone 0, the max-HR override. Owner-walked 21 September 2026 and reported good. |
 | Done | **Phase 3** — the zone-targeting control loop. `ZoneControl.kt` + 25 unit tests, wired into the poll loop, the ZONE ribbon and the state badge in `original.html`, the coach silenced on pace nudges, `SAFETY.md` brought up to date. **Owner-walked 23 September 2026: all eleven gate items passed.** The ramp felt slow both ways, so the step was made proportional to zone distance, and the retune was **re-walked the same day and reported good**. |
-| Done | **Predictive control** (branch `hr-predictive-zones`) — the phase 3 decision replaced by a learned per-walker model and a level-off controller. Deployed 25 Nov 2026, retuned and gate-walked 28 Nov 2026. See below. |
-| **Paused** | **Phase 4** — zone-targeted presets, and zone targeting for custom and route runs. Waited for the predictive controller; next, on top of it. |
+| Done | **Predictive control** (branch `hr-predictive-zones`) — the phase 3 decision replaced by a learned per-walker model and a level-off controller. Deployed 25 Nov 2026, retuned and gate-walked 28 Nov 2026, walking/running K deployed 28 Nov and run three times at zone 4 (30 Nov – 4 Dec 2026). Its phase 3 is proposed closed. See below. |
+| **Next** | **Phase 4** — zone-targeted presets, and zone targeting for custom and route runs, on top of the predictive controller. Planned and the route case simulated (4 Dec 2026); see "Phase 4 — plan". Needs the owner's decisions before building. |
 | Then | Phase 5 summary analytics · Phase 6 the other four interfaces |
 
 ### Predictive control (branch `hr-predictive-zones`)
@@ -55,6 +55,19 @@ override and RESUME confirmed on the console the same day). **The phase 3
 description, numbers and worst case below are history.** `SAFETY.md` and
 "Worst case, as deployed" below state the current ones.
 
+**Walking and running K kept apart** (`f1fae7a`, deployed 28 Nov 17:36) was
+run three times at zone 4 on the flat: 30 Nov, 3 Dec and 4 Dec 2026.
+
+- Zone 4 was reached 5½–7½ min after switch-on, at the 12.1 km/h max auto
+  speed.
+- It was held 18–22 min with 4–5 downward trims, highest 30 s level 166.8 /
+  168.2 / 167.3 against a ceiling of 167.
+- No false override from the loop's own moves, and no NO RESPONSE.
+- The walking K stayed 9.6. The running K learned 5.9 → 7.2 → 7.6, and a joint
+  refit of the owner's heart puts it at about 8.
+- Nothing needs retuning, and that branch's phase 3 is proposed closed. See "The
+  December zone 4 runs" in the plan.
+
 One finding from its phase 1 is worth knowing here. In simulation, the
 phase 3 loop behaves on a textbook heart (τ 45 s, θ 10 s). That matches the
 23 September walk, which reported no overshoot. The complaint only
@@ -71,8 +84,10 @@ control behaves exactly as it does on `main`.
 
 ### Next steps, in order
 
-**Phase 4**, and nothing is blocking it. Its own section below has the detail;
-the shape of the work is:
+**Phase 4.** It is planned, and the route case is simulated, in "Phase 4 — plan"
+below (4 Dec 2026). **It waits on five owner decisions listed at the end of that
+section**, chiefly whether the belt should follow a route's hills. The shape of
+the work, as first written:
 
 1. **`Plan.kt`** — templates that target a zone rather than a grade. A
    `Segment` carries `incline` and a `paceDelta` today, so a zone-targeted
@@ -168,10 +183,10 @@ What is **not** negotiable and is not part of that decision:
 | Monitor | "Galaxy Watch7 (64HA)", `hr_source: auto` |
 | Jeff's maximum | **180**, set by hand. Ladder 120/132/144/156/168. The owner's decision to keep it (25 Nov 2026) |
 | Jeff's max auto speed | **12.1 km/h (7.5 mph)**. It was 7.2 km/h for the 28 Nov gate walk, then set back by screen taps |
-| Jeff's heart model | Walking K **9.6** bpm per km/h, running K not learned yet (the walking K stands in until two runs teach it), τ 103/100 s, θ 6 s, **Kg 3.0 (the prior; never learned)**, 4 walks, confidence 17 of 20 |
+| Jeff's heart model | Walking K **9.6** bpm per km/h, **running K 7.6** (learned from 3 runs, 30 Nov – 4 Dec 2026; in use since 2 runs, i.e. from 4 Dec), τ 122/88 s, θ 14 s, **Kg 3.0 (the prior; never learned)**, 7 walks (3 running, 0 with hills). Read from the 4 Dec end-of-walk log line |
 | Lauren's maximum | none set — Tanaka's 179. Ladder 120/131/143/155/167 |
 | Lauren's max auto speed | **7.0 mph (11.3 km/h)**, set 28 Nov 2026 on the owner's instruction |
-| Lauren's heart model | **none.** Her walks are routes at one steady speed (4.8–5.3 km/h). From `f1fae7a` those teach her Kg, but K can only be learned from changes of speed, so zone targeting stays on the textbook prior (K 8, moves ≤ 0.5 km/h) until one walk with three |
+| Lauren's heart model | **none, and none possible as she walks now.** Seven walks 29 Nov – 4 Dec 2026, one of them Adams 5k, and **no pulse on any of them** (hr 0 throughout): no watch or strap connected. A route walk teaches Kg only with a pulse, and K needs three changes of speed with one. Zone targeting also needs a reading |
 | Errors in log | none |
 
 The signer has not changed since phase 1, so every deploy so far has been a
@@ -993,6 +1008,8 @@ phase 3 walks were run against.
 
 ## Phase 4 — zone-targeted presets, and zone targeting for custom and route runs
 
+The original scope:
+
 * **`Plan.kt`:** new templates targeting a zone rather than a grade — e.g.
   "Zone 2 Aerobic Base", "Zone 5 HIIT Interval". A `Segment` currently carries
   `incline` and a `paceDelta`; a zone-targeted segment needs a target zone
@@ -1006,6 +1023,215 @@ phase 3 walks were run against.
   resume.
 
 **Treadmill gate.** At least one preset and one zone-targeted route, walked.
+
+### Phase 4 — plan (4 Dec 2026, on the predictive controller; not built)
+
+**What exists already, and what that means today.**
+
+- The ZONE control is offered on **every** walk whose walker has a ladder —
+  custom runs, guided plans and **routes** alike (`original.html`: `zoned =
+  floors.length > 5`).
+- So zone targeting on a custom run is built and walked: the three December
+  runs were exactly that.
+- **Zone targeting on a route also works today, with the grade invisible to the
+  loop.** The simulation below says that is acceptable on Montour Trail and
+  Adams 5k for a modest Kg, and **not on Adams Big Loop**. There, zone 4 at
+  running pace pushes the pulse to 180–190 on the 7 % climbs. **Until phase 4
+  lands, don't target zone 4 on Big Loop.**
+- Routes never move the belt themselves: `paceDelta` is 0 on a route segment,
+  and a guided plan's pace delta is a suggestion on the frame only. So the loop
+  owns the speed on a route without contention. The deck is moved by
+  `driveIncline` at 1 % per nag.
+
+**What the December runs set as constraints:**
+
+- **The loop needs 5½–7½ minutes to reach zone 4** from the owner's 9.7 km/h
+  start: three upward moves, each ≥ 100 s apart. The phase 2 closed-loop simulation
+  puts rest → zone 3 at 13–14 min and rest → zone 4 at about 18.
+  - A zone block shorter than about **10 minutes** spends most of itself
+    getting there.
+  - **"Zone 5 HIIT" as zone-targeted intervals cannot work on this controller**
+    (1–3 min intervals end before the first answer).
+- **A hold costs 2–3 small downward trims per 10 minutes** (drift and the slow
+  tail), and the level rides the top of the band. That is fine for 20–30 min
+  blocks.
+
+#### 4a. Presets (`Plan.kt`, picker)
+
+- **A nullable `targetZone: Int?` on `Segment`**, rather than a parallel shape.
+  The plan runner, the picker, the remaining-time ring and the summary already
+  key on `Segment`, and a zone segment still has an incline (usually 0) and a
+  duration.
+- At a zone segment's start the runner calls the same path as the ZONE button
+  (`setZoneTarget(z)`, which `reset`s the loop: 20 s dwell, and the first move
+  waits out any change by hand). At its end it hands the speed back
+  (`setZoneTarget(0)`); the walker's belt stays where the loop left it.
+- **A hand on the belt takes it back for the rest of the walk**, as now. A
+  later zone segment does **not** silently re-engage: it offers RESUME. That
+  keeps the "a hand outranks the loop, permanently" rule.
+- **Presets to propose** (the owner picks):
+  - "Zone 2 base, 30 min".
+  - "Zone 3 steady, 30 min".
+  - "Zone 4 tempo, 20 min" (the owner's own runs, packaged).
+  - "Zone 2 → 3 → 2, 40 min".
+  - Each has a 5 min warm-up at a walk and a 5 min cool-down.
+- **HIIT:** either drop it, or make it a *speed* preset with zone display. The
+  interval speed would be the one the stored model predicts for the zone,
+  opened at 1 km/h under that because the baseline varies ±6 bpm by day. That
+  is predictive control of speed, not zone targeting, and is a separate decision
+  for the owner.
+- **Picker:** a zone preset has no grade profile. Draw its card as
+  zone-coloured blocks over time, using the zone colours phase 2 already
+  defined. Keep within the Chromium 51 CSS ceiling; the card states its own
+  height.
+- **Optional, for the owner:** open a zone segment at a model-predicted speed
+  rather than the walker's own. That saves about two capped moves (~4 min). The
+  day-to-day baseline (54–66 across the four zone runs) makes the prediction
+  ±0.8 km/h, so it would open 1.0 km/h under the prediction. Not proposed
+  without the owner asking for a faster arrival.
+
+#### 4b. Custom runs
+
+- Already work. Add a **target zone to the custom-run setup**, so the loop
+  engages when the warm-up ends.
+- The warm-up's end is a change of setpoint the loop did not make, so the
+  first move already waits for the heart to answer it.
+
+#### 4c. Routes: what the loop does on hills
+
+**The problem.**
+
+- **A grade change is not a change by hand.** The deck moves under the walker
+  every segment and the heart answers it like a change of speed. The loop sees
+  only a pulse leaving the band.
+- **Segments are 150 m or more on all three routes:** about 108 s at 5 km/h,
+  but **49 s at 11 km/h**, against the loop's 100 s minimum wait. A move made on
+  one hill lands on the next.
+
+**The simulation** (`ZoneRouteSimTest`; prints, pins nothing). The setup:
+
+- **The heart:** the owner's December runs, refitted (`OwnerHeart.dec()`: walking
+  K 9.4, running K 8.1, slow τ 286 s, drift 0.64 bpm/min), given an incline term
+  delayed like speed.
+- **The run:** the December profile — 4.8 km/h warm-up, 9.7 by hand, zone 4 on
+  at 77 s, max auto 12.1, stored gains 9.6/7.6, stored Kg 3.0.
+- **The route:** the real segments from `routes.json`, with the deck following
+  them at 1 % per 1.5 s.
+- **The sweep:** the heart's Kg from 0 to 8 (never measured; the stored 3.0 is
+  the prior). The ACSM running equation implies 3.6–4.3 at the owner's pace.
+
+The figure is the share of seconds after first reaching zone 4 with the real
+30 s level inside 156–167 / mean seconds of readings over 167 / highest reading,
+8 seeds each. The flat run on the same heart: **100 % / 8 s / 168**.
+
+| route, heart Kg | **as built** (grade unseen) | **feed-forward, Kg/K** (stored Kg 3.0) | feed-forward, Kg learned | ACSM, climbs only | ACSM, both ways | flat-equivalent pulse |
+|---|---|---|---|---|---|---|
+| Adams 5k, 1.5 | 100 % / 21 s / 170 | 100 / 14 / 170 | 100 / 8 / 169 | 100 / 13 / 170 | 96 / 50 / 170 | 100 / 9 / 170 |
+| Adams 5k, 3 | 92 / 78 / 171 | 98 / 33 / 171 | (same) | 100 / 10 / 169 | 100 / 30 / 170 | 91 / 82 / 171 |
+| Adams 5k, 6 | 66 / 236 / 175 | 93 / 69 / 171 | 100 / 19 / 169 | 82 / 129 / 172 | 96 / 46 / 171 | 68 / 282 / 175 |
+| Montour, 1.5 | 100 / 16 / 170 | 100 / 9 / 170 | 100 / 8 / 169 | 100 / 7 / 170 | 100 / 8 / 170 | 85 / 158 / 172 |
+| Montour, 3 | 95 / 58 / 172 | 100 / 7 / 169 | (same) | 100 / 10 / 171 | 100 / 10 / 171 | 79 / 241 / 174 |
+| Montour, 6 | 87 / 155 / 175 | 96 / 53 / 171 | 100 / 14 / 170 | 96 / 61 / 171 | 97 / 46 / 171 | 68 / 382 / 177 |
+| Big Loop, 1.5 | 84 / 182 / 173 | 97 / 63 / 171 | 100 / 4 / 170 | 94 / 22 / 170 | 84 / 150 / 172 | 49 / 595 / 177 |
+| Big Loop, 3 | **56 / 437 / 182** | 96 / 60 / 172 | (same) | 100 / 17 / 171 | 98 / 29 / 170 | 61 / 476 / 182 |
+| Big Loop, 6 | **24 / 514 / 190** | 45 / 527 / 184 | 61 / 461 / 185 | 34 / 542 / 182 | 45 / 520 / 183 | 33 / 558 / 193 |
+
+The variants:
+
+- **As built:** the deployed `ZoneControl`, grade unseen.
+- **Feed-forward:** the belt runs at the loop's flat speed plus an offset for the
+  grade being walked, −grade × Kg ÷ K. The offset is held to the 0.1 km/h step,
+  limited to −2.0…+1.0 km/h and to the max auto speed. The loop steers the flat
+  speed, on the raw pulse, with every rule unchanged.
+- **ACSM:** the same, with the flat speed S becoming S ÷ (1 + 4.5 × grade). The
+  limit is −3.0. "Climbs only" holds the flat speed on descents, where ACSM is
+  not valid.
+- **Flat-equivalent:** the loop is fed the pulse minus the stored Kg's share,
+  and the belt never follows the hill.
+
+**What the table says.**
+
+- **The loop as built is fine on gentle routes with a gentle heart, and loses
+  the zone as Kg or the grades grow.**
+  - Montour and Adams 5k at Kg ≤ 3: 92–100 % in the zone, about as often over
+    the ceiling as the flat runs.
+  - At Kg 6: two-thirds of the time, readings to 175.
+  - Big Loop at Kg 3: in the zone 56 % of the time, readings to 182 — over
+    the owner's max of 180.
+  - Its moves chase the hills: on Adams 5k at Kg 3 it made 12 moves instead of
+    the flat run's 8, two of them upward reversals made on a descent and
+    landing on the next climb.
+- **Feed-forward fixes the gentle routes even with the prior Kg.**
+  - 93–100 % in the zone on Montour and Adams 5k for every Kg from 1.5 to 6.
+  - The loop's own moves go back to the flat run's 8.
+  - A learned Kg makes it 100 % on both, and on Big Loop up to Kg 3.
+- **Nothing holds zone 4 at running pace on Big Loop if Kg is about 6.** The
+  7 % climbs need 4–5 km/h off the belt, past any limit set here.
+- **Flat-equivalent is worse than doing nothing** almost everywhere: rejected.
+  The lag it subtracts is a guess at a two-speed heart, and it deliberately lets
+  the pulse ride the hills out of the zone.
+- **ACSM-climbs and Kg-based feed-forward are equivalent at running pace.** The
+  ACSM ratio at 11 km/h is 0.43 km/h per %, against 3.0 ÷ 7.6 = 0.39. **At a
+  walk they are not**: ACSM gives 0.76 km/h per % at 5 km/h, against 3.0 ÷ 9.6
+  = 0.31. Walking zone targeting on a route has not been simulated.
+- **The cost of feed-forward is belt movement.** There are 19–29 extra speed
+  changes per 5 km, one at nearly every segment boundary, each up to ~1 km/h,
+  every ~50 s at running pace. They coincide with the deck moving, so they are
+  felt as "the hill", but they are felt.
+
+**Proposed for 4c** (owner to decide; nothing built):
+
+1. **Grade feed-forward while the loop drives a route or a guided plan**:
+   - **Speed:** the belt is the loop's flat speed plus −grade × Kg ÷ K,
+     using the walker's stored Kg and the running or walking K for the speed.
+   - **Limits:** −2.0…+1.0 km/h, never above the max auto speed, never
+     starting or stopping the belt.
+   - **The loop is unchanged** (`ZoneControl` steers the flat speed; waits,
+     caps, guard and AT LIMIT as now). The offset is a second pure function
+     beside it, in its own unit-tested Kotlin, not in the poll loop.
+2. **The offset's own changes are the console's**:
+   - Not a change by hand (no `handAt`).
+   - Not a loop move (they don't restart the wait).
+   - `isHandEcho` compares the board's echo with the belt speed actually set,
+     offset included.
+   - A press of SPEED or the treadmill's keys still takes the whole belt back,
+     offset and all.
+3. **Descents:** the simulation favours following them, limited to +1.0. The
+   alternative is holding the flat speed downhill (ACSM-climbs): it is as good
+   on Adams 5k and Montour, and better on Big Loop at Kg ≤ 3. It is the
+   gentler choice, and **the owner's call**.
+4. **When the offset is at its limit on a climb** (Big Loop), show it on the
+   HUD the way AT LIMIT is shown ("hill: at limit"). The pulse may leave the
+   zone and the walker should know why. Don't stop offering zone targeting on
+   steep routes; the owner decides what to run.
+5. **Learning with feed-forward on.** Belt speed then follows grade exactly,
+   and a fit cannot tell K from Kg on that alone. While the offset is moving,
+   hold K (as a grade-only walk already does) and teach Kg from the residual.
+   **This needs an `HrModelEffortTest` simulation before it is built.** Until
+   then, Kg is better taught by a route walked without zone targeting, as
+   `f1fae7a` already does.
+
+**Gate for 4c**, in order:
+
+- Montour Trail at zone 4 (gentlest).
+- Then Adams 5k.
+- Big Loop only after the owner has seen those two.
+- Watch: the offset's moves logged with their grade and size; no "taken over
+  by hand" from them; the loop's move count against the flat runs; time over
+  167.
+- **And the carried-over phase 3 item:** a route walked with a pulse merges
+  Kg and leaves K alone.
+
+**Owner decisions needed before building:**
+
+1. Feed-forward on routes (belt follows the hill), or the loop as built (belt
+   steady, pulse rides the hills)?
+2. If feed-forward: follow descents (+1.0 max) or hold the flat speed downhill?
+3. Size it from Kg/K (learns, matches ACSM at running pace, differs at a walk)
+   or from the ACSM formula (no learning, same for every walker)?
+4. Which presets; and HIIT dropped, or kept as a speed preset?
+5. Lauren: no pulse on any walk. Is there a strap or watch she will wear? If
+   not, phase 4 offers her nothing.
 
 ---
 

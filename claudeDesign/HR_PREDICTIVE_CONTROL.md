@@ -11,6 +11,11 @@ RESUME, strap, safety-key and max-auto-speed items were not exercised. See
 "The 28 November run" under phase 2.**
 Backup taken first: `.stride-build/stride-data-20261125-095841.tar`. Jeff's
 max HR stays 180 (owner, 25 Nov). See "Phase 2 — as built".
+**Phase 3 (retune, walking/running K, routes teaching Kg) deployed by 28 Nov
+2026 (`f1fae7a`) and run three times at zone 4 (30 Nov, 3 Dec, 4 Dec): every
+gate item that could be exercised passes, no retune needed. Proposed closed,
+with "a route teaches Kg" carried into phase 4's gate because no route has been
+walked with a pulse since. See "The December zone 4 runs".**
 
 ## Context
 
@@ -997,6 +1002,195 @@ proposed.
 change by hand to the loop. The loop sees the pulse leave the band and trims
 speed while the hill's answer is still arriving. In simulation that
 under-corrects rather than overshoots. It needs its own walk.
+
+### The December zone 4 runs (owner, on `f1fae7a`: 30 Nov, 3 Dec, 4 Dec 2026)
+
+Three custom runs on the flat, mornings, each the same shape: warm-up at 4.8
+km/h, **9.7 by hand** at about 61 s, **zone 4** switched on, the program's
+cool-down by hand at 28–30 min. Max auto speed 12.1 km/h. Captured by
+`stride-logcap.sh`: 1 Hz trace, longest gap 2 s. **The middle run was Thursday 3
+December, not Wednesday**: the console has no Jeff session on 2 Dec, only
+Lauren's route walk. Times below are seconds from "workout chosen". Zone 4 is
+156–167, hold band 158–165, aim 161.5 (logged as 162).
+
+**30 Nov** (07:25; watch from 95 s; zone 4 on at 105 s, level 117):
+
+| t | → km/h | level | sized by | move | wait |
+|---|---|---|---|---|---|
+| 174 | 10.7 | 125 | K 9.6 | +1.0 (cap) | first move, 113 s after a change by hand |
+| 344 | 11.7 | 143 | K 9.6 | +1.0 (cap) | 169 s, levelled |
+| 445 | 12.1 | 147 | K 9.6 | +0.4 (max auto) | 100 s, levelled |
+| 557, 584 | — | 155, 157 | | **AT LIMIT** at 12.1 | |
+| 946 | 11.7 | 165 | K 9.6 | −0.4 | 501 s, back out of the band |
+| 1046 | 11.2 | 166 | K 9.6 | −0.5 | 100 s, levelled |
+| 1146 | 10.8 | 165 | K 9.6 | −0.4 | 100 s, levelled |
+| 1356 | 10.4 | 165 | K 9.6 | −0.4 | 209 s, back out of the band |
+
+**3 Dec** (07:05; **watch only from 257 s**; zone 4 on at 263 s, level 136):
+
+| t | → km/h | level | sized by | move | wait |
+|---|---|---|---|---|---|
+| 284 | 10.7 | 137 | K 9.6 | +1.0 (cap) | first move (the hand change was 223 s earlier, outside the 180 s window) |
+| 426 | 11.7 | 144 | K 9.6 | +1.0 (cap) | 142 s, levelled |
+| 541 | 12.1 | 153 | K 9.6 | +0.4 (max auto) | 115 s, levelled |
+| 806 | 11.7 | 165 | K 9.6 | −0.4 | 264 s, back out of the band |
+| 915 | 11.3 | 165 | K 9.6 | −0.4 | 109 s, back out of the band |
+| 1016 | 10.7 | 168 | K 9.6 | −0.6 | 100 s, levelled |
+| 1116 | 10.2 | 166 | K 9.6 | −0.5 | 100 s, levelled |
+| 1457 | 9.8 | 165 | K 9.6 | −0.4 | 341 s, back out of the band |
+
+**4 Dec** (07:13; watch from 17 s; zone 4 on at 77 s, level 94), **the first run
+sized by the running K**:
+
+| t | → km/h | level | sized by | move | wait |
+|---|---|---|---|---|---|
+| 197 | 10.7 | 132 | K 9.6/7.2 | +1.0 (cap) | first move, 131 s after a change by hand |
+| 339 | 11.7 | 145 | K 9.6/7.2 | +1.0 (cap) | 142 s, levelled |
+| 439 | 12.1 | 153 | K 9.6/7.2 | +0.4 (max auto) | 100 s, levelled |
+| 636 | 11.6 | 165 | K 9.6/7.2 | −0.5 | 197 s, back out of the band |
+| 736 | 10.9 | 167 | K 9.6/7.2 | −0.7 | 100 s, levelled |
+| 836 | 10.3 | 166 | K 9.6/7.2 | −0.6 | 100 s, back out of the band |
+| 1346 | 9.8 | 165 | K 9.6/7.2 | −0.5 | 509 s, back out of the band |
+| 1574 | 9.3 | 165 | K 9.6/7.2 | −0.5 | 228 s, back out of the band |
+
+**Side by side:**
+
+| | 30 Nov | 3 Dec | 4 Dec |
+|---|---|---|---|
+| In zone 4 (30 s level ≥ 156), after switch-on | 456 s | 336 s | 384 s |
+| … after the owner's 9.7 km/h step | 501 s | 539 s (strap late) | 396 s |
+| Peak speed | 12.1 (max auto) | 12.1 | 12.1 |
+| Highest 30 s level (ceiling 167) | **166.8** | **168.2** (82 s over) | **167.3** (15 s over) |
+| Highest reading | 167 | 169 | 168 |
+| Mean level once in the zone | 163.1 | 163.7 | 163.1 |
+| Trims in the zone | 4, total −1.7 km/h | 5, −2.3 | 5, −2.8 |
+| Trims per 10 min in the zone | 2.2 | 2.6 | 2.3 |
+| End of zone 4 | 10.4 | 9.8 | 9.3 |
+| AT LIMIT / NO RESPONSE | AT LIMIT (×2) / none | none / none | none / none |
+| Override, RESUME | none | none | none |
+
+**The end-of-walk merges** (each logs both regimes; τ and θ are not used):
+
+| | walk's K (end / averaged) | walking K | running K | stored before → after |
+|---|---|---|---|---|
+| 30 Nov | 5.4 / 5.9 | 9.6 (0 s, 0 events) | **5.9 (781 s, 6 events)** | 9.6, τ 103/100, θ 6, 4 walks → **9.6/run 5.9**, τ 112/84, θ 11, 5 walks (1 running) |
+| 3 Dec | 8.1 / 8.4 | 9.6 (0 s, 0 events) | **8.4 (906 s, 7 events)** | 9.6/run 5.9 → **9.6/run 7.2**, τ 118/100, θ 15, 6 walks (2 running) |
+| 4 Dec | 8.4 / 8.3 | 9.6 (0 s, 0 events) | **8.3 (962 s, 7 events)** | 9.6/run 7.2 → **9.6/run 7.6**, τ 122/88, θ 14, 7 walks (3 running) |
+
+The merge arithmetic checks: 3 Dec (5.9 × 6 + 8.4 × 7) / 13 = 7.25; 4 Dec
+(7.2 × 13 + 8.3 × 7) / 20 = 7.59. **The running K's confidence is now at the cap
+(20)**, so each further run moves it about a quarter of the way to its own
+figure. Kg is still the 3.0 prior: 0 grade events on every walk.
+
+#### Gate items
+
+| Item | Result |
+|---|---|
+| (a) A loop move never logs "taken over by hand on the treadmill's keys" | **Pass.** 23 loop moves over three runs (including three to 12.1 km/h, the 7.5 mph max auto, which is off the board's 0.1 km/h grid) and no "taken over" line or RESUME anywhere. The trace's `auto` stayed true on every frame with zone 4 on. The open item from the 28 Nov gate walk is closed. |
+| (b) Runs leave the walking K at 9.6; Monday learns a running K; the second run makes runWalks 2 | **Pass.** Walking K 9.6 after all three, 0 walking seconds in each. 30 Nov learned running K 5.9 (runWalks 1); 3 Dec made it 2 (7.2). |
+| (c) Friday is the first run sized by the running K | **Pass**: every 4 Dec move logs "K 9.6/7.2". Its upward moves were the same as the other two runs (+1.0, +1.0, then +0.4 to the max auto speed), because every one was capped or stopped by the ceiling whichever K sized it. **The running K showed only in the trims**: −0.5, −0.7, −0.6, −0.5, −0.5 against −0.4/−0.5 sized by 9.6 (3.5 bpm over the aim is 0.36 km/h at K 9.6, 0.49 at 7.2). Same number of trims per 10 min (2.3 against 2.2 and 2.6), same highest level (within 1 bpm), lower end speed (9.3), because the run was longer in the zone. **Friday's quicker arrival (396 s from the 9.7 step, against 501 and 539) is the heart, not the gain**: the 4 Dec refit's baseline is 4–6 bpm higher than 30 Nov's and 3 Dec's. |
+| (d) Learned running K against an open-loop refit | **The prediction did not hold, and the refit says the learned value is about right.** Learned 7.6 (per run 5.9, 8.4, 8.3), not ~6.6. The refit puts the heart's running K at 8–9, not 5 — see below. |
+| (e) Replay on a refit heart | **The controller reproduces each run move for move**; where they differ, the heart differs. See below. |
+| AT LIMIT | Pass (30 Nov), shown at the max auto speed below the zone. Logged twice, 27 s apart: `decide` clears `atLimit` on any frame it waits, and a flickering level-off test toggles it. Cosmetic in the log; the HUD badge may flicker the same way for a few frames. |
+| No overshoot (≤ 4 bpm past the ceiling) | Pass. 3 Dec reached 168.2 (1.2 over, 82 s) after a −0.4 trim, during a +3 bpm excursion the refit heart does not have; 4 Dec 167.3 (0.3 over, 15 s). |
+| No cut to walking pace, no ramp back | Pass. All 14 trims were downward, no reversal. |
+
+#### The running K, refitted
+
+Per run, open-loop on the real setpoints, the same structure as `OwnerHeart`
+(walking K 9.5, fast τ 25/30 s) with the baseline, running K, drift, dead time,
+slow share and slow τ free: running K **6.5 / 9.1 / 7.7**, 1.2 bpm rms each. On
+its own each run barely tells running K from the baseline: the rms is flat
+from about 6 to 9.
+
+So the runs were fitted **jointly with the 28 Nov run and gate walk**: one
+heart for all five (walking and running K, dead time, slow part), each day
+with its own baseline and drift. That is `OwnerHeart.dec()`:
+
+- Walking K 9.4, **running K 8.1**, θ 23 s, slow share 0.47, **slow τ 286 s**.
+- Baselines 54 (30 Nov), 56 (3 Dec), 60 (4 Dec), 66 (28 Nov).
+- Drift 0.4–0.8 bpm/min.
+- 1.53 bpm rms overall, 1.26–1.42 on the December runs.
+
+Profile over running K (rms with everything else refitted):
+
+| running K | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|
+| rms, all five | 2.30 | 2.01 | 1.86 | 1.61 | 1.54 | **1.51** | 1.60 | 1.80 |
+
+- **K 5 is clearly worse on every run, the 28 Nov run included** (1.98 rms
+  against 1.48 at K 8). The 28 Nov "running K 5" came from holding the slow
+  part at τ 150 s and a 0.4 share. Freed, the slow part comes back slower, and
+  a slower tail needs a higher gain.
+- **The two trade off, and that matters for the controller.** Within the
+  loop's 100–180 s wait, a heart with K 8 and a 286 s tail delivers only
+  about 5–6 bpm per km/h. The rest arrives over the following minutes, on top
+  of the drift. That is the steady stream of small downward trims (2.2–2.6 per
+  10 min), and why the level rides the top of the band (mean 163.1–163.7
+  against an aim of 161.5).
+- **The prediction of "learned high, ~6.6 against a true 5" was measured
+  against the wrong truth.** The learned 7.6 is within 0.5 of the refit's 8.1.
+  Whether the in-walk fit is still biased towards the stored walking K cannot
+  be told from three runs whose per-run truth is itself ±1.5.
+
+#### Replays (`ZoneControlReplayTest`, "December zone 4 runs replayed")
+
+Each run on `OwnerHeart.dec()` with that day's baseline and drift, the real
+hand step, switch-on, strap start and cool-down, and the gain as stored that
+morning:
+
+| | real moves (s → km/h) | replayed | highest level real / sim | end real / sim |
+|---|---|---|---|---|
+| 30 Nov | 174, 344, 445 ↑ 12.1; AT LIMIT 557; 946, 1046, 1146, 1356 ↓ | 161, 272, 384 ↑ 12.1; AT LIMIT 484; 888, 1010, 1176, 1485 ↓ | 166.8 / 165.6 | 10.4 / 10.5 |
+| 3 Dec | 284, 426, 541 ↑; 806, 915, 1016, 1116, 1457 ↓ | 283, 385, 501 ↑; 812, 912, 1012, 1123, 1368, 1593 ↓ | 168.2 / 166.1 | 9.8 / 9.7 |
+| 4 Dec | 197, 339, 439 ↑; 636, 736, 836, 1346, 1574 ↓ | 234, 334, 437 ↑; 662, 762, 947, 1288, 1593 ↓ | 167.3 / 166.2 | 9.3 / 9.5 |
+
+Time to zone, simulated against real: 450 / 456 s, 302 / 336 s, 396 / 384 s.
+Move sizes match to 0.1 km/h. **Where they differ, the heart differs:**
+
+- **The real heart is sometimes slower to level after a climb.** 30 Nov's
+  second move waited 169 s against the simulation's 110. The 30 s halves kept
+  rising more than 2 bpm apart for longer than the fitted tail predicts.
+- **3 Dec has a +3 bpm excursion** (165 → 168.2 within 90 s of a −0.4 trim)
+  that no belt change explains. It is the same kind of thing as 28 Nov's zone 5
+  jump, smaller. It caused the one −0.6 trim and the only time over the
+  ceiling worth mentioning.
+- **4 Dec's first move came 37 s sooner on the console.** The real pulse was
+  climbing from a standing start (94 at switch-on) and levelled sooner. The
+  simulated heart starts settled at 4.8 km/h.
+- The simulated level peaks 1–2 bpm lower on every run. The refit
+  under-reads the top of the zone slightly, and the real runs touch 167–168
+  where the simulation stops at 166.
+
+**The running K barely matters for a zone hold.** The same three runs replayed
+with running K 5, 7.2, 7.6 and 8.1 make the same upward moves (all capped or
+at max auto). They trim in 0.4–0.7 km/h steps, 3–6 times, and end within 0.4
+km/h of each other with the highest level 165.5–166.7. It will matter for a big
+move at running effort, such as switching zone 4 → 3 mid-run. There a K of 5
+against a true 8 would make each move 60 % too big. **The stored 7.6 is close
+to right.**
+
+#### Phase 3: close it
+
+- **Nothing needs retuning.** No overshoot, no reversal, no false override, no
+  NO RESPONSE. The split K learned what it should and left the walking K
+  alone.
+- **Two things to watch, not change.** The level rides the top of the band
+  (drift, and the slow tail). AT LIMIT flickers in the log.
+- **Not closed by these runs: "a route walked at one pace teaches Kg".** No
+  route has been walked with a pulse since `f1fae7a`. Lauren walked seven
+  times between 29 Nov and 4 Dec, one of them Adams 5k on 2 Dec, and **every
+  one had no pulse at all** (hr 0 throughout, no watch or strap connected), so
+  nothing could be learned. Jeff has walked no route since.
+  - That item moves into phase 4's gate, whose route walk exercises it anyway.
+  - **Consequence for Lauren:** without a pulse source on her walks she gets
+    no model, and zone targeting is not offered to a walker with no reading.
+    Whether she has a strap or watch to pair is the owner's question, not the
+    code's.
+
+**Simulation for phase 4** (zone targeting on routes) is in
+`HEART_RATE_ZONES.md`, "Phase 4 — plan", with its test
+(`ZoneRouteSimTest`).
 
 ## Critical files
 

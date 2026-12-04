@@ -54,6 +54,11 @@ class OwnerHeart(
     val driftPerMin: Double = 0.6,
     val unwindPerMin: Double = 2.0,
     val noiseSd: Double = 1.0,
+    /** bpm per % grade at steady state. 0 by default, because every fit
+     *  above was to a flat deck and says nothing about it; the route
+     *  simulations for phase 4 of `heart-rate-zones` sweep it. Delayed by the
+     *  same dead time as speed. */
+    val kg: Double = 0.0,
     seed: Long = 1L,
 ) : Heart {
     companion object {
@@ -74,6 +79,31 @@ class OwnerHeart(
          */
         fun nov28(seed: Long = 1L) = OwnerHeart(c = 72.0, kRun = 5.0, theta = 25.0, seed = seed)
 
+        /**
+         * The owner's heart refitted jointly to five zone sessions: the 28 Nov
+         * run and gate walk, and the zone 4 runs of 30 Nov, 3 Dec and 4 Dec.
+         * One heart shared by all five (gains, dead time, slow part), each
+         * day with its own baseline and drift: **1.53 bpm rms**, 1.26–1.42
+         * on the December runs.
+         *
+         * **Running K 8.1, not 5.** The 28 Nov refit held the slow part at
+         * τ 150 s and a 0.4 share; freed, it comes back slower (τ 286 s,
+         * share 0.47), and the gain that best explains five sessions is 8–9.
+         * K 5 is clearly worse on every run (2.0 rms overall), the 28 Nov run
+         * included. The two trade against each other: within the loop's
+         * 100–180 s wait a slow tail delivers only part of K, so a heart with
+         * K 8 and a long tail looks like K 5–6 over a couple of minutes, and
+         * the rest arrives later, with the drift, as the run's steady stream
+         * of downward trims. Walking K 9.4 agrees with the stored 9.6.
+         *
+         * [c] and [driftPerMin] default to 4 Dec (60, 0.64). The others: 30
+         * Nov 53.9 / 0.70, 3 Dec 55.5 / 0.83, 28 Nov 65.6 / 0.42.
+         */
+        fun dec(c: Double = 60.0, drift: Double = 0.64, kg: Double = 0.0, seed: Long = 1L) = OwnerHeart(
+            c = c, kWalk = 9.4, kRun = 8.1, theta = 23.0, slowShare = 0.47, tauSlow = 286.0,
+            driftPerMin = drift, kg = kg, seed = seed,
+        )
+
         /** The FitRec population's running gain (about 5 bpm per km/h)
          *  instead of the fitted 3: the corner where the stored K is least
          *  wrong at running effort. */
@@ -84,6 +114,7 @@ class OwnerHeart(
     private val dt = 0.2
     private val lag = Math.round(theta / dt).toInt()
     private val uQ = ArrayDeque<Double>()
+    private val gQ = ArrayDeque<Double>()
     private var fast = 0.0
     private var slow = 0.0
     private var hr = 0.0
@@ -112,15 +143,17 @@ class OwnerHeart(
      *  connected at 90 bpm, mid start-up. Call before the first step. */
     fun startAt(bpm: Double, kph: Double) {
         fast = bpm; slow = bpm; hr = bpm
-        repeat(lag) { uQ.addLast(kph) }
+        repeat(lag) { uQ.addLast(kph); gQ.addLast(0.0) }
         started = true
     }
 
     override fun step(kph: Double, grade: Double): Int {
         if (!started) startAt(eqAt(kph), kph)
         uQ.addLast(kph)
+        gQ.addLast(grade)
         val u = uQ.removeFirst()
-        val eq = eqAt(u)
+        val g = gQ.removeFirst()
+        val eq = eqAt(u) + kg * g
         val tf = if (eq > fast) tauFastUp else tauFastDown
         fast += (eq - fast) * (1.0 - Math.exp(-dt / tf))
         slow += (eq - slow) * (1.0 - Math.exp(-dt / tauSlow))

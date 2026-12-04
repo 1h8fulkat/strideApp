@@ -21,8 +21,13 @@ speed keys did not take the belt back from the loop, fixed in 6599707
 (deployed 17:10, override and RESUME confirmed on a short walk the same day)** — see "The 28 November gate walk" in the
 plan. **The rest of phase 3** — walking and running K kept apart at 7.0 km/h,
 and routes walked at one pace teaching Kg with K held — is built and
-deployed (`f1fae7a`, 28 Nov 17:36, not yet walked); see "Rest of phase 3 — as built". Phase 4 of `heart-rate-zones`
-is next.
+deployed (`f1fae7a`, 28 Nov 17:36); see "Rest of phase 3 — as built". **Run
+three times at zone 4 (30 Nov, 3 Dec, 4 Dec 2026): every gate item passes, no
+retune; phase 3 proposed closed** (route-taught Kg carried into phase 4's gate,
+since no route has been walked with a pulse). See "The December zone 4 runs".
+Phase 4 of `heart-rate-zones` is planned and its route case simulated
+(`ZoneRouteSimTest`); it waits on the owner's decisions listed in
+"Phase 4 — plan" in `HEART_RATE_ZONES.md`.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
 Phases 1, 2 and 3 are complete, deployed and owner-walked. **Phase 4 is next:

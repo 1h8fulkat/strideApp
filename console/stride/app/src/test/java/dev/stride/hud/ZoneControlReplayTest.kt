@@ -55,6 +55,97 @@ class ZoneControlReplayTest {
         }
     }
 
+    /**
+     * One of the December zone 4 runs (custom, flat, max auto 12.1): 4.8 km/h
+     * by hand, 9.7 by hand at [handSec], zone 4 on at [engageSec], the
+     * program's cool-down at [coolSec]. The strap reports nothing before
+     * [pulseFromSec], as on the day. Returns the loop's moves.
+     */
+    private fun replayRun(
+        name: String, heart: OwnerHeart, gain: ZoneControl.Gain,
+        handSec: Double, engageSec: Double, coolSec: Double, pulseFromSec: Double,
+    ): List<Pair<Double, Double>> {
+        println("  == $name, K ${gain.kPerKph}/${gain.kRun}")
+        heart.dropouts.add(0.0..pulseFromSec)
+        val c = ZoneControl()
+        var kph = 4.8
+        var on = false
+        var e = 0.0
+        var nextPrint = 120.0
+        var noResp = false
+        var limit = false
+        val moves = ArrayList<Pair<Double, Double>>()
+        val lv = ArrayDeque<Int>()
+        var hiLevel = 0.0
+        var inZoneAt = -1.0
+        var lastSec = -1L
+        while (e < coolSec) {
+            val now = Math.round(e * 1000.0)
+            if (e >= handSec && e < handSec + 0.2) kph = 9.7
+            if (e >= engageSec && !on) { on = true; c.reset(now) }
+            c.noteSetpoint(now, kph)
+            val pulse = heart.step(kph, 0.0)
+            c.sample(now, pulse)
+            if (on) {
+                val d = c.decide(now, pulse, floors, 4, kph, 0.8, 19.31, gain, 180, 12.1)
+                if (c.noResponse && !noResp) println("  %5.0f NO RESPONSE".format(e))
+                if (c.atLimit && !limit) println("  %5.0f AT LIMIT, level %d".format(e, c.level))
+                noResp = c.noResponse; limit = c.atLimit
+                if (d != null && Math.abs(d.kph - kph) > 1e-6) {
+                    println("  %5.0f -> %4.1f  %s".format(e, d.kph, d.why))
+                    kph = d.kph
+                    moves.add(e to kph)
+                }
+                val s = Math.floor(e).toLong()
+                if (s != lastSec) {
+                    lastSec = s
+                    if (pulse > 0) { lv.addLast(pulse); if (lv.size > 30) lv.removeFirst() }
+                    if (lv.size >= 10 && e > engageSec + 30) {
+                        val m = lv.average()
+                        if (inZoneAt < 0 && m >= floors[4]) inZoneAt = e
+                        hiLevel = Math.max(hiLevel, m)
+                    }
+                }
+            }
+            if (e >= nextPrint) {
+                println("        %5.0f  lv %5.1f  kph %4.1f".format(e, c.levelPulse(now), kph))
+                nextPrint += 120.0
+            }
+            e += 0.2
+        }
+        println("  in zone %.0f s after switch-on, highest 30 s level %.1f, end %.1f km/h".format(
+            inZoneAt - engageSec, hiLevel, kph))
+        return moves
+    }
+
+    /**
+     * The three zone 4 runs of 30 Nov, 3 Dec and 4 Dec 2026, each on the joint
+     * refit ([OwnerHeart.dec]) with that day's baseline and drift. The real
+     * moves, from logcat (seconds from "workout chosen"):
+     *
+     * - 30 Nov (K 9.6): 174 +1.0, 344 +1.0, 445 +0.4 (12.1), AT LIMIT 557,
+     *   946 −0.4, 1046 −0.5, 1146 −0.4, 1356 −0.4 (10.4); cool-down 1675.
+     * - 3 Dec (K 9.6; strap from 257 s): 284 +1.0, 426 +1.0, 541 +0.4 (12.1),
+     *   806 −0.4, 915 −0.4, 1016 −0.6, 1116 −0.5, 1457 −0.4 (9.8); cool 1742.
+     * - 4 Dec (K 9.6/7.2): 197 +1.0, 339 +1.0, 439 +0.4 (12.1), 636 −0.5,
+     *   736 −0.7, 836 −0.6, 1346 −0.5, 1574 −0.5 (9.3); cool 1778.
+     */
+    @Test fun `December zone 4 runs replayed`() {
+        val k96 = ZoneControl.Gain(9.6, ZoneControl.CAP_KPH)
+        replayRun("30 Nov as run", OwnerHeart.dec(53.9, 0.70), k96, 61.0, 105.0, 1675.0, 95.0)
+        replayRun("3 Dec as run", OwnerHeart.dec(55.5, 0.83), k96, 61.0, 263.0, 1742.0, 257.0)
+        replayRun("4 Dec as run", OwnerHeart.dec(60.0, 0.64), ZoneControl.Gain(9.6, ZoneControl.CAP_KPH, kRun = 7.2),
+            65.0, 77.0, 1778.0, 17.0)
+        // The same three with the running K stored now (7.6), the refit's
+        // (8.1), and the old 28 Nov belief (5).
+        for (kr in listOf(7.6, 8.1, 5.0)) {
+            val g = ZoneControl.Gain(9.6, ZoneControl.CAP_KPH, kRun = kr)
+            replayRun("30 Nov", OwnerHeart.dec(53.9, 0.70), g, 61.0, 105.0, 1675.0, 95.0)
+            replayRun("3 Dec", OwnerHeart.dec(55.5, 0.83), g, 61.0, 263.0, 1742.0, 257.0)
+            replayRun("4 Dec", OwnerHeart.dec(60.0, 0.64), g, 65.0, 77.0, 1778.0, 17.0)
+        }
+    }
+
     // Each line of the run starts with a two-space indent so the Gradle
     // output can be filtered for it.
     @Test fun `28 Nov run replayed`() {
