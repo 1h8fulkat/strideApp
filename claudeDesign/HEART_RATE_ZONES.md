@@ -1507,3 +1507,67 @@ Not blocking, but worth asking when they come up.
 3. **Should the HR trace ever be persisted?** They chose in-memory-only for
    now. Phase 5 may make a trend view tempting; it would need downsampling and
    a size budget against `History.KEEP = 750`.
+
+#### The owner's third answer (4 Dec 2026): react to the hill underfoot, never pre-empt the next
+
+> "When I said steady belt I meant I didn't want you to artificially slow it
+> down to pre-empt the hill. I do want you to adjust the belt speed based on my
+> current HR but predict where it will be when I am in an incline rather than
+> when I'm running flat."
+
+**This supersedes the look-ahead and the climb guard above.**
+
+- **The loop no longer reads the route ahead.** The level it acts on is the
+  measured 30 s level plus **Kg × (the grade on the deck now − the grade the
+  pulse is answering so far)**: the part of *this* hill's effect still to
+  arrive (dead time 15 s, lag 60 s).
+- On the flat that term is zero, so flat runs are unchanged.
+- The same arithmetic runs both ways:
+  - **On a climb** the predicted level is above the measured one, so the loop
+    trims sooner and further than it would on the flat.
+  - **On a decline** it is below, so the loop doesn't trim a pulse that is
+    still high from the last climb. If the predicted level falls under the
+    band, it adds speed. That uses the normal 100 s wait, the 1.0 km/h cap,
+    the max auto speed and the no-answer guard; nothing new speeds the belt up.
+
+`ZoneRouteSimTest` `Mode.NOW`, Kg learned, 8 seeds (in zone 4 / mean s over
+167 / highest reading / belt moves):
+
+| route, heart Kg | as built | **current grade** | current grade + guard at 174 |
+|---|---|---|---|
+| Adams 5k, 3 | 92 % / 78 / 171 / 12 | 88 / **22** / 171 / 12 | identical (never fires) |
+| Adams 5k, 4.5 | 73 / 179 / 173 / 12 | **79 / 48** / 173 / 13 | 75 / 61 / 172 / 15 |
+| Adams 5k, 6 | 66 / 236 / 175 / 11 | **72 / 107** / 174 / 14 | 68 / 298 / 179 / 20 |
+| Montour, 4.5 | 93 / 93 / 173 / 8 | 92 / 99 / 173 / 12 | 93 / 88 / 172 / 13 |
+| Big Loop, 3 | 56 / 437 / 182 / 11 | 60 / 299 / **175** / 14 | 55 / 220 / 173 / 20 |
+| Big Loop, 4.5 | 36 / 508 / 187 / 12 | **48** / 409 / **180** / 12 | 30 / 287 / 178 / 21, down to 6.3 km/h |
+| Big Loop, 6 | 24 / 514 / 190 / 12 | 36 / 481 / 186 / 12 | 19 / 346 / 181 / 22, down to 4.7 km/h |
+
+**What the table says:**
+
+- **Prediction from the current grade beats the loop as built on every route
+  with a hill gain**: less time over the ceiling, lower top readings. The cost
+  is a few more belt moves (11–14 against 8–12).
+- **With Kg wrong it degrades gently.** With the 3.0 prior on a heart with no
+  incline gain, Big Loop is 82–85 % in the zone against 100 %. That is much
+  less harm than the look-ahead version did (44 %).
+- **On declines it speeds up.** On Adams 5k at Kg 3 it added +1.0 km/h at the
+  bottom of two descents (−1.5 % and −3 %, predicted level 150–151 while the
+  measured pulse was still higher). It took −0.8 to −1.0 back on the next
+  climbs. That is four swings of about 1 km/h over 5 km: reactive hill
+  following, which is what the rule asks for.
+- **The guard adds little here and costs a lot on steep routes.** The loop
+  already trims harder on a climb it is on. On Big Loop at Kg 4.5–6 the guard
+  dragged the belt to a walk and the time in zone to 19–30 %. **Proposed:
+  drop the guard.** The owner's maximum is still passed on Big Loop only if
+  their Kg is about 5 or more (top reading 180 at Kg 4.5, 186 at Kg 6).
+
+**Declines, assumed and not measured:**
+
+- The heart is modelled as answering a decline the way it answers a climb:
+  one Kg, both directions.
+- Over the deck's range (down to −3 %) running economy is close to linear in
+  grade, so that is a fair start. But the owner's Kg has not been measured
+  either way.
+- The learned model takes one Kg from both. Once route logs exist, the fit
+  can be checked for a different gain downhill, and split if it shows one.

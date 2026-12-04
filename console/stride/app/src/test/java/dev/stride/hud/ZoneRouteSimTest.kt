@@ -54,7 +54,7 @@ class ZoneRouteSimTest {
         return route[i + 1]
     }
 
-    enum class Mode { AS_BUILT, FLAT_EQUIVALENT, FEED_FORWARD, ACSM_UP, ACSM_BOTH, PREDICTIVE, PREDICTIVE_MID, PREDICTIVE_GUARD }
+    enum class Mode { AS_BUILT, FLAT_EQUIVALENT, FEED_FORWARD, ACSM_UP, ACSM_BOTH, PREDICTIVE, PREDICTIVE_MID, PREDICTIVE_GUARD, NOW, NOW_GUARD }
 
     class Result(
         val toZone: Double, val inBand: Double, val overSec: Int, val maxRead: Int,
@@ -147,7 +147,7 @@ class ZoneRouteSimTest {
             val pulse = heart.step(belt, deck)
             lagQ.addLast(deck)
             hillBpm += (storedKg * lagQ.removeFirst() - hillBpm) * (1.0 - Math.exp(-0.2 / 30.0))
-            if (mode == Mode.PREDICTIVE || mode == Mode.PREDICTIVE_MID || mode == Mode.PREDICTIVE_GUARD) {
+            if (mode == Mode.PREDICTIVE || mode == Mode.PREDICTIVE_MID || mode == Mode.PREDICTIVE_GUARD || mode == Mode.NOW || mode == Mode.NOW_GUARD) {
                 val sec = Math.floor(e).toLong()
                 if (sec != lastPredSec) {
                     lastPredSec = sec
@@ -168,14 +168,23 @@ class ZoneRouteSimTest {
                     // MID centres the predicted swing in the band rather than
                     // its average: the peak and the trough equally far out.
                     shift = storedKg * ((if (mode == Mode.PREDICTIVE_MID) (gMax + gMin) / 2.0 else sum / windowP) - gNow)
+                    // NOW: no look ahead along the route. Only the grade on
+                    // the deck at this moment: the part of this hill's effect
+                    // the pulse has yet to show. The owner's rule (4 Dec 2026):
+                    // react to the hill being climbed, never pre-empt the next.
+                    if (mode == Mode.NOW || mode == Mode.NOW_GUARD) shift = storedKg * (deck - gNow)
                     if (pulse > 0) { rawQ.addLast(pulse); if (rawQ.size > 30) rawQ.removeFirst() }
-                    if (mode == Mode.PREDICTIVE_GUARD && target > 0 && rawQ.size >= 10 && e - lastUrgent >= 60.0) {
-                        val peak = rawQ.average() + storedKg * (gMax - gNow)
+                    if ((mode == Mode.PREDICTIVE_GUARD || mode == Mode.NOW_GUARD) && target > 0 && rawQ.size >= 10 && e - lastUrgent >= 60.0) {
+                        val peak = rawQ.average() + storedKg * (if (mode == Mode.NOW_GUARD) deck - gNow else gMax - gNow)
                         if (peak > capBpm) {
                             val dv = Math.ceil((peak - capBpm) / gain.kRun / ZoneControl.STEP_KPH)
                                 .coerceIn(1.0, 10.0) * ZoneControl.STEP_KPH
                             kph = Math.max(kph - dv, 0.8)
-                            c.reset(now)
+                            // NOW_GUARD leaves the loop's state alone: an
+                            // extra downward move, not a restart. (A restart
+                            // made the loop wait out a "change by hand" after
+                            // every guard move and sit high in the zone.)
+                            if (mode != Mode.NOW_GUARD) c.reset(now)
                             lastUrgent = e; urgentMoves++
                             if (trace) println("  %5.0f %5.0fm %4.1f%% -> %4.1f  climb guard, predicted peak %.0f".format(e, dist, deck, kph, peak))
                         }
@@ -184,7 +193,7 @@ class ZoneRouteSimTest {
             }
             val seen = if (pulse <= 0) pulse else when (mode) {
                 Mode.FLAT_EQUIVALENT -> Math.round(pulse - hillBpm).toInt()
-                Mode.PREDICTIVE, Mode.PREDICTIVE_MID, Mode.PREDICTIVE_GUARD -> Math.round(pulse + shift).toInt()
+                Mode.PREDICTIVE, Mode.PREDICTIVE_MID, Mode.PREDICTIVE_GUARD, Mode.NOW, Mode.NOW_GUARD -> Math.round(pulse + shift).toInt()
                 else -> pulse
             }
             c.sample(now, seen)
@@ -288,12 +297,14 @@ class ZoneRouteSimTest {
     }
 
     @Test fun `predictive hills with a climb guard`() {
-        for ((rn, r) in routes) for (kg in listOf(1.5, 3.0, 4.5, 6.0)) {
+        for ((rn, r) in routes) for (kg in listOf(0.0, 1.5, 3.0, 4.5, 6.0)) {
             for ((label, mode, cap) in listOf(
                 Triple("as built", Mode.AS_BUILT, 0.0),
                 Triple("predict", Mode.PREDICTIVE, 0.0),
                 Triple("predict+guard 177", Mode.PREDICTIVE_GUARD, 177.0),
                 Triple("predict+guard 174", Mode.PREDICTIVE_GUARD, 174.0),
+                Triple("now (no look-ahead)", Mode.NOW, 0.0),
+                Triple("now+guard 174", Mode.NOW_GUARD, 174.0),
             )) {
                 val rs = (1L..8L).map { ride(r, OwnerHeart.dec(kg = kg, seed = it), deployed, mode, storedKg = kg, capBpm = cap) }
                 println("  grd %-17s Kg %3.1f %-18s in-zone %3.0f%%  >167 %4.0fs  >180 %4.0fs  max read %d  loop moves %4.1f  + guard moves %4.1f  min kph %4.1f".format(
@@ -304,8 +315,19 @@ class ZoneRouteSimTest {
         }
     }
 
+    @Test fun `prediction from the current grade, Kg wrong`() {
+        // Kg is unlearned today (the 3.0 prior). How much does a wrong one
+        // cost when only the grade underfoot is predicted?
+        for ((rn, r) in routes) for (kg in listOf(0.0, 1.5, 4.5, 6.0)) for (mode in listOf(Mode.AS_BUILT, Mode.NOW, Mode.NOW_GUARD)) {
+            val rs = (1L..8L).map { ride(r, OwnerHeart.dec(kg = kg, seed = it), deployed, mode, storedKg = 3.0, capBpm = 174.0) }
+            println("  wrong %-17s Kg %3.1f (stored 3.0) %-10s in-zone %3.0f%%  >167 %4.0fs  >180 %4.0fs  max read %d  moves %4.1f".format(
+                rn, kg, mode, rs.map { it.inBand }.average() * 100, rs.map { it.overSec }.average(),
+                rs.map { it.overMax }.average(), rs.maxOf { it.maxRead }, rs.map { it.loopMoves + it.ffMoves }.average()))
+        }
+    }
+
     @Test fun `zone 4 on Adams 5k, move by move`() {
-        for (mode in listOf(Mode.AS_BUILT, Mode.PREDICTIVE)) {
+        for (mode in listOf(Mode.AS_BUILT, Mode.NOW, Mode.NOW_GUARD)) {
             println("  == Adams 5k, Kg 3, $mode")
             println("  " + ride(routes[0].second, OwnerHeart.dec(kg = 3.0), deployed, mode, trace = true))
         }
