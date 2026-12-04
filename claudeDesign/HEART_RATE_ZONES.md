@@ -1620,3 +1620,70 @@ Kg learned, 8 seeds (in zone 4 / s over 167 / moves (direction reversals)):
 - **At 20 s on Big Loop it chases each hill down to a walk.**
 - **For a run that feels natural, fewer, later moves are better than quicker
   ones.** The 100 s wait stays.
+
+#### "If we drop any assumptions, what would make inclines feel the most natural while holding the zone?" (owner, 4 Dec 2026)
+
+**Pace with the grade**: the belt changes speed **at the moment the deck
+tilts**, by −grade × Kg ÷ K from the walker's learned model. That is how a
+runner changes pace on a real hill. The loop goes on steering the flat speed
+underneath with all its rules (100 s wait, 1.0 km/h cap) and only has
+baseline and drift left to correct.
+
+- This is the feed-forward simulated earlier and set aside. **It is not
+  pre-emption**: nothing moves before the hill starts. The belt and deck
+  change together, as one event.
+- It came out the best of every variant tried, by a wide margin.
+
+`ZoneRouteSimTest`, "pace with the grade, how much room on a climb", Kg
+learned unless stated, 8 seeds (in zone 4 / s over 167 / highest reading /
+loop's own moves + pace-with-grade changes):
+
+| route, Kg | limit −2 km/h | limit −3 | limit −4 | Kg wrong (prior 3), limit −3 |
+|---|---|---|---|---|
+| Adams 5k, 3 | 98 % / 33 / 171 / 8 + 29 | same | same | (same) |
+| Adams 5k, 6 | 100 / 19 / 169 / 10 + 27 | 100 / 12 / 169 / 9 + 27 | same | 93 / 69 / 171 / 12 + 28 |
+| Montour, 3–6 | 100 / 7–14 / 169–170 / 8 + 23 | 100 / 6–7 / 169 / 8 + 23 | same | 96–100 |
+| Big Loop, 3 | 96 / 60 / 172 / 8 + 22 | **100 / 13 / 170 / 8 + 25** | same | (same) |
+| Big Loop, 4.5 | 73 / 330 / 178 | 88 / 140 / 173 | **98 / 39 / 171 / 7 + 25**, down to 5.8 km/h | 84 / 172 / 173 |
+| Big Loop, 6 | 61 / 461 / 185 | 67 / 403 / 182 | 71 / 279 / 176, down to 5.7 km/h | 45 / 500 / 179 |
+
+**Against every reactive variant** (the loop as built, prediction from the
+grade underfoot, a faster loop on hills), on the same runs:
+
+- **Zone time:** 98–100 % on Adams 5k and Montour at every Kg, against
+  72–96 %. On Big Loop up to Kg 4.5, 98–100 % against 48–65 %.
+- **The loop's own corrections** fall back to the flat run's 8, against 12–14
+  with 5–7 changes of direction.
+- **The price is 23–29 changes of pace per 5 km**, one at each change of
+  grade, each the size the hill calls for (0.1–2 km/h, more on Big Loop's 7 %
+  climbs), always at the same moment as the deck.
+- **The limit on a climb wants to be −4 km/h on Big Loop.** At −2 it runs out
+  on the 7 % climbs for Kg above 3.
+- **With Kg unlearned** (the 3.0 prior) it still holds the gentle routes
+  93–100 %. On Big Loop a wrong Kg costs 10–50 points, so steep routes want
+  Kg learned first.
+
+**If chosen, the design:**
+
+1. The pace change ramps with the deck, over the same few seconds the deck's
+   1 % steps take, so the two are felt as one hill.
+2. Never above the max auto speed; at most +1.0 km/h on a descent.
+3. Its changes are the console's own:
+   - not a change by hand;
+   - not a loop move (no new wait);
+   - `isHandEcho` compares against the speed actually set;
+   - a press of SPEED or the treadmill's keys still takes the whole belt back.
+4. **Learning:** with pace tied to grade, a fit cannot tell K from Kg.
+   - So K is held during pace-with-grade changes and Kg is learned from what
+     is left.
+   - To simulate in `HrModelEffortTest` before building.
+   - Meanwhile a couple of route walks with a pulse, without zone targeting,
+     teach Kg as built.
+5. Gate: Montour at zone 4, then Adams 5k, then Big Loop.
+
+**The trade, for the owner:** a belt that changes pace with every hill,
+together with the deck, and holds the zone almost perfectly. Or a belt that
+reacts 1–2 minutes after each hill with fewer, larger corrections that often
+land on the next hill, and holds the zone less well. Nothing more natural than
+the first was found for holding the zone. Nothing steadier than the second was
+found for still steering.

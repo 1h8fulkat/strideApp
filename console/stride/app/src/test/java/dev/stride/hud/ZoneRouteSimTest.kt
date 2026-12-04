@@ -74,6 +74,7 @@ class ZoneRouteSimTest {
         tauP: Double = 60.0, thetaP: Int = 15, windowP: Int = 180,
         capBpm: Double = 177.0,
         hillWaitMs: Long = ZoneControl.MIN_WAIT_MS, hillSkipsPlateau: Boolean = false,
+        ffLimit: Double = -2.0,
     ): Result {
         // The deployed controller, copied so its wait can be varied on hills;
         // with the defaults it is identical to ZoneControl.
@@ -141,7 +142,7 @@ class ZoneRouteSimTest {
                     Mode.ACSM_UP -> if (goal > 0) kph / (1.0 + 4.5 * goal / 100.0) - kph else 0.0
                     else -> kph / (1.0 + 4.5 * goal / 100.0) - kph
                 }
-                val lim = if (mode == Mode.FEED_FORWARD) -2.0 else -3.0
+                val lim = if (mode == Mode.FEED_FORWARD) ffLimit else -3.0
                 val off = (Math.round(raw / ZoneControl.STEP_KPH) * ZoneControl.STEP_KPH).coerceIn(lim, 1.0)
                 val next = Math.min(kph + off, Math.max(kph, 12.1))
                 if (Math.abs(next - belt) > 1e-6 && goal != lastGoal) ffMoves++
@@ -366,6 +367,18 @@ class ZoneRouteSimTest {
         val flat = (1L..8L).map { ride(null, OwnerHeart.dec(seed = it), deployed, Mode.NOW, hillWaitMs = 20_000L, hillSkipsPlateau = true) }
         println("  fast flat, hill wait 20 s: in-zone %3.0f%%  moves %.1f (a flat road never counts as a hill)".format(
             flat.map { it.inBand }.average() * 100, flat.map { it.loopMoves }.average()))
+    }
+
+    @Test fun `pace with the grade, how much room on a climb`() {
+        for ((rn, r) in routes) for (kg in listOf(1.5, 3.0, 4.5, 6.0)) for ((skg, lim) in listOf(
+            kg to -2.0, kg to -3.0, kg to -4.0, 3.0 to -3.0,
+        )) {
+            val rs = (1L..8L).map { ride(r, OwnerHeart.dec(kg = kg, seed = it), deployed, Mode.FEED_FORWARD, storedKg = skg, ffLimit = lim) }
+            println("  pace %-17s Kg %3.1f stored %3.1f limit %4.1f  in-zone %3.0f%% (min %3.0f%%)  >167 %4.0fs  max read %d  loop moves %4.1f  pace-with-grade changes %4.1f  speed %4.1f..%4.1f".format(
+                rn, kg, skg, lim, rs.map { it.inBand }.average() * 100, rs.minOf { it.inBand } * 100, rs.map { it.overSec }.average(),
+                rs.maxOf { it.maxRead }, rs.map { it.loopMoves }.average(), rs.map { it.ffMoves }.average(),
+                rs.map { it.lo }.average(), rs.map { it.hi }.average()))
+        }
     }
 
     @Test fun `zone 4 on Adams 5k, move by move`() {
