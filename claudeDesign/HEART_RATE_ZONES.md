@@ -1571,3 +1571,19 @@ Not blocking, but worth asking when they come up.
   either way.
 - The learned model takes one Kg from both. Once route logs exist, the fit
   can be checked for a different gain downhill, and split if it shows one.
+
+**Smaller moves on routes do not make hills gentler** (`ZoneRouteSimTest`,
+"smaller moves", Mode.NOW, Kg learned, 8 seeds):
+
+- A cap of 0.7 or 0.5 km/h instead of 1.0 gives **the same number of moves**
+  (12–13 on Adams 5k).
+- Each comes too small to answer the hill. On Adams 5k at Kg 3, time over 167
+  is 22 s at 1.0, 296 s at 0.7 and 177 s at 0.5.
+- Mixed on Montour and Big Loop; 30–90 s slower to the zone everywhere.
+- **Keep the 1.0 km/h cap.**
+
+**The climb guard is not proposed** (owner: "I don't know if we need a climb
+guard"). Its only value is keeping readings under the walker's maximum on long
+steep climbs when Kg is high — on the console's routes, only Big Loop at Kg ≥
+~5. There it costs most of the zone time and takes the belt to a walk.
+Revisit only if route logs show readings near the maximum.

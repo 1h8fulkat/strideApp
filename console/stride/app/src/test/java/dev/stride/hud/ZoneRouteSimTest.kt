@@ -326,6 +326,19 @@ class ZoneRouteSimTest {
         }
     }
 
+    @Test fun `prediction from the current grade, smaller moves`() {
+        // Does a smaller largest move on a route make the hills gentler to run,
+        // and what does it cost in the zone? Flat for reference.
+        for ((rn, r) in listOf<Pair<String, DoubleArray?>>("flat" to null) + routes) for (kg in listOf(3.0, 4.5)) for (cap in listOf(1.0, 0.7, 0.5)) {
+            if (r == null && kg != 3.0) continue
+            val g = ZoneControl.Gain(9.6, cap, kRun = 7.6)
+            val rs = (1L..8L).map { ride(r, OwnerHeart.dec(kg = if (r == null) 0.0 else kg, seed = it), g, Mode.NOW, storedKg = kg) }
+            println("  cap %-17s Kg %3.1f cap %.1f  zone@ %4.0fs  in-zone %3.0f%%  >167 %4.0fs  max read %d  moves %4.1f  speed %4.1f..%4.1f".format(
+                rn, kg, cap, rs.map { it.toZone }.average(), rs.map { it.inBand }.average() * 100, rs.map { it.overSec }.average(),
+                rs.maxOf { it.maxRead }, rs.map { it.loopMoves }.average(), rs.map { it.lo }.average(), rs.map { it.hi }.average()))
+        }
+    }
+
     @Test fun `zone 4 on Adams 5k, move by move`() {
         for (mode in listOf(Mode.AS_BUILT, Mode.NOW, Mode.NOW_GUARD)) {
             println("  == Adams 5k, Kg 3, $mode")
