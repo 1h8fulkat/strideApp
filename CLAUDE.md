@@ -34,8 +34,8 @@ slows the belt early when the predicted peak passes max HR − 6. Simulated in
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
 Phases 1, 2 and 3 are complete, deployed and owner-walked. **Phase 4 is next:
-zone-targeted presets, and zone targeting for custom and route runs — the
-first phase that reuses `ZoneControl` rather than building it.** **Read
+zone targeting for custom and route runs (presets dropped by the owner, 4 Dec
+2026) — the first phase that reuses `ZoneControl` rather than building it.** **Read
 [claudeDesign/HEART_RATE_ZONES.md](claudeDesign/HEART_RATE_ZONES.md) before
 touching anything on this branch.** It holds the full plan, the decisions the
 owner has already made, the deployment state, and the faults found so far.
