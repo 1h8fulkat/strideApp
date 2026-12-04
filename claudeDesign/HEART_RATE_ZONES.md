@@ -1687,3 +1687,70 @@ reacts 1–2 minutes after each hill with fewer, larger corrections that often
 land on the next hill, and holds the zone less well. Nothing more natural than
 the first was found for holding the zone. Nothing steadier than the second was
 found for still steering.
+
+#### Owner (4 Dec 2026): pace with the grade — yes; slowing to a walk on Big Loop — no
+
+> "I like this most recent plan, but I don't want to drop to a walk pace on the
+> big loop... If I am targeting zone 4, walking that hill would bring me well
+> under that zone. Maybe we are just making assumptions since I haven't
+> actually run that loop yet."
+
+**Both points are right.**
+
+- **The walk came from an assumption.** The simulated heart, and the pace
+  change sized from it, charged a hill the same bpm per % at any speed. A
+  hill's cost scales with the speed it is climbed at.
+  - The ACSM running equation's grade term is 0.9 × speed × grade.
+  - So slowing makes the hill itself cheaper, and a much smaller slowdown
+    holds the effort.
+  - By ACSM, 11 km/h on the flat costs what about **8.4 km/h on 7 %** does,
+    not 5.8.
+  - Walking 6 km/h up 7 % is about two-thirds of the effort of running 11 km/h
+    on the flat: well under zone 4.
+- **Big Loop has never been run** and Kg has never been measured, so the steep
+  rows above rest on guesses.
+
+**Revised** (`ZoneRouteSimTest`, "hill cost scaling with speed, never a
+walk"; `OwnerHeart.kgPerKph`, Mode.PACE_SCALED):
+
+- **The model:** the hill costs kgs bpm per % per km/h. kgs is the walker's
+  learned coefficient, replacing a flat Kg.
+- **The pace on a grade** is the speed that costs what the flat speed does:
+  v = K × flat ÷ (K + kgs × grade).
+- **Never below 7.0 km/h while running** (the walking/running break): a run
+  stays a run. At most +1.0 km/h on a descent, never above the max auto speed.
+- If a hill needs more slowing than the floor allows, the pulse rides above
+  the zone for that climb.
+
+8 seeds; kgs 0.35 is ACSM-like (Kg 3.8 at 11 km/h). Figures are in zone 4 /
+s over 167 / highest reading / slowest belt:
+
+| route, heart's kgs | kgs learned | kgs guessed 0.35 (unlearned) |
+|---|---|---|
+| Adams 5k, 0.2 / 0.35 / 0.5 | 100 / 99 / 100 % · 14–30 s · 170–171 · **8.3–8.9 km/h** | 100 / 99 / 96 % · 25–44 s · 170–171 · 8.5–8.7 |
+| Montour, 0.2 / 0.35 / 0.5 | 100 % · 7–9 s · 169 · **8.5–9.1** | 100 % · 8–16 s · 169–170 · 8.4–8.9 |
+| Big Loop, 0.2 / 0.35 / 0.5 | 100 / 100 / 92 % · 6 / 15 / 107 s · 170–172 · **8.3 / 7.5 / 7.0** | 94 / 100 / 75 % · 75 / 15 / 208 s · 171–175 · 7.3–7.5 |
+
+**What it shows:**
+
+- **On the 7 % climbs the belt slows to 7.5–8.3 km/h at the ACSM-like cost,
+  not to a walk.** The 7.0 floor is reached only if the owner's hills cost
+  half as much again as ACSM says, and then the zone still holds 92 %.
+- **The loop's own corrections stay at the flat run's 8**, with 22–29 pace
+  changes per 5 km, one per change of grade.
+- **The coefficient matters only on Big Loop.** A guess holds the gentle routes
+  96–100 %; on Big Loop a wrong guess costs up to 25 points.
+
+**Proposed** (owner to approve; not built):
+
+1. Pace with the grade, sized by the speed-scaled hill cost.
+2. A 7.0 km/h floor while running, at most +1.0 km/h on descents, the max auto
+   speed as ever.
+3. The belt's pace change ramps with the deck, so the two are felt as one hill.
+4. The model learns kgs (bpm per % per km/h) in place of Kg, split walking /
+   running like K. It starts from the ACSM-like 0.35.
+5. Simulate learning under pace-with-grade (`HrModelEffortTest`) before
+   building.
+6. Gate: Montour at zone 4, then Adams 5k (both hold 96–100 % even on the
+   guess). Big Loop only after those runs have taught the coefficient, and
+   after the owner has seen the HUD on a steep route.

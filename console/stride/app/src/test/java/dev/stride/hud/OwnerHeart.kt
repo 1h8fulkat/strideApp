@@ -59,6 +59,10 @@ class OwnerHeart(
      *  simulations for phase 4 of `heart-rate-zones` sweep it. Delayed by the
      *  same dead time as speed. */
     val kg: Double = 0.0,
+    /** bpm per % grade per km/h: a hill whose cost scales with the speed it
+     *  is climbed at, as in the ACSM equations (running 0.9 S G, walking
+     *  1.8 S G). Added to [kg]; 0 by default. */
+    val kgPerKph: Double = 0.0,
     seed: Long = 1L,
 ) : Heart {
     companion object {
@@ -99,9 +103,9 @@ class OwnerHeart(
          * [c] and [driftPerMin] default to 4 Dec (60, 0.64). The others: 30
          * Nov 53.9 / 0.70, 3 Dec 55.5 / 0.83, 28 Nov 65.6 / 0.42.
          */
-        fun dec(c: Double = 60.0, drift: Double = 0.64, kg: Double = 0.0, seed: Long = 1L) = OwnerHeart(
+        fun dec(c: Double = 60.0, drift: Double = 0.64, kg: Double = 0.0, seed: Long = 1L, kgPerKph: Double = 0.0) = OwnerHeart(
             c = c, kWalk = 9.4, kRun = 8.1, theta = 23.0, slowShare = 0.47, tauSlow = 286.0,
-            driftPerMin = drift, kg = kg, seed = seed,
+            driftPerMin = drift, kg = kg, kgPerKph = kgPerKph, seed = seed,
         )
 
         /** The FitRec population's running gain (about 5 bpm per km/h)
@@ -153,7 +157,7 @@ class OwnerHeart(
         gQ.addLast(grade)
         val u = uQ.removeFirst()
         val g = gQ.removeFirst()
-        val eq = eqAt(u) + kg * g
+        val eq = eqAt(u) + kg * g + kgPerKph * u * g
         val tf = if (eq > fast) tauFastUp else tauFastDown
         fast += (eq - fast) * (1.0 - Math.exp(-dt / tf))
         slow += (eq - slow) * (1.0 - Math.exp(-dt / tauSlow))

@@ -54,7 +54,7 @@ class ZoneRouteSimTest {
         return route[i + 1]
     }
 
-    enum class Mode { AS_BUILT, FLAT_EQUIVALENT, FEED_FORWARD, ACSM_UP, ACSM_BOTH, PREDICTIVE, PREDICTIVE_MID, PREDICTIVE_GUARD, NOW, NOW_GUARD }
+    enum class Mode { AS_BUILT, FLAT_EQUIVALENT, FEED_FORWARD, ACSM_UP, ACSM_BOTH, PREDICTIVE, PREDICTIVE_MID, PREDICTIVE_GUARD, NOW, NOW_GUARD, PACE_SCALED }
 
     class Result(
         val toZone: Double, val inBand: Double, val overSec: Int, val maxRead: Int,
@@ -75,6 +75,7 @@ class ZoneRouteSimTest {
         capBpm: Double = 177.0,
         hillWaitMs: Long = ZoneControl.MIN_WAIT_MS, hillSkipsPlateau: Boolean = false,
         ffLimit: Double = -2.0,
+        kgPerKphStored: Double = 0.0, floorKph: Double = 0.0,
     ): Result {
         // The deployed controller, copied so its wait can be varied on hills;
         // with the defaults it is identical to ZoneControl.
@@ -132,7 +133,19 @@ class ZoneRouteSimTest {
             if (e >= 61.0 && e < 61.2) kph = 9.7
             if (e >= 77.0 && target == 0) { target = 4; c.reset(now) }
             val goal = if (route != null && e >= 60.0) gradeAt(route, dist) else 0.0
-            if ((mode == Mode.FEED_FORWARD || mode == Mode.ACSM_UP || mode == Mode.ACSM_BOTH) && target > 0) {
+            if (mode == Mode.PACE_SCALED && target > 0) {
+                // Pace with the grade, the hill's cost scaling with speed:
+                // the speed v on grade g that costs what the flat speed does,
+                // K (v − flat) + kgs v g = 0, so v = K flat / (K + kgs g).
+                // Never below [floorKph] (a run stays a run), at most +1.0 on
+                // a descent, never above the max auto speed.
+                val k = gain.kRun
+                val v = k * kph / Math.max(k + kgPerKphStored * goal, 1.0)
+                val q = Math.round(v / ZoneControl.STEP_KPH) * ZoneControl.STEP_KPH
+                val next = Math.min(Math.max(q.coerceAtMost(kph + 1.0), Math.min(floorKph, kph)), Math.max(kph, 12.1))
+                if (Math.abs(next - belt) > 1e-6 && goal != lastGoal) ffMoves++
+                belt = next
+            } else if ((mode == Mode.FEED_FORWARD || mode == Mode.ACSM_UP || mode == Mode.ACSM_BOTH) && target > 0) {
                 // ACSM: running costs 0.2 S + 0.9 S G (S in m/min, G a
                 // fraction), so the same effort on a grade is S / (1 + 4.5 G).
                 // Not valid downhill: ACSM_UP holds the flat speed on a
@@ -378,6 +391,26 @@ class ZoneRouteSimTest {
                 rn, kg, skg, lim, rs.map { it.inBand }.average() * 100, rs.minOf { it.inBand } * 100, rs.map { it.overSec }.average(),
                 rs.maxOf { it.maxRead }, rs.map { it.loopMoves }.average(), rs.map { it.ffMoves }.average(),
                 rs.map { it.lo }.average(), rs.map { it.hi }.average()))
+        }
+    }
+
+    @Test fun `pace with the grade, hill cost scaling with speed, never a walk`() {
+        // Owner, 4 Dec 2026: slowing to a walk on Big Loop is excessive, and
+        // walking that hill would drop them well under zone 4. The earlier
+        // heart charged a hill the same bpm at any speed. Here the hill costs
+        // kgs bpm per % per km/h (0.35 is ACSM-like: Kg 3.9 at 11 km/h), the
+        // pace change is sized the same way, and the belt never goes under
+        // the 7.0 km/h break while running.
+        for ((rn, r) in routes) for (kgs in listOf(0.2, 0.35, 0.5)) for ((label, stored, floor) in listOf(
+            Triple("learned, floor 7.0", kgs, 7.0),
+            Triple("learned, no floor", kgs, 0.0),
+            Triple("guessed 0.35, floor 7.0", 0.35, 7.0),
+        )) {
+            val rs = (1L..8L).map { ride(r, OwnerHeart.dec(kgPerKph = kgs, seed = it), deployed, Mode.PACE_SCALED, kgPerKphStored = stored, floorKph = floor) }
+            println("  scaled %-17s hill %.2f (Kg %3.1f at 11 km/h) %-24s in-zone %3.0f%% (min %3.0f%%)  >167 %4.0fs  <156 lvl min %5.1f  max read %d  loop moves %4.1f  pace changes %4.1f  slowest %4.1f km/h".format(
+                rn, kgs, kgs * 11, label, rs.map { it.inBand }.average() * 100, rs.minOf { it.inBand } * 100,
+                rs.map { it.overSec }.average(), rs.minOf { it.minLevel }, rs.maxOf { it.maxRead },
+                rs.map { it.loopMoves }.average(), rs.map { it.ffMoves }.average(), rs.minOf { it.lo }))
         }
     }
 
