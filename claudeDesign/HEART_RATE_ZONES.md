@@ -1233,6 +1233,102 @@ The variants:
 5. Lauren: no pulse on any walk. Is there a strap or watch she will wear? If
    not, phase 4 offers her nothing.
 
+#### The owner's answers (4 Dec 2026), and 4c revised
+
+1. **The belt stays steady on hills; the pulse rides them.** Feed-forward is
+   withdrawn, along with its 19–29 extra belt changes per 5 km.
+2. (Descents: no longer applies.)
+3. **Use the walker's learned heart model**, not a population formula.
+4. **"Be sure you predict where my heart is going during inclines and
+   declines — that may be different from where you predicted it was going on
+   a flat run."** The preset question itself is still open (see below).
+5. **Lauren will be set up for heart-rate monitoring once the models are
+   final.**
+
+**4c, as now proposed: the loop predicts the hills, the belt doesn't follow
+them.**
+
+A route's grades are known before they are walked. So when the loop judges the
+pulse — its hold band, whether to move, and how far — it uses **where the pulse
+is going over the next stretch of road**, not where it is.
+
+- The level it acts on is the measured 30 s level plus **Kg × (the grade the
+  heart will be answering, averaged over the next 180 s of this route at this
+  speed − the grade it is answering now)**.
+- "Answering" is the deck through 15 s of dead time and a 60 s lag.
+- On the flat the term is zero, so flat runs are untouched (checked: identical
+  moves).
+- Its effect on the climbs and descents:
+  - near the top of a climb that is about to end, it doesn't trim;
+  - at the bottom of a descent with a climb coming, it doesn't add speed;
+  - before a long climb, it eases off a little in advance.
+- The belt still moves only by the loop's own moves: same waits, same 1.0 km/h
+  cap, same guard.
+
+**Simulated** (`ZoneRouteSimTest`, "predictive hills against as built"; same
+heart and run as the table above, 8 seeds; in zone / mean s over 167 / highest
+reading / loop moves):
+
+| route, heart Kg | as built | predicting, Kg wrong (prior 3) | **predicting, Kg learned** |
+|---|---|---|---|
+| Adams 5k, 1.5 | 100 % / 21 / 170 / 8 | 100 / 17 / 170 / 11 | 99 / 27 / 170 / 9 |
+| Adams 5k, 3 | 92 / 78 / 171 / 12 | — | **97 / 48 / 171 / 9** |
+| Adams 5k, 4.5 | 73 / 179 / 173 / 12 | 85 / 134 / 172 / 10 | **89 / 132 / 173 / 11** |
+| Adams 5k, 6 | 66 / 236 / 175 / 11 | 70 / 244 / 174 / 12 | **80 / 202 / 176 / 11** |
+| Montour, 3 | 95 / 58 / 172 / 8 | — | **97 / 35 / 171 / 8** |
+| Montour, 6 | 87 / 155 / 175 / 9 | 92 / 117 / 174 / 9 | 90 / 120 / 173 / 9 |
+| Montour, 8 | 78 / 275 / 178 / 11 | 83 / 211 / 176 / 11 | **91 / 131 / 176 / 9** |
+| Big Loop, 0 | 100 / 8 / 169 / 8 | **44 / 634 / 176 / 10** | 100 / 8 / 169 / 8 |
+| Big Loop, 1.5 | 84 / 182 / 173 / 9 | 78 / 251 / 176 / 11 | **93 / 74 / 171 / 9** |
+| Big Loop, 3 | 56 / 437 / 182 / 11 | — | **74 / 301 / 181 / 11** |
+| Big Loop, 6 | 24 / 514 / 190 / 12 | 29 / 525 / 191 / 12 | 48 / 553 / 191 / 11 |
+
+(Kg 3 is the prior, so for a heart with Kg 3 "wrong" and "learned" are the
+same run.)
+
+**What it shows:**
+
+- **With Kg learned, prediction is better than the loop as built nearly
+  everywhere,** by 2–18 points of time in the zone, often with fewer moves.
+- **With Kg wrong it can be worse.** On a heart with almost no incline gain,
+  the prior makes Big Loop 44 % against 100 %. **So prediction should switch on
+  only once the walker's Kg has been learned**, by the same rule as the running
+  K: two route walks with a pulse. Until then, routes run as built.
+- **A steady belt cannot hold zone 4 on Big Loop's 7 % climbs at running
+  pace** for any Kg above about 1.5. The pulse swing on a long climb is the
+  hill's (Kg × grade, through the heart's lag), and a single speed for the
+  stretch cannot fit a 15–25 bpm swing into an 11 bpm zone. Readings reach
+  181–191, past the owner's maximum of 180. **That is the cost of
+  decision 1 on steep routes.** It needs the owner's word: accept it, or allow
+  one exception (below).
+- **Tuning is not sensitive:**
+  - Lag 30–120 s and window 120–300 s all land within a few points on the
+    gentle routes.
+  - 180 s, the loop's own longest wait, is best or near it everywhere.
+  - Centring the predicted swing instead of its average was no better, and was
+    dropped.
+
+**What it needs from the model, and what is not built:**
+
+- **Kg has never been learned for anyone.** It comes from routes walked or run
+  with a pulse; that is already built (`f1fae7a`), never yet exercised.
+- **Walking and running Kg may differ**, as K does — the owner's "may be
+  different from the flat" point, applied to hills.
+  - ACSM suggests the cost of a grade per km/h of speed is similar at a 5 km/h
+    walk and an 11 km/h run, but the owner's K already differs by regime.
+  - **Propose:** split Kg at 7.0 km/h exactly as K is, each used once two walks
+    have taught it.
+- **To simulate before building** (`HrModelEffortTest`): Kg learned on a
+  zone-targeted route run, where the loop's moves and the grade both change.
+
+**Still open:**
+
+1. **Steep routes at a steady belt**: the pulse will pass the zone's ceiling
+   on long climbs, and on Big Loop at zone 4 past 180. Accept it as the price
+   of a steady belt, or allow the loop one extra move — a trim before a climb
+   whose predicted peak passes the walker's maximum?
+2. **Presets** (re-asked; see the summary given to the owner).
+
 ---
 
 ## Phase 5 — post-workout analytics

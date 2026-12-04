@@ -54,7 +54,7 @@ class ZoneRouteSimTest {
         return route[i + 1]
     }
 
-    enum class Mode { AS_BUILT, FLAT_EQUIVALENT, FEED_FORWARD, ACSM_UP, ACSM_BOTH }
+    enum class Mode { AS_BUILT, FLAT_EQUIVALENT, FEED_FORWARD, ACSM_UP, ACSM_BOTH, PREDICTIVE, PREDICTIVE_MID }
 
     class Result(
         val toZone: Double, val inBand: Double, val overSec: Int, val maxRead: Int,
@@ -71,6 +71,7 @@ class ZoneRouteSimTest {
     fun ride(
         route: DoubleArray?, heart: OwnerHeart, gain: ZoneControl.Gain, mode: Mode,
         storedKg: Double = HrModel.PRIOR_KG, trace: Boolean = false,
+        tauP: Double = 60.0, thetaP: Int = 15, windowP: Int = 180,
     ): Result {
         val c = ZoneControl()
         val end = route?.get(route.size - 2) ?: 5000.0
@@ -96,6 +97,17 @@ class ZoneRouteSimTest {
         // follows the grade, not the change of it, so a long climb and the
         // descent after it cancel rather than ratchet.
         var belt = kph
+        // PREDICTIVE: the belt holds still on the hills. The loop is fed the
+        // pulse shifted by where the hills ahead will take it: stored Kg ×
+        // (the grade the heart will be answering, averaged over the next
+        // [windowP] s of this route at this speed − the grade it is answering
+        // now). "Answering" is the deck through [thetaP] s of dead time and a
+        // [tauP] s lag. So the loop's level, its hold band and its move size
+        // all see the coming stretch of road, not the hill just walked.
+        val deckHist = ArrayDeque<Double>(); repeat(thetaP) { deckHist.addLast(0.0) }
+        var gNow = 0.0
+        var shift = 0.0
+        var lastPredSec = -1L
         while (dist < end && e < 2700.0) {
             val now = Math.round(e * 1000.0)
             if (e >= 61.0 && e < 61.2) kph = 9.7
@@ -123,8 +135,34 @@ class ZoneRouteSimTest {
             val pulse = heart.step(belt, deck)
             lagQ.addLast(deck)
             hillBpm += (storedKg * lagQ.removeFirst() - hillBpm) * (1.0 - Math.exp(-0.2 / 30.0))
-            val seen = if (mode != Mode.FLAT_EQUIVALENT || pulse <= 0) pulse
-                       else Math.round(pulse - hillBpm).toInt()
+            if (mode == Mode.PREDICTIVE || mode == Mode.PREDICTIVE_MID) {
+                val sec = Math.floor(e).toLong()
+                if (sec != lastPredSec) {
+                    lastPredSec = sec
+                    deckHist.addLast(deck)
+                    val g = deckHist.removeFirst()
+                    gNow += (g - gNow) * (1.0 - Math.exp(-1.0 / tauP))
+                    var gp = gNow
+                    var sum = 0.0
+                    var gMax = -99.0; var gMin = 99.0
+                    val hist = deckHist.toList()
+                    for (t in 1..windowP) {
+                        val u = if (t <= hist.size) hist[t - 1]
+                                else if (route != null && e >= 60.0) gradeAt(route, dist + belt / 3.6 * (t - hist.size)) else 0.0
+                        gp += (u - gp) * (1.0 - Math.exp(-1.0 / tauP))
+                        sum += gp
+                        gMax = Math.max(gMax, gp); gMin = Math.min(gMin, gp)
+                    }
+                    // MID centres the predicted swing in the band rather than
+                    // its average: the peak and the trough equally far out.
+                    shift = storedKg * ((if (mode == Mode.PREDICTIVE_MID) (gMax + gMin) / 2.0 else sum / windowP) - gNow)
+                }
+            }
+            val seen = if (pulse <= 0) pulse else when (mode) {
+                Mode.FLAT_EQUIVALENT -> Math.round(pulse - hillBpm).toInt()
+                Mode.PREDICTIVE, Mode.PREDICTIVE_MID -> Math.round(pulse + shift).toInt()
+                else -> pulse
+            }
             c.sample(now, seen)
             if (target > 0) {
                 val d = c.decide(now, seen, floors, 4, kph, 0.8, 19.31, gain, 180, 12.1)
@@ -191,8 +229,41 @@ class ZoneRouteSimTest {
         }
     }
 
+    @Test fun `predictive hills, tuning the horizon`() {
+        // The belt holds still on hills (owner, 4 Dec 2026); the loop predicts
+        // them. Pick the lag and window on the true-Kg-3 heart, then check
+        // them against a Kg the model has wrong.
+        for ((rn, r) in routes) for (tau in listOf(30.0, 60.0, 120.0)) for (w in listOf(120, 180, 300)) {
+            val rs = (1L..8L).map { ride(r, OwnerHeart.dec(kg = 3.0, seed = it), deployed, Mode.PREDICTIVE, storedKg = 3.0, tauP = tau, windowP = w) }
+            println("  tune %-17s tau %3.0f window %3d  in-zone %3.0f%%  >167 mean %4.0fs  max read %d  moves %.1f".format(
+                rn, tau, w, rs.map { it.inBand }.average() * 100, rs.map { it.overSec }.average(),
+                rs.maxOf { it.maxRead }, rs.map { it.loopMoves }.average()))
+        }
+    }
+
+    @Test fun `predictive hills against as built`() {
+        for ((rn, r) in routes) for (kg in listOf(0.0, 1.5, 3.0, 4.5, 6.0, 8.0)) {
+            for ((label, mode, skg) in listOf(
+                Triple("as built", Mode.AS_BUILT, 3.0),
+                Triple("predict, Kg 3 prior", Mode.PREDICTIVE, 3.0),
+                Triple("predict, Kg learned", Mode.PREDICTIVE, kg),
+                Triple("mid, Kg learned", Mode.PREDICTIVE_MID, kg),
+            )) {
+                if (label == "predict, Kg learned" && kg == 3.0) continue
+                val rs = (1L..8L).map { ride(r, OwnerHeart.dec(kg = kg, seed = it), deployed, mode, storedKg = skg) }
+                println("  cmp %-17s Kg %3.1f %-20s in-zone %3.0f%% (min %3.0f%%)  >167 mean %4.0fs  <156 lvl min %5.1f  max read %d  moves %.1f".format(
+                    rn, kg, label, rs.map { it.inBand }.average() * 100, rs.minOf { it.inBand } * 100,
+                    rs.map { it.overSec }.average(), rs.minOf { it.minLevel }, rs.maxOf { it.maxRead },
+                    rs.map { it.loopMoves }.average()))
+            }
+        }
+        val flat = (1L..8L).map { ride(null, OwnerHeart.dec(seed = it), deployed, Mode.PREDICTIVE) }
+        println("  cmp flat, predictive: in-zone %3.0f%%  moves %.1f (a flat road must be unchanged)".format(
+            flat.map { it.inBand }.average() * 100, flat.map { it.loopMoves }.average()))
+    }
+
     @Test fun `zone 4 on Adams 5k, move by move`() {
-        for (mode in Mode.values()) {
+        for (mode in listOf(Mode.AS_BUILT, Mode.PREDICTIVE)) {
             println("  == Adams 5k, Kg 3, $mode")
             println("  " + ride(routes[0].second, OwnerHeart.dec(kg = 3.0), deployed, mode, trace = true))
         }
