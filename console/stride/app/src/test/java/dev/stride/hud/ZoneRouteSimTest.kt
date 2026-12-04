@@ -60,7 +60,7 @@ class ZoneRouteSimTest {
         val toZone: Double, val inBand: Double, val overSec: Int, val maxRead: Int,
         val maxLevel: Double, val minLevel: Double, val loopMoves: Int, val ffMoves: Int,
         val lo: Double, val hi: Double, val endKph: Double, val secs: Double,
-        val noResp: Boolean, val limit: Boolean, val overMax: Int = 0,
+        val noResp: Boolean, val limit: Boolean, val overMax: Int = 0, val reversals: Int = 0,
     ) {
         override fun toString() =
             "zone@%4.0fs  in-zone %3.0f%%  >167 %4ds  max read %3d lvl %5.1f..%5.1f  moves %2d+%2d ff  kph %4.1f..%4.1f end %4.1f  %4.0fs%s"
@@ -73,8 +73,13 @@ class ZoneRouteSimTest {
         storedKg: Double = HrModel.PRIOR_KG, trace: Boolean = false,
         tauP: Double = 60.0, thetaP: Int = 15, windowP: Int = 180,
         capBpm: Double = 177.0,
+        hillWaitMs: Long = ZoneControl.MIN_WAIT_MS, hillSkipsPlateau: Boolean = false,
     ): Result {
-        val c = ZoneControl()
+        // The deployed controller, copied so its wait can be varied on hills;
+        // with the defaults it is identical to ZoneControl.
+        val c = ZoneControlHillProto()
+        c.hillWaitMs = hillWaitMs
+        c.hillSkipsPlateau = hillSkipsPlateau
         val end = route?.get(route.size - 2) ?: 5000.0
         var kph = 4.8
         var deck = 0.0
@@ -88,6 +93,7 @@ class ZoneRouteSimTest {
         var lastGoal = 0.0
         val levels = ArrayList<Double>()
         var toZone = -1.0
+        var lastDir = 0; var reversals = 0
         var overSec = 0; var overMax = 0; var maxRead = 0; var loopMoves = 0; var ffMoves = 0
         var lo = 99.0; var hi = 0.0; var noResp = false; var limit = false
         var lastOverSec = -1L
@@ -173,6 +179,8 @@ class ZoneRouteSimTest {
                     // the pulse has yet to show. The owner's rule (4 Dec 2026):
                     // react to the hill being climbed, never pre-empt the next.
                     if (mode == Mode.NOW || mode == Mode.NOW_GUARD) shift = storedKg * (deck - gNow)
+                    // On a hill while a bpm or more of its effect is still to come.
+                    c.onHill = (mode == Mode.NOW) && Math.abs(storedKg * (deck - gNow)) >= 1.0
                     if (pulse > 0) { rawQ.addLast(pulse); if (rawQ.size > 30) rawQ.removeFirst() }
                     if ((mode == Mode.PREDICTIVE_GUARD || mode == Mode.NOW_GUARD) && target > 0 && rawQ.size >= 10 && e - lastUrgent >= 60.0) {
                         val peak = rawQ.average() + storedKg * (if (mode == Mode.NOW_GUARD) deck - gNow else gMax - gNow)
@@ -203,6 +211,9 @@ class ZoneRouteSimTest {
                 if (c.atLimit) limit = true
                 if (d != null && Math.abs(d.kph - kph) > 1e-6) {
                     if (trace) println("  %5.0f %5.0fm %4.1f%% -> %4.1f  %s".format(e, dist, deck, d.kph, d.why))
+                    val dir = if (d.kph > kph) 1 else -1
+                    if (lastDir != 0 && dir != lastDir) reversals++
+                    lastDir = dir
                     kph = d.kph; loopMoves++
                 }
                 val s = Math.floor(e).toLong()
@@ -229,7 +240,7 @@ class ZoneRouteSimTest {
                      else levels.count { it >= floor4 && it <= ceil }.toDouble() / levels.size
         return Result(toZone, inBand, overSec, maxRead,
             levels.maxOrNull() ?: 0.0, levels.minOrNull() ?: 0.0,
-            loopMoves, ffMoves + urgentMoves, lo, hi, belt, e, noResp, limit, overMax)
+            loopMoves, ffMoves + urgentMoves, lo, hi, belt, e, noResp, limit, overMax, reversals)
     }
 
     /** A 30 s mean of the real pulse, one reading a second. */
@@ -337,6 +348,24 @@ class ZoneRouteSimTest {
                 rn, kg, cap, rs.map { it.toZone }.average(), rs.map { it.inBand }.average() * 100, rs.map { it.overSec }.average(),
                 rs.maxOf { it.maxRead }, rs.map { it.loopMoves }.average(), rs.map { it.lo }.average(), rs.map { it.hi }.average()))
         }
+    }
+
+    @Test fun `a faster loop on hills`() {
+        // Owner, 4 Dec 2026: "if we speed up the loop on inclines/declines
+        // anticipating faster HR change, would that make it more natural?"
+        for ((rn, r) in routes) for (kg in listOf(3.0, 4.5)) for ((w, skip) in listOf(
+            100_000L to false, 60_000L to false, 60_000L to true, 40_000L to true, 20_000L to true,
+        )) {
+            val rs = (1L..8L).map { ride(r, OwnerHeart.dec(kg = kg, seed = it), deployed, Mode.NOW, storedKg = kg, hillWaitMs = w, hillSkipsPlateau = skip) }
+            println("  fast %-17s Kg %3.1f hill wait %3d s%-13s in-zone %3.0f%%  >167 %4.0fs  <156 lvl min %5.1f  max read %d  moves %4.1f (rev %4.1f)  speed %4.1f..%4.1f".format(
+                rn, kg, w / 1000, if (skip) ", no level-off" else "", rs.map { it.inBand }.average() * 100,
+                rs.map { it.overSec }.average(), rs.minOf { it.minLevel }, rs.maxOf { it.maxRead },
+                rs.map { it.loopMoves }.average(), rs.map { it.reversals }.average(), rs.map { it.lo }.average(), rs.map { it.hi }.average()))
+        }
+        // Must match "now (no look-ahead)" exactly: the copy is the deployed loop.
+        val flat = (1L..8L).map { ride(null, OwnerHeart.dec(seed = it), deployed, Mode.NOW, hillWaitMs = 20_000L, hillSkipsPlateau = true) }
+        println("  fast flat, hill wait 20 s: in-zone %3.0f%%  moves %.1f (a flat road never counts as a hill)".format(
+            flat.map { it.inBand }.average() * 100, flat.map { it.loopMoves }.average()))
     }
 
     @Test fun `zone 4 on Adams 5k, move by move`() {

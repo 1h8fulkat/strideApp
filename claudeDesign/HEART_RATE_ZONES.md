@@ -1587,3 +1587,36 @@ guard"). Its only value is keeping readings under the walker's maximum on long
 steep climbs when Kg is high — on the console's routes, only Big Loop at Kg ≥
 ~5. There it costs most of the zone time and takes the belt to a walk.
 Revisit only if route logs show readings near the maximum.
+
+**A faster loop on hills does not make it more natural** (owner's question, 4
+Dec 2026: "if we speed up the loop on inclines/declines anticipating faster HR
+change, would that make it more natural?").
+
+`ZoneControlHillProto` (test sources) is the deployed controller copied with
+one knob: while a hill's effect is still arriving (≥ 1 bpm predicted to come),
+the least wait between moves is shorter, optionally without the level-off test.
+With the knob off it is identical: the same moves as `ZoneControl` on every
+route and on the flat. `ZoneRouteSimTest`, "a faster loop on hills", Mode.NOW,
+Kg learned, 8 seeds (in zone 4 / s over 167 / moves (direction reversals)):
+
+| route, Kg | 100 s (as now) | 60 s | 60 s, no level-off | 40 s, no level-off | 20 s, no level-off |
+|---|---|---|---|---|---|
+| Adams 5k, 3 | 88 % / 22 / 12 (5) | 93 / 80 / 14 (7) | 90 / 98 / 20 (8) | 95 / 68 / 28 (11) | 74 / 10 / 25 (8) |
+| Adams 5k, 4.5 | 79 / 48 / 13 (5) | 84 / 165 / 15 (9) | 83 / 147 / 23 (11) | 79 / 147 / 29 (11) | 61 / 39 / 35 (13) |
+| Montour, 3 | 96 / 55 / 11 (3) | 96 / 48 / 12 (4) | 97 / 36 / 10 (3) | 100 / 6 / 16 (6) | 92 / 25 / 35 (11) |
+| Montour, 4.5 | 92 / 99 / 12 (4) | 97 / 36 / 15 (6) | 97 / 47 / 17 (7) | 99 / 27 / 26 (11) | 88 / 18 / 32 (9) |
+| Big Loop, 3 | 60 / 299 / 14 (7) | 65 / 207 / 17 (7) | 52 / 225 / 23 (7) | 43 / 98 / 26 (6) | 24 / 0 / 21 (4), down to 5.3 km/h |
+| Big Loop, 4.5 | 48 / 409 / 12 (7) | 41 / 375 / 16 (7) | 36 / 422 / 23 (7) | 30 / 305 / 31 (7) | 7 / 0 / 14 (2), down to 4.9 km/h |
+
+**What it shows:**
+
+- **A shorter wait buys a few points of zone time on the gentle routes**, and
+  not reliably. Adams 5k at Kg 3 gains 5 points but spends 80 s over the
+  ceiling instead of 22.
+- **The price is the belt.** Every step shorter adds moves and changes of
+  direction:
+  - from 12 moves with 5 reversals to 25–35 with 8–13 at 20–40 s;
+  - that is the belt going up and down every minute or two.
+- **At 20 s on Big Loop it chases each hill down to a walk.**
+- **For a run that feels natural, fewer, later moves are better than quicker
+  ones.** The 100 s wait stays.
