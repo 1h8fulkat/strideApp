@@ -3,14 +3,15 @@
 ## Active work
 
 **Branch `run-targets`** (off `hr-predictive-zones` at `26d286b`, 4 Dec 2026,
-worktree `/data/docker/testing/.stride-targets`) — a Target step after Casual
+worktree since removed) — a Target step after Casual
 in `original.html`: Standard (default, unchanged), Timed (h:mm moving time),
 Distance (mi/km, tap to flip), Clock (12-hour end, tap AM/PM). Reaching it
 calls the existing `beginCooldown`. **Time and distance count only from the
 end of the warm-up** (owner, explicitly); the clock can end a warm-up. Pure
 logic in `RunTarget.kt`; no zone or model code touched. The other four UIs
-still start Casual straight away. Merge into `hr-predictive-zones` once the
-owner confirms it on the console.
+still start Casual straight away. Deployed 4 Dec 2026 20:37; **confirmed
+working by the owner** ("everything worked great") and **merged into
+`hr-predictive-zones`**, so every later deploy from that branch carries it.
 
 **Branch `run-extras`** (off `hr-predictive-zones` at `4ea160d`, 4 Dec 2026) —
 four owner-requested extras built beside the phased work, touching no zone
