@@ -740,6 +740,21 @@ button.pulse{animation:pulse .9s ease-out 2}
    ordinary flow, unlike the other four interfaces, so a second line pushes the
    rest down instead of landing on it — the padding is all it needs. */
 .plan.route .pn{padding:0 50px;font-size:18px;letter-spacing:.06em;line-height:1.25}
+.tgtkinds{margin-top:34px;display:flex;justify-content:center}
+.tgtkinds .chip{width:170px;height:72px;font-size:20px;letter-spacing:.12em;text-transform:uppercase}
+/* The editor under the four kinds: − value unit +. Same sizes as the age
+   picker so the two read as one family; the unit is its own button, tapped to
+   flip mi/km or AM/PM, the way the owner asked for it. */
+.tgtedit{display:flex;align-items:center;justify-content:center;margin-top:40px;height:110px}
+.tgtval{flex:none;width:300px;height:104px;max-width:none;margin:0 9px;padding:0;
+        border-radius:18px;border:2px solid var(--track-line);
+        background:rgba(22,37,90,.55);color:var(--fg);
+        font-size:72px;font-weight:200;line-height:100px;text-align:center;
+        font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.tgtunit{flex:none;width:120px;height:104px;max-width:none;margin:0 9px;
+         border-radius:18px;border:2px solid var(--accent);color:var(--accent);
+         background:rgba(57,224,255,.10);font-size:28px;letter-spacing:.12em}
+.tgtnote{margin-top:22px;height:28px;font-size:19px;font-weight:300;color:var(--dim)}
 .back{
   position:absolute;left:38px;bottom:40px;width:150px;height:60px;max-width:none;
   font-size:15px;
@@ -872,6 +887,21 @@ button.pulse{animation:pulse .9s ease-out 2}
       <button class="ageskip" id="ageSkip">SKIP</button>
     </div>
 
+    <!-- step 6 (id step5) — a casual run's target. Standard is no target; the
+       other three end the run in the cool-down by themselves. Time and
+       distance only start once the warm-up is over — see RunTarget.kt. -->
+    <div class="step" id="step5">
+      <div class="ask" style="margin-top:0">Run target</div>
+      <div class="tgtkinds" id="tgtKinds"></div>
+      <div class="tgtedit" id="tgtEdit">
+        <button class="agebtn" id="tgtDown">&minus;</button>
+        <div class="tgtval" id="tgtVal">0:30</div>
+        <button class="tgtunit" id="tgtUnit">MI</button>
+        <button class="agebtn" id="tgtUp">+</button>
+      </div>
+      <div class="tgtnote" id="tgtNote"></div>
+    </div>
+
     <!-- No number here. It used to say "2 km/h", which was the old default
        rather than the warm-up speed anybody had set, and metric on a console
        that might be reading miles. -->
@@ -896,8 +926,8 @@ button.pulse{animation:pulse .9s ease-out 2}
        panel allows. -->
   <button class="act left primary" id="btnStart">START</button>
   <div class="strip">
-    <div class="metric"><div class="k">Elapsed</div><div class="v" id="elapsed">0:00</div></div>
-    <div class="metric"><div class="k">Distance</div><div class="v"><span id="distance">0</span><small id="distanceUnit">m</small></div></div>
+    <div class="metric"><div class="k" id="elapsedK">Elapsed</div><div class="v" id="elapsed">0:00</div></div>
+    <div class="metric"><div class="k" id="distanceK">Distance</div><div class="v"><span id="distance">0</span><small id="distanceUnit">m</small></div></div>
     <div class="metric"><div class="k">Calories</div><div class="v"><span id="calories">0</span><small>kcal</small></div></div>
     <!-- The one box that takes a colour: its border is the zone the pulse is
          in. Uncoloured when there is no reading — see renderZones(). -->
@@ -1282,7 +1312,7 @@ function myRoutes(){
    The profile step is one card today. It exists so that adding a second person
    later is a change to this list rather than a change to the flow — though the
    rest of the system is still single-user, so that is all it would be. */
-const STEPS = ['step1','step2','step3','step4'];
+const STEPS = ['step1','step2','step3','step4','step5'];
 let stepNow = 1;
 
 function showStep(n){
@@ -1291,7 +1321,7 @@ function showStep(n){
   $('btnBack').style.display = n > 1 ? 'block' : 'none';
   // BEGIN belongs to the guided picker and nowhere else. The age prompt has
   // its own way out — every button on it starts the walk.
-  $('btnBegin').style.display = n === 3 ? 'block' : 'none';
+  $('btnBegin').style.display = (n === 3 || n === 5) ? 'block' : 'none';
   $('wFoot').style.display = n === 1 ? 'block' : 'none';
   // The interface question belongs with "who is walking", not halfway into
   // choosing a plan.
@@ -1477,8 +1507,127 @@ stepper($('ageUp'),   () => { ageValue = Math.min(100, ageValue + 1); drawAge();
 tap($('ageAccept'), () => answerAge(ageValue, false));
 tap($('ageSkip'), () => answerAge(STRIDE.ASSUMED_AGE, true));
 
+/* --- a casual run's target ------------------------------------------------
+   Standard, Timed (h:mm of moving time), Distance (mi or km), Clock (12-hour
+   end time). Kotlin is only ever sent seconds, metres or an instant; the
+   units and the AM/PM are this screen's business. Held for the page's life,
+   so a second run today starts from the last numbers — but always on
+   Standard, which is what the owner asked to be the default. */
+const TGT_KINDS = [['standard','Standard'],['time','Timed'],['distance','Distance'],['clock','Clock']];
+let tgtKind = 'standard';
+let tgtMinutes = 30;               // Timed, moving minutes after the warm-up
+let tgtDist = 2.0;                 // Distance, in tgtDistUnit
+let tgtDistUnit = null;            // 'mi' | 'km'; null → the console's unit, set on first draw
+let tgtClockMin = null;            // Clock, minute of the day 0..1439; null → set on first draw
+
+function pad2(n){ return (n < 10 ? '0' : '') + n; }
+
+function clockDefault(){
+  // Half an hour out, on the next five minutes: near enough to be the usual
+  // answer, and AM/PM falls out of the current time as the owner asked.
+  const d = new Date(Date.now() + 30 * 60000);
+  return (d.getHours() * 60 + Math.ceil(d.getMinutes() / 5) * 5) % 1440;
+}
+
+/** The next time the clock shows tgtClockMin — today, or tomorrow if passed. */
+function clockEnd(){
+  const now = new Date();
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(),
+                       Math.floor(tgtClockMin / 60), tgtClockMin % 60, 0, 0);
+  if (end.getTime() <= now.getTime()) end.setDate(end.getDate() + 1);
+  return end.getTime();
+}
+
+function clockLabel(min){
+  const h24 = Math.floor(min / 60), h12 = (h24 % 12) || 12;
+  return { text: pad2(h12) + ':' + pad2(min % 60), pm: h24 >= 12 };
+}
+
+function targetToSend(){
+  switch (tgtKind){
+    case 'time':     return { kind: 'time', value: tgtMinutes * 60 };
+    case 'distance': return { kind: 'distance',
+                              value: tgtDist * (tgtDistUnit === 'mi' ? 1609.344 : 1000) };
+    case 'clock':    return { kind: 'clock', value: clockEnd() };
+    default:         return null;
+  }
+}
+
+function drawTarget(){
+  if (tgtDistUnit === null) tgtDistUnit = IMPERIAL ? 'mi' : 'km';
+  if (tgtClockMin === null) tgtClockMin = clockDefault();
+  const kinds = $('tgtKinds');
+  kinds.innerHTML = '';
+  TGT_KINDS.forEach(k => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (k[0] === tgtKind ? ' on' : '');
+    b.textContent = k[1];
+    tap(b, () => { tgtKind = k[0]; drawTarget(); });
+    kinds.appendChild(b);
+  });
+  $('tgtEdit').style.visibility = tgtKind === 'standard' ? 'hidden' : 'visible';
+  $('tgtUnit').style.display = tgtKind === 'time' ? 'none' : 'block';
+  let note = '';
+  switch (tgtKind){
+    case 'standard':
+      note = 'An ordinary run — it goes on until you press COOL DOWN.';
+      break;
+    case 'time':
+      $('tgtVal').textContent = pad2(Math.floor(tgtMinutes / 60)) + ':' + pad2(tgtMinutes % 60);
+      note = 'h:mm after the warm-up, pauses not counted — then the cool-down.';
+      break;
+    case 'distance': {
+      $('tgtVal').textContent = (tgtDist < 10 ? '0' : '') + tgtDist.toFixed(2);
+      $('tgtUnit').textContent = tgtDistUnit.toUpperCase();
+      // The run is shown in the console's unit whatever was typed here.
+      const shown = IMPERIAL ? 'mi' : 'km';
+      note = 'Counted from the end of the warm-up' + (tgtDistUnit === shown ? '.' :
+        ' — shown on the run as ' +
+        (tgtDist * (tgtDistUnit === 'mi' ? 1.609344 : 1 / 1.609344)).toFixed(2) + ' ' + shown + '.');
+      break;
+    }
+    case 'clock': {
+      const c = clockLabel(tgtClockMin);
+      $('tgtVal').textContent = c.text;
+      $('tgtUnit').textContent = c.pm ? 'PM' : 'AM';
+      const left = Math.round((clockEnd() - Date.now()) / 60000);
+      note = 'Cool-down starts at that time — in ' +
+        (left >= 60 ? Math.floor(left / 60) + ' h ' : '') + (left % 60) + ' min.';
+      break;
+    }
+  }
+  $('tgtNote').textContent = note;
+}
+
+/* One stepper pair for all three. A tap is fine, a hold is coarse — the
+   shared stepper accelerates. */
+function stepTarget(dir, big){
+  switch (tgtKind){
+    case 'time':
+      tgtMinutes = Math.max(1, Math.min(12 * 60, tgtMinutes + dir * (big ? 5 : 1)));
+      break;
+    case 'distance':
+      tgtDist = Math.max(0.05, Math.min(99.95,
+        Math.round((tgtDist + dir * (big ? 0.25 : 0.05)) * 100) / 100));
+      break;
+    case 'clock':
+      // Round the day, so stepping past 11:59 turns AM into PM by itself.
+      tgtClockMin = ((tgtClockMin + dir * (big ? 5 : 1)) % 1440 + 1440) % 1440;
+      break;
+  }
+  drawTarget();
+}
+stepper($('tgtDown'), big => stepTarget(-1, big), false, true);
+stepper($('tgtUp'),   big => stepTarget(+1, big), false, true);
+tap($('tgtUnit'), () => {
+  if (tgtKind === 'distance') tgtDistUnit = tgtDistUnit === 'mi' ? 'km' : 'mi';
+  else if (tgtKind === 'clock') tgtClockMin = (tgtClockMin + 720) % 1440;
+  drawTarget();
+});
+
 buildPeople();
-tap($('pickCasual'), () => armWalk(() => Stride.choose()));
+tap($('pickCasual'), () => { planMode = 'casual'; tgtKind = 'standard';
+                             drawTarget(); showStep(5); });
 tap($('pickGuided'), () => { planMode = 'shapes'; chosenRoute = null; chosenLoop = false;
                              buildGuidedStep(); showStep(3); });
 tap($('pickRoutes'), () => { planMode = 'routes'; buildGuidedStep(); showStep(3); });
@@ -1486,6 +1635,8 @@ tap($('btnBack'), () => {
   // From the age prompt, back to whichever step pushed it — and drop the
   // pending walk, or BACK would arm the belt on the way past.
   if (stepNow === 4) { armPending = null; showStep(ageFrom); return; }
+  // The target step sits after Casual, not after the age prompt.
+  if (stepNow === 5) { showStep(2); return; }
   showStep(Math.max(1, stepNow - 1));
 });
 /* Tapping the suggestion takes it. Accepting the coach's number used to
@@ -1504,6 +1655,14 @@ tap($('rmapBtn'), () => {
 });
 
 tap($('btnBegin'), () => armWalk(() => {
+  if (planMode === 'casual') {
+    // choose() first: it clears any old target, then this one is set on the
+    // run it has just started. Standard sends nothing — an ordinary run.
+    Stride.choose();
+    const t = targetToSend();
+    if (t) Stride.chooseTarget(t.kind, t.value);
+    return;
+  }
   // A route carries its own length, so it never takes a duration.
   if (planMode === 'routes') { if (chosenRoute) Stride.chooseRoute(chosenRoute, chosenLoop); }
   else Stride.chooseGuided(chosenShape, chosenMinutes);
@@ -2594,8 +2753,18 @@ window.render = function(s){
   $('speedTarget').textContent   = displaySpeed(s.targetSpeed == null ? 0 : s.targetSpeed, imperial);
   $('inclineTarget').textContent = (s.targetIncline == null ? 0 : s.targetIncline).toFixed(1);
 
-  $('elapsed').textContent  = mmss(s.elapsed == null ? 0 : s.elapsed);
-  $('distance').textContent = displayCovered(s.distance == null ? 0 : s.distance, imperial);
+  /* A targeted casual run counts down in the box that would count up:
+     Remaining for time and clock, To go for distance, always in the console's
+     own unit. Kotlin holds time and distance at the full target through the
+     warm-up — see RunTarget.kt — so the number only moves once the run does. */
+  const tk = s.target || '';
+  const byTime = tk === 'time' || tk === 'clock';
+  $('elapsedK').textContent  = byTime ? 'Remaining' : 'Elapsed';
+  $('distanceK').textContent = tk === 'distance' ? 'To go' : 'Distance';
+  $('elapsed').textContent  = mmss(byTime ? s.targetLeft
+                                          : (s.elapsed == null ? 0 : s.elapsed));
+  $('distance').textContent = displayCovered(tk === 'distance' ? (s.targetLeft || 0)
+                                          : (s.distance == null ? 0 : s.distance), imperial);
   $('calories').textContent = nf(s.calories == null ? 0 : s.calories);
   $('pulse').textContent    = s.pulse ? s.pulse : '—';
   renderZones(s);

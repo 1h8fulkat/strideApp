@@ -294,6 +294,15 @@ data class Snapshot(
     val summaryLine: String = "",
     /** Plan time wrapped into the current lap. Equals elapsed unless looping. */
     val planElapsed: Double = 0.0,
+    /** A casual run's target — "time", "distance" or "clock" — or "" for none,
+     *  and also "" once it has been met (RESUME past it runs on open). */
+    val target: String = "",
+    /** Seconds (time, clock) or metres (distance) still to go. */
+    val targetLeft: Double = 0.0,
+    /** The whole target in the same units, for a progress bar. */
+    val targetTotal: Double = 0.0,
+    /** True until the warm-up ends: time and distance have not started. */
+    val targetWaiting: Boolean = false,
     /** Which lap of an open-ended circuit; 1 for an ordinary walk. */
     val planLap: Int = 1,
     /** True when the route is a circuit with no end but STOP. */
@@ -436,6 +445,10 @@ data class Snapshot(
         append("\"planPeakIncline\":${"%.1f".format(planPeakIncline)},")
         append("\"summaryLine\":\"${esc(summaryLine)}\",")
         append("\"planElapsed\":${"%.0f".format(planElapsed)},")
+        append("\"target\":\"${esc(target)}\",")
+        append("\"targetLeft\":${"%.0f".format(targetLeft)},")
+        append("\"targetTotal\":${"%.0f".format(targetTotal)},")
+        append("\"targetWaiting\":$targetWaiting,")
         append("\"planLap\":$planLap,")
         append("\"planLoops\":$planLoops,")
         append("\"suggestPace\":${"%.1f".format(suggestPace)},")

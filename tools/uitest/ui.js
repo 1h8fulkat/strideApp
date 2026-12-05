@@ -1078,6 +1078,97 @@ JSDOM.fromFile(path, {
   });
   w.STRIDE.resetDerived();
 
+  /* ---- a casual run's Target step (run-targets, Dec 2026) -----------------
+     Casual no longer starts the belt on the tap: it opens the Target step,
+     which defaults to Standard and sends exactly what Casual always did. The
+     other three add one chooseTarget() *after* choose() — choose() clears any
+     old target, so the order is the contract. A recording bridge stands in
+     for the real one, with zones present so the age prompt stays out of it. */
+  {
+    const real = w.Stride, calls = [];
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (k === 'hrZones') return () => '{"floors":[60,119,131,143,154,166]}';
+      if (k === 'choose' || k === 'chooseTarget')
+        return (...a) => calls.push(k + (a.length ? '(' + a.join(',') + ')' : ''));
+      return real[k];
+    }});
+    const $ = id => w.document.getElementById(id);
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    const kind = label => Array.prototype.find.call($('tgtKinds').children,
+      b => b.textContent === label);
+    const shown = () => STEPS_ON();
+    const STEPS_ON = () => ['step1','step2','step3','step4','step5']
+      .filter(id => $(id).classList.contains('on')).join(',');
+
+    click($('pickCasual'));
+    check('Casual opens the Target step instead of starting the belt', () =>
+      shown() === 'step5' && !calls.length && $('btnBegin').style.display === 'block'
+        ? 'step5, BEGIN shown, nothing sent' : '!' + shown() + ' calls=' + calls);
+    check('and it starts on Standard', () =>
+      kind('Standard').classList.contains('on') ? 'Standard' : '!not Standard');
+    click($('btnBegin'));
+    check('Standard sends what Casual always did', () =>
+      calls.join(';') === 'choose' ? 'choose()' : '!' + calls.join(';'));
+
+    calls.length = 0;
+    click($('pickCasual'));
+    click(kind('Timed'));
+    // One tap on − from 0:30: a tap is the fine step.
+    $('tgtDown').dispatchEvent(new w.MouseEvent('mousedown'));
+    $('tgtDown').dispatchEvent(new w.MouseEvent('mouseup'));
+    check('Timed reads h:mm', () =>
+      $('tgtVal').textContent === '00:29' ? '00:29' : '!' + $('tgtVal').textContent);
+    click($('btnBegin'));
+    check('Timed sends seconds after choose()', () =>
+      calls.join(';') === 'choose;chooseTarget(time,1740)' ? calls.join(';') : '!' + calls.join(';'));
+
+    calls.length = 0;
+    click($('pickCasual'));
+    click(kind('Distance'));
+    const u0 = $('tgtUnit').textContent;
+    click($('tgtUnit'));
+    check('the unit flips on a tap', () =>
+      $('tgtUnit').textContent !== u0 ? u0 + '→' + $('tgtUnit').textContent : '!stuck on ' + u0);
+    if ($('tgtUnit').textContent !== 'KM') click($('tgtUnit'));
+    click($('btnBegin'));
+    check('Distance in km goes over as metres', () =>
+      calls.join(';') === 'choose;chooseTarget(distance,2000)' ? calls.join(';') : '!' + calls.join(';'));
+
+    calls.length = 0;
+    click($('pickCasual'));
+    click(kind('Clock'));
+    const before = $('tgtUnit').textContent;
+    click($('tgtUnit'));
+    check('AM/PM flips on a tap', () =>
+      $('tgtUnit').textContent !== before ? before + '→' + $('tgtUnit').textContent : '!stuck');
+    click($('btnBegin'));
+    check('Clock goes over as a future instant within a day', () => {
+      const m = /^choose;chooseTarget\(clock,(\d+)\)$/.exec(calls.join(';'));
+      const dt = m ? +m[1] - Date.now() : NaN;
+      return dt > 0 && dt <= 864e5 ? 'in ' + Math.round(dt / 60000) + ' min' : '!' + calls.join(';');
+    });
+
+    click($('pickCasual'));
+    click($('btnBack'));
+    check('BACK from Target returns to Casual/Guided', () =>
+      shown() === 'step2' ? 'step2' : '!' + shown());
+
+    // The HUD: counting down in the boxes that would count up.
+    w.render({ ...frame(500, 300), target: 'time', targetLeft: 1500, targetTotal: 1800 });
+    check('a timed run shows Remaining', () =>
+      $('elapsedK').textContent === 'Remaining' && $('elapsed').textContent === '25:00'
+        ? 'Remaining 25:00' : '!' + $('elapsedK').textContent + ' ' + $('elapsed').textContent);
+    w.render({ ...frame(500, 300), target: 'distance', targetLeft: 4000, targetTotal: 5000 });
+    check('a distance run shows To go', () =>
+      $('distanceK').textContent === 'To go' && $('elapsedK').textContent === 'Elapsed'
+        ? 'To go ' + $('distance').textContent : '!' + $('distanceK').textContent);
+    w.render({ ...frame(500, 300) });
+    check('a standard run is unchanged', () =>
+      $('elapsedK').textContent === 'Elapsed' && $('distanceK').textContent === 'Distance'
+        ? 'Elapsed / Distance' : '!' + $('elapsedK').textContent + '/' + $('distanceK').textContent);
+    w.Stride = real;
+  }
+
   if (errors.length) { console.log('\nUNCAUGHT:'); errors.forEach(e=>console.log('  '+e)); }
   console.log(fails.length || errors.length ? '\nFAILURES: ' + (fails.join(', ') || '(uncaught errors)') : '\nall checks passed');
   process.exit(fails.length || errors.length ? 1 : 0);

@@ -684,6 +684,22 @@ class MainActivity : Activity() {
      */
     @Volatile private var planFinished = false
 
+    /**
+     * A casual run's Target, or null for a standard one — see [RunTarget].
+     * Set by [Bridge.chooseTarget] straight after [Bridge.choose]; dropped by
+     * [clearPlan] and by the other two ways of starting a walk.
+     */
+    @Volatile private var runTarget: RunTarget? = null
+    /** Moving seconds and metres at the moment the warm-up ended. NaN until it
+     *  has, which is how the target knows it is still warming up. */
+    @Volatile private var targetBaseSec = Double.NaN
+    @Volatile private var targetBaseM = Double.NaN
+    /** Wall clock when the target was set, for a clock target's progress bar. */
+    @Volatile private var targetArmedAt = 0L
+    /** Met once and gone: RESUME out of the cool-down it started runs on open,
+     *  the way it does past the end of a plan or a route. */
+    @Volatile private var targetReached = false
+
     @Volatile private var planSteps: List<Plan.Step> = emptyList()
     @Volatile private var stepIndex = -1
 
@@ -1094,6 +1110,39 @@ class MainActivity : Activity() {
         }
 
         /**
+         * A target for the casual run [choose] has just started — the page
+         * calls the two back to back. [choose] clears any old target first,
+         * so a run picked as "standard" never inherits the last one.
+         *
+         * @param kind   "time", "distance" or "clock"
+         * @param value  seconds of moving time, metres, or the wall-clock end
+         *               in epoch ms. The page converts mi/km and 12-hour time;
+         *               Kotlin only ever sees seconds, metres and instants.
+         */
+        @JavascriptInterface fun chooseTarget(kind: String, value: Double) {
+            if (dmk || workout != WORKOUT || route != null || planSteps.isNotEmpty()) return
+            val now = System.currentTimeMillis()
+            val t = RunTarget.parse(kind, value, now) ?: run {
+                Log.w(TAG, "target: ignoring $kind=$value")
+                return
+            }
+            runTarget = t
+            targetArmedAt = now
+            targetReached = false
+            targetBaseSec = Double.NaN
+            targetBaseM = Double.NaN
+            // A warm-up already skipped by the time this lands (it cannot be,
+            // the page calls straight after choose — but a direct ACTIVE start
+            // must still count from somewhere).
+            if (session == Session.ACTIVE) {
+                targetBaseSec = elapsedSec()
+                targetBaseM = sessionDistance
+            }
+            Log.i(TAG, "target: ${t.describe(cfg.metric())} set")
+            repaint()
+        }
+
+        /**
          * Start a guided walk.
          *
          * Goes straight to ACTIVE rather than through the two-minute WARMUP
@@ -1121,6 +1170,7 @@ class MainActivity : Activity() {
                 Log.w(TAG, "no such template: $templateId")
                 return
             }
+            clearTarget()
             planLoops = minutes <= 0
             planLap = 1
             planElapsed = 0.0
@@ -1206,6 +1256,7 @@ class MainActivity : Activity() {
             }
             val r = if (loop) found.outAndBack() else found
 
+            clearTarget()
             route = r
             routeLooped = loop
             planLoops = false
@@ -2667,7 +2718,41 @@ class MainActivity : Activity() {
         return if (planLoops) steps.firstOrNull() else null
     }
 
+    private fun clearTarget() {
+        runTarget = null
+        targetBaseSec = Double.NaN
+        targetBaseM = Double.NaN
+        targetArmedAt = 0L
+        targetReached = false
+    }
+
+    /** Moving seconds since the warm-up ended, or null while still in it. */
+    private fun targetWorkSec(): Double? =
+        if (targetBaseSec.isNaN()) null else (elapsedSec() - targetBaseSec).coerceAtLeast(0.0)
+
+    /** Metres since the warm-up ended, or null while still in it. */
+    private fun targetWorkM(): Double? =
+        if (targetBaseM.isNaN()) null else (sessionDistance - targetBaseM).coerceAtLeast(0.0)
+
+    /**
+     * Ends a targeted run in the cool-down when the target is met.
+     *
+     * Called in WARMUP as well as ACTIVE, but [RunTarget.reached] never lets
+     * time or distance fire from a warm-up — only the clock, which cannot wait.
+     * Not called paused: a clock that passes during a pause ends the run the
+     * moment RESUME puts it back on the belt, which is the honest reading of
+     * "until 7:30".
+     */
+    private fun targetTick() {
+        val t = runTarget ?: return
+        if (targetReached) return
+        if (!t.reached(targetWorkSec(), targetWorkM(), System.currentTimeMillis())) return
+        targetReached = true
+        beginCooldown("target reached: ${t.describe(cfg.metric())}")
+    }
+
     private fun clearPlan() {
+        clearTarget()
         route = null
         routeLooped = false
         planFinished = false
@@ -3288,6 +3373,17 @@ class MainActivity : Activity() {
             Log.i(TAG, "$how - warm-up was ${"%.0f".format(elapsedSec())} s and " +
                     "${"%.0f".format(sessionDistance)} m; the workout starts from zero")
             resetSession()
+        }
+        // The run target starts counting here and nowhere earlier — after the
+        // reset, so with "carry the warm-up" on the warm-up's minutes and
+        // metres are subtracted rather than counted. Once only: a cool-down
+        // that interrupted the warm-up and was RESUMEd back into it comes
+        // through here again, and the line must not move.
+        if (runTarget != null && targetBaseSec.isNaN()) {
+            targetBaseSec = elapsedSec()
+            targetBaseM = sessionDistance
+            Log.i(TAG, "target: counting from here (${"%.0f".format(targetBaseSec)} s, " +
+                    "${"%.0f".format(targetBaseM)} m carried)")
         }
     }
 
@@ -4104,6 +4200,8 @@ class MainActivity : Activity() {
             // A route is ground, not a timetable — see routeTick.
             if (route != null) routeTick(sessionDistance) else planTick(elapsedNow)
         }
+        // A casual run's target. WARMUP too, for the clock — see targetTick.
+        if (session == Session.ACTIVE || session == Session.WARMUP) targetTick()
 
         // After the plan, so that on a guided walk the deck has already been
         // asked for this frame and driveZone sees the pendingWrite it must not
@@ -4502,7 +4600,22 @@ class MainActivity : Activity() {
             phaseLeft = phaseLeftSec(),
             phaseTotal = phaseTotalMs / 1000.0,
             ramping = rampReason,
-        ))
+        ).withTarget())
+    }
+
+    /** The run target's countdown, onto the frame the HUD draws. */
+    private fun Snapshot.withTarget(): Snapshot {
+        val t = runTarget
+        if (t == null || targetReached) return this
+        val now = System.currentTimeMillis()
+        val sec = targetWorkSec()
+        val m = targetWorkM()
+        return copy(
+            target = t.kind.id,
+            targetLeft = t.left(sec, m, now),
+            targetTotal = t.total(targetArmedAt),
+            targetWaiting = t.kind != RunTarget.Kind.CLOCK && sec == null,
+        )
     }
 
     private fun resolveDeviceId(): Boolean {
