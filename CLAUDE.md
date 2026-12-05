@@ -2,6 +2,18 @@
 
 ## Active work
 
+**Branch `run-extras`** (off `hr-predictive-zones` at `4ea160d`, 4 Dec 2026) —
+four owner-requested extras built beside the phased work, touching no zone
+or model code: the cool-down overlay shows the current pulse; the summary and
+History report the run **without the cool-down** (`RunTotals`, frozen in
+`beginCooldown`, dropped by RESUME); the summary adds Avg HR and Climb in feet;
+Home Assistant gets entities for pace, avg/max speed and incline, climb, zone,
+predicted pulse, and a retained per-run record at `stride/person/<id>/last_run`
+("Last Run" timestamp sensor whose attributes are the whole run). Live
+`distance`/`calories` stay cumulative on purpose — they are `total_increasing`.
+**Merge it into `hr-predictive-zones` before that branch's next deploy**, or the
+deploy drops these features from the console.
+
 **Branch `hr-predictive-zones`** (off `heart-rate-zones` at `df20a1a`) —
 replaces the reactive zone-targeting decision with a predictive one driven by
 a per-walker heart-rate model learned on the console from every run. Started

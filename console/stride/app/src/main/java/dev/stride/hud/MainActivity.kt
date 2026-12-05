@@ -981,6 +981,33 @@ class MainActivity : Activity() {
     @Volatile private var climbM = 0.0
     @Volatile private var lastClimbMetres = 0.0
 
+    /**
+     * The workout's totals at the instant the cool-down began, or null when
+     * there has been no cool-down (or RESUME took it back). What the summary
+     * and History report — see [RunTotals] for why the live figures are left
+     * alone.
+     */
+    @Volatile private var runTotals: RunTotals? = null
+
+    /** Everything so far, cool-down included. */
+    private fun liveTotals() = RunTotals(
+        elapsed = elapsedSec(),
+        distance = sessionDistance,
+        calories = sessionCalories,
+        climbM = climbM,
+        avgSpeed = avgPace(),
+        maxSpeed = maxSpeed,
+        avgIncline = if (climbingFrames > 0) inclineSum / climbingFrames else 0.0,
+        maxIncline = maxIncline,
+        avgPulse = avgPulseNow(),
+        maxPulse = maxPulse,
+        zoneSecs = if (walkerHrMax > 0) zoneSecs.map { Math.round(it).toInt() }
+                   else emptyList(),
+    )
+
+    /** The workout without its cool-down. */
+    private fun runOnly() = runTotals ?: liveTotals()
+
     /** Set once when the belt stops, so the summary screen can show it. */
     @Volatile private var earned: List<String> = emptyList()
     @Volatile private var sessionStartedAt = 0L
@@ -1284,6 +1311,9 @@ class MainActivity : Activity() {
             // already handles both.
             if (session != Session.PAUSED && session != Session.COOLDOWN) return
             val fromCooldown = session == Session.COOLDOWN
+            // Changed their mind about finishing: the cool-down so far becomes
+            // part of the workout, and the next one freezes afresh.
+            if (fromCooldown) runTotals = null
             val now = SystemClock.elapsedRealtime()
             /*
              * Back into the warm-up, with what was left of it, if that is what
@@ -2563,6 +2593,13 @@ class MainActivity : Activity() {
      * from it.
      */
     private fun finishWorkout() {
+        // Taken before the clock is banked below: elapsedSec() and avgPace()
+        // add the live stretch while the session is still moving, so reading
+        // them after the bank would count that stretch twice. Pinned into
+        // runTotals so every summary frame shows the same figures.
+        val whole = liveTotals()
+        val run = runTotals ?: whole
+        runTotals = run
         if (Session.isMoving(session)) {
             accumulatedMs += SystemClock.elapsedRealtime() - activeSince
         }
@@ -2572,23 +2609,27 @@ class MainActivity : Activity() {
         pausedKph = 0.0
         Log.i(TAG, "workout ended: ${"%.0f".format(sessionDistance)} m in " +
                 "${accumulatedMs / 1000} s, ${"%.0f".format(sessionCalories)} kcal" +
-                if (pulseSamples > 0) ", hr ${avgPulseNow()}/${maxPulse}" else "")
+                (if (pulseSamples > 0) ", hr ${avgPulseNow()}/${maxPulse}" else "") +
+                "; without the cool-down ${"%.0f".format(run.distance)} m in " +
+                "${"%.0f".format(run.elapsed)} s, climb ${"%.1f".format(run.climbM)} m" +
+                (if (run.avgPulse > 0) ", hr ${run.avgPulse}/${run.maxPulse}" else ""))
         // Recorded before the screen draws, so the summary can show what this
         // walk beat. Guests are summarised and forgotten — see History.record.
         earned = history.record(History.Walk(
             who = walker,
             startedAt = sessionStartWall(),
-            elapsed = accumulatedMs / 1000.0,
-            distance = sessionDistance,
-            calories = sessionCalories,
-            climbM = climbM,
-            avgSpeed = avgPace(),
-            maxSpeed = maxSpeed,
-            maxIncline = maxIncline,
-            avgPulse = avgPulseNow(),
-            maxPulse = maxPulse,
+            elapsed = run.elapsed,
+            distance = run.distance,
+            calories = run.calories,
+            climbM = run.climbM,
+            avgSpeed = run.avgSpeed,
+            maxSpeed = run.maxSpeed,
+            maxIncline = run.maxIncline,
+            avgPulse = run.avgPulse,
+            maxPulse = run.maxPulse,
             plan = planName,
         ))
+        publishLastRun(run, whole)
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
         // Park the deck and the fan, then put the stop in front of them.
         // parkDeckAndFan queues the grade; stopBelt replaces that queue, which
@@ -3167,6 +3208,10 @@ class MainActivity : Activity() {
         // The other two callers are always ACTIVE, so for them this is the
         // else branch and a no-op.
         holdWarmup()
+        // Frozen before anything below changes the session or restarts the
+        // clock: out of a pause elapsedSec() is still the held figure. Kept if
+        // already set — a second COOL DOWN path must not move the line.
+        if (runTotals == null) runTotals = liveTotals()
         val now = SystemClock.elapsedRealtime()
         // Coming out of a pause the clock is already stopped; restart it so
         // the cool-down is counted like any other part of the workout.
@@ -3290,6 +3335,7 @@ class MainActivity : Activity() {
         hrModelMerged = false
         climbM = 0.0
         lastClimbMetres = 0.0
+        runTotals = null
         earned = emptyList()
         sessionStartedAt = System.currentTimeMillis()
         sessionStartedUptime = SystemClock.elapsedRealtime()
@@ -3320,6 +3366,45 @@ class MainActivity : Activity() {
      * reporting a number that is wrong. Same rule as everywhere else here:
      * withhold rather than caption.
      */
+    /**
+     * One finished run to Home Assistant, as `stride/person/<id>/last_run`.
+     *
+     * Same rule as the per-person state topic: named walkers who have
+     * publishing switched on, never a guest. Written after History so the
+     * figures are exactly the ones saved on the console.
+     */
+    private fun publishLastRun(run: RunTotals, whole: RunTotals) {
+        val person = cfg.person(walker)?.takeIf { it.publish } ?: return
+        // A walk wholly inside the boot-before-NTP window has no true end time,
+        // and HA's timestamp sensor would file it under 2010. Withheld rather
+        // than misdated — the same rule as sessionStartWall.
+        if (System.currentTimeMillis() < SANE_EPOCH_MS) {
+            Log.i(TAG, "mqtt: last run not published — clock not yet set")
+            return
+        }
+        val iso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US)
+        val started = sessionStartWall()
+        val payload = RunTotals.lastRunJson(
+            run = run,
+            session = whole,
+            who = person.name,
+            haPerson = person.haPerson,
+            startedAt = if (started > 0L) iso.format(java.util.Date(started)) else "",
+            endedAt = iso.format(java.util.Date()),
+            plan = planName,
+            workout = workout,
+            units = cfg.units(),
+            zoneTarget = zoneTarget,
+            hrMax = walkerHrMax,
+        )
+        try {
+            mqtt.publishLastRun(person, payload)
+            Log.i(TAG, "mqtt: last run published for ${person.name}")
+        } catch (e: Exception) {
+            Log.w(TAG, "mqtt: last run not published: ${e.message}")
+        }
+    }
+
     private fun sessionStartWall(): Long {
         if (sessionStartedAt <= 0L || sessionStartedUptime <= 0L) return 0L
         val ran = SystemClock.elapsedRealtime() - sessionStartedUptime
@@ -4088,6 +4173,8 @@ class MainActivity : Activity() {
             zoneFrom = bandNow?.first ?: 0,
             zoneTo = bandNow?.last ?: 0,
             achievements = earned,
+            climbM = climbM,
+            run = runOnly(),
             who = walker,
             whoId = cfg.person(walker)?.id ?: "",
             plan = planName,

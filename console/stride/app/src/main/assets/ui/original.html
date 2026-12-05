@@ -465,6 +465,13 @@ button.pulse{animation:pulse .9s ease-out 2}
 .overlay h1{font-size:52px;font-weight:200;letter-spacing:.02em}
 .overlay p{margin-top:14px;color:var(--ink-dim);font-size:20px}
 .overlay .row{margin-top:46px;display:flex;justify-content:center}
+/* The pulse during a cool-down, asked for by the owner on 4 Dec 2026 — the
+   overlay covers the HUD's own readout, and watching the heart come down is
+   the point of cooling down. Bordered in the zone colour like #pulseBox. */
+.cdpulse{display:none;margin-top:24px;padding:6px 36px;border:3px solid transparent;
+  border-radius:24px;font-size:84px;font-weight:200;line-height:1.1;font-variant-numeric:tabular-nums}
+.cdpulse.show{display:block}
+.cdpulse small{font-size:22px;color:var(--ink-dim);margin-left:6px}
 .overlay .row button{flex:none;width:250px;max-width:none;height:92px;font-size:20px;margin:0 16px}
 #dmk h1{color:var(--alert)}
 /* Louder than the safety-key overlay on purpose: that one reports something
@@ -502,17 +509,19 @@ button.pulse{animation:pulse .9s ease-out 2}
 }
 .summary .head{font-size:56px;font-weight:200}
 .summary .sub{margin-top:12px;font-size:20px;color:var(--ink-dim);letter-spacing:.14em;text-transform:uppercase}
-.cards{margin-top:52px;display:flex;justify-content:center}
+/* Two rows of four since the summary grew Avg HR and Climb (4 Dec 2026):
+   eight across would need cards too narrow for "12.4" at 40px. flex-wrap, not
+   grid or gap, for Chromium 51; the fixed width is what makes it wrap at four. */
+.cards{margin-top:36px;display:flex;flex-wrap:wrap;justify-content:center;width:840px}
 .card{
-  /* Six of these have to fit 1280px with room to breathe at both ends. */
-  flex:none;width:178px;margin:0 8px;padding:26px 0;
+  flex:none;width:178px;margin:8px;padding:22px 0;
   background:rgba(22,37,90,.4);border:2px solid var(--track-line);border-radius:26px;
   display:flex;flex-direction:column;align-items:center;
 }
 .card .k{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint)}
 .card .v{margin-top:12px;font-size:40px;font-weight:300;font-variant-numeric:tabular-nums}
 .card .v small{font-size:15px;color:var(--ink-dim);margin-left:3px}
-.summary .done{margin-top:52px}
+.summary .done{margin-top:36px}
 .summary .done button{width:280px;max-width:none;height:88px;font-size:19px}
 
 /* ---- coach ribbon -------------------------------------------------------
@@ -1066,6 +1075,8 @@ button.pulse{animation:pulse .9s ease-out 2}
       <div class="card"><div class="k">Avg speed</div><div class="v"><span id="sumAvg">0.0</span><small id="sumSpeedUnit">km/h</small></div></div>
       <div class="card"><div class="k">Max speed</div><div class="v"><span id="sumMax">0.0</span><small id="sumMaxSpeedUnit">km/h</small></div></div>
       <div class="card"><div class="k">Avg incline</div><div class="v"><span id="sumInc">0.0</span><small>%</small></div></div>
+      <div class="card"><div class="k">Avg HR</div><div class="v"><span id="sumHr">—</span><small>bpm</small></div></div>
+      <div class="card"><div class="k">Climb</div><div class="v"><span id="sumClimb">0</span><small>ft</small></div></div>
     </div>
     <div class="done"><button class="primary" id="btnDone">DONE</button></div>
   </div>
@@ -1077,6 +1088,7 @@ button.pulse{animation:pulse .9s ease-out 2}
      title and the line under it say which. -->
 <div class="overlay" id="confirm">
   <h1 id="confirmTitle">Workout paused</h1>
+  <div class="cdpulse" id="cdPulse"><span id="cdPulseV">—</span><small>bpm</small></div>
   <!-- Says where you are, not just that you stopped. Someone coming back to a
        paused console after answering the door wants the walk located again.
        During a cool-down it is the countdown instead — that is the one number
@@ -2607,6 +2619,18 @@ window.render = function(s){
   [...$('fanmenu').querySelectorAll('button')]
     .forEach(b => b.classList.toggle('on', parseInt(b.dataset.fan, 10) === fan));
 
+  const cooling = mode === 'cooldown';
+  $('cdPulse').classList.toggle('show', cooling);
+  if (cooling){
+    const cz = s.zone == null ? -1 : s.zone;
+    $('cdPulseV').textContent = s.pulse ? s.pulse : '—';
+    /* Same rule as #pulseBox in renderZones: the frame's zone, and no colour
+       at all without a reading. */
+    $('cdPulse').style.borderColor =
+      ((s.zoneFloors || []).length > 5 && s.pulse && cz >= 0)
+        ? STRIDE.ZONES[cz].colour : 'transparent';
+  }
+
   if (mode === 'cooldown'){
     $('confirmTitle').textContent = 'Cool down';
     $('pausedWhere').textContent = [
@@ -2787,12 +2811,20 @@ function renderSummary(s){
   $('sumHead').textContent = walker ? ('Nice work, ' + walker) : 'Nice work';
   $('sumCoach').textContent = s.summaryLine || '';
   $('sumSub').textContent  = kind + ' complete';
-  $('sumTime').textContent = mmss(s.elapsed == null ? 0 : s.elapsed);
-  $('sumDist').textContent = displayCovered(s.distance == null ? 0 : s.distance, IMPERIAL);
-  $('sumCal').textContent  = nf(s.calories == null ? 0 : s.calories);
-  $('sumAvg').textContent  = displaySpeed(s.avgSpeed == null ? 0 : s.avgSpeed, IMPERIAL);
-  $('sumMax').textContent  = displaySpeed(s.maxSpeed == null ? 0 : s.maxSpeed, IMPERIAL);
-  $('sumInc').textContent  = (s.avgIncline == null ? 0 : s.avgIncline).toFixed(1);
+  /* The workout without its cool-down (4 Dec 2026, the owner's request):
+     Kotlin freezes `run` when the cool-down begins. The top-level fields keep
+     counting through it and stay the fallback for a frame without `run`. */
+  const r = s.run || s;
+  const num = v => (v == null ? 0 : v);
+  $('sumTime').textContent = mmss(num(r.elapsed));
+  $('sumDist').textContent = displayCovered(num(r.distance), IMPERIAL);
+  $('sumCal').textContent  = nf(num(r.calories));
+  $('sumAvg').textContent  = displaySpeed(num(r.avgSpeed), IMPERIAL);
+  $('sumMax').textContent  = displaySpeed(num(r.maxSpeed), IMPERIAL);
+  $('sumInc').textContent  = num(r.avgIncline).toFixed(1);
+  $('sumHr').textContent   = r.avgPulse ? r.avgPulse : '—';
+  /* Feet, whatever the units setting — asked for that way. */
+  $('sumClimb').textContent = displayClimb(num(r.climbM), true);
 }
 
 /* --- clock --------------------------------------------------------------- */

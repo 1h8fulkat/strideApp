@@ -315,6 +315,15 @@ data class Snapshot(
     val boardLocked: Boolean = false,
     /** User-facing distance and speed units; treadmill protocol stays metric. */
     val units: String = "km",
+    /** Metres climbed so far, ascent only — the live figure, cool-down and all. */
+    val climbM: Double = 0.0,
+    /**
+     * The workout without its cool-down: frozen when the cool-down began, or
+     * the live totals when there has not been one. The summary screen and
+     * History use this — see [RunTotals]. Null only in frames built before a
+     * session exists.
+     */
+    val run: RunTotals? = null,
 ) {
     val mode: String get() = Session.name(session)
 
@@ -431,6 +440,11 @@ data class Snapshot(
         append("\"planLoops\":$planLoops,")
         append("\"suggestPace\":${"%.1f".format(suggestPace)},")
         append("\"inclineAuto\":$inclineAuto,")
+        append("\"climbM\":${RunTotals.f1(climbM)},")
+        // Minutes per mile or kilometre, per [units], for Home Assistant. The
+        // HUD keeps its own formatting; this is a number a graph can draw.
+        append("\"pace\":${RunTotals.f2(RunTotals.pace(speed, units))},")
+        run?.let { append("\"run\":${it.toJson()},") }
         append("\"mode\":\"$mode\"")
         append("}")
     }

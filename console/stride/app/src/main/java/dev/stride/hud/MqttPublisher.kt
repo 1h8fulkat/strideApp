@@ -160,6 +160,116 @@ class MqttPublisher(
         val icon: String?,
     )
 
+    /**
+     * A sensor whose value is not simply `value_json.<key>` — used by the run
+     * metrics added 4 Dec 2026. [template] is Jinja and must not contain a
+     * double quote (it is dropped into JSON by hand). Null [stateClass] keeps
+     * it out of long-term statistics, for text such as who is walking.
+     */
+    data class Metric(
+        val key: String,
+        val name: String,
+        val template: String,
+        val unit: String?,
+        val deviceClass: String?,
+        val icon: String?,
+        val stateClass: String? = "measurement",
+    )
+
+    /**
+     * The units Home Assistant was last told for pace. Pace is the one figure
+     * with no unit HA can convert — min/mi and min/km are just numbers to it —
+     * so the sensor is announced in the console's own unit and re-announced if
+     * that setting changes. See [publishState].
+     */
+    @Volatile private var announcedUnits = ""
+
+    /**
+     * Run metrics that were already on the state topic but never became
+     * entities, so the recorder kept none of them. Added 4 Dec 2026 at the
+     * owner's request: "all running metrics for the run worth maintaining".
+     * Zero-means-absent figures (pace standing still, a prediction with no
+     * model) render as `none` so the history shows a gap rather than a dive.
+     */
+    private fun runMetrics(units: String): List<Metric> {
+        val mi = units == "mi"
+        return listOf(
+            Metric("pace", "Pace",
+                "{{ value_json.pace if value_json.pace > 0 else none }}",
+                if (mi) "min/mi" else "min/km", null, "mdi:timer-outline"),
+            Metric("avgSpeed", "Average Speed", "{{ value_json.avgSpeed }}",
+                "km/h", "speed", null),
+            Metric("maxSpeed", "Max Speed", "{{ value_json.maxSpeed }}",
+                "km/h", "speed", null),
+            Metric("targetSpeed", "Target Speed", "{{ value_json.targetSpeed }}",
+                "km/h", "speed", null),
+            Metric("avgIncline", "Average Incline", "{{ value_json.avgIncline }}",
+                "%", null, "mdi:angle-acute"),
+            Metric("maxIncline", "Max Incline", "{{ value_json.maxIncline }}",
+                "%", null, "mdi:angle-acute"),
+            Metric("targetIncline", "Target Incline", "{{ value_json.targetIncline }}",
+                "%", null, "mdi:angle-acute"),
+            // Feet, as the owner asked, whatever the console's units.
+            Metric("climb", "Climb",
+                "{{ ((value_json.climbM | float(0)) * 3.28084) | round(0) }}",
+                "ft", "distance", "mdi:elevation-rise"),
+            Metric("zone", "Heart Rate Zone",
+                "{{ value_json.zone if value_json.zone > 0 else none }}",
+                null, null, "mdi:heart-cog"),
+            Metric("zoneTarget", "Target Zone",
+                "{{ value_json.zoneTarget if value_json.zoneTarget > 0 else none }}",
+                null, null, "mdi:target"),
+            Metric("hrPredicted", "Predicted Pulse",
+                "{{ value_json.hrPredicted if value_json.hrPredicted > 0 else none }}",
+                "bpm", null, "mdi:heart-flash"),
+            Metric("who", "Walker", "{{ value_json.who }}",
+                null, null, "mdi:account", stateClass = null),
+        )
+    }
+
+    private fun metricConfig(m: Metric, stateTopic: String, uniquePrefix: String,
+                             device: String, withAvailability: Boolean): String {
+        val parts = ArrayList<String>()
+        parts += "\"name\":\"${m.name}\""
+        parts += "\"unique_id\":\"${uniquePrefix}_${m.key}\""
+        parts += "\"state_topic\":\"$stateTopic\""
+        if (withAvailability) parts += "\"availability_topic\":\"$availTopic\""
+        parts += "\"value_template\":\"${m.template}\""
+        m.unit?.let { parts += "\"unit_of_measurement\":\"$it\"" }
+        m.deviceClass?.let { parts += "\"device_class\":\"$it\"" }
+        m.icon?.let { parts += "\"icon\":\"$it\"" }
+        m.stateClass?.let { parts += "\"state_class\":\"$it\"" }
+        parts += device
+        return "{${parts.joinToString(",")}}"
+    }
+
+    private val treadmillDevice = """
+        "device":{"identifiers":["$DEVICE_ID"],"name":"Treadmill",
+        "manufacturer":"NordicTrack","model":"C1750","sw_version":"STRIDE"}
+    """.trimIndent().replace("\n", "")
+
+    private fun publishRunMetricDiscovery(units: String) {
+        announcedUnits = units
+        for (m in runMetrics(units)) {
+            publishRaw("homeassistant/sensor/$DEVICE_ID/${m.key}/config",
+                metricConfig(m, stateTopic, DEVICE_ID, treadmillDevice, true),
+                retained = true)
+        }
+        val auto = ArrayList<String>()
+        auto += "\"name\":\"Zone Control\""
+        auto += "\"unique_id\":\"${DEVICE_ID}_zoneAuto\""
+        auto += "\"state_topic\":\"$stateTopic\""
+        auto += "\"availability_topic\":\"$availTopic\""
+        auto += "\"value_template\":\"{{ 'ON' if value_json.zoneAuto else 'OFF' }}\""
+        auto += "\"payload_on\":\"ON\""
+        auto += "\"payload_off\":\"OFF\""
+        auto += "\"icon\":\"mdi:heart-settings\""
+        auto += treadmillDevice
+        publishRaw("homeassistant/binary_sensor/$DEVICE_ID/zoneAuto/config",
+                   "{${auto.joinToString(",")}}", retained = true)
+        Log.i(TAG, "mqtt discovery published for run metrics (pace in min/$units)")
+    }
+
     private var client: MqttAsyncClient? = null
     private val pendingPublishes = AtomicInteger()
     private val publishBacklogLogged = AtomicBoolean(false)
@@ -348,6 +458,7 @@ class MqttPublisher(
 
         Log.i(TAG, "mqtt discovery published for ${SENSORS.size} sensors " +
                    "+ runaway and slip alarms")
+        publishRunMetricDiscovery(announcedUnits.ifEmpty { "km" })
     }
 
     /**
@@ -376,6 +487,8 @@ class MqttPublisher(
      */
     fun publishState(s: Snapshot) {
         if (!connected) return
+        val units = if (s.units == "mi") "mi" else "km"
+        if (units != announcedUnits) publishRunMetricDiscovery(units)
         publishRaw(stateTopic, s.toJson(), retained = true)
     }
 
@@ -466,7 +579,71 @@ class MqttPublisher(
             publishRaw("homeassistant/sensor/$deviceId/${sensor.key}/config",
                        "{${parts.joinToString(",")}}", retained = true)
         }
+        publishLastRunDiscovery(person, device, deviceId)
         Log.i(TAG, "mqtt discovery published for $who")
+    }
+
+    /**
+     * One record per finished run, cool-down excluded — see RunTotals.
+     *
+     * Retained, so HA has the latest run after a restart. "Last Run" is a
+     * timestamp whose attributes are the whole payload: every run is then a
+     * state change in the recorder carrying all of its figures, which is the
+     * per-run log Home Assistant never had. The numeric sensors beside it are
+     * there for long-term statistics and graphs.
+     */
+    fun publishLastRun(person: Settings.Person, json: String) {
+        if (!connected) return
+        val id = person.id
+        if (id.isEmpty()) return
+        if (announced.add(id)) publishPersonDiscovery(person)
+        publishRaw("$personTopic/$id/last_run", json, retained = true)
+    }
+
+    private fun publishLastRunDiscovery(person: Settings.Person, device: String,
+                                        deviceId: String) {
+        val topic = "$personTopic/${person.id}/last_run"
+        val mi = announcedUnits == "mi"
+        val stamp = ArrayList<String>()
+        stamp += "\"name\":\"Last Run\""
+        stamp += "\"unique_id\":\"${deviceId}_last_run\""
+        stamp += "\"state_topic\":\"$topic\""
+        stamp += "\"value_template\":\"{{ value_json.ended_at }}\""
+        stamp += "\"json_attributes_topic\":\"$topic\""
+        stamp += "\"device_class\":\"timestamp\""
+        stamp += "\"icon\":\"mdi:run\""
+        stamp += device
+        publishRaw("homeassistant/sensor/$deviceId/last_run/config",
+                   "{${stamp.joinToString(",")}}", retained = true)
+        val metrics = listOf(
+            if (mi) Metric("last_run_distance", "Last Run Distance",
+                    "{{ value_json.distance_mi }}", "mi", "distance", null)
+            else Metric("last_run_distance", "Last Run Distance",
+                    "{{ value_json.distance_km }}", "km", "distance", null),
+            Metric("last_run_duration", "Last Run Duration",
+                "{{ value_json.elapsed_min }}", "min", "duration", null),
+            Metric("last_run_pace", "Last Run Pace",
+                if (mi) "{{ value_json.avg_pace_min_mi }}" else "{{ value_json.avg_pace_min_km }}",
+                if (mi) "min/mi" else "min/km", null, "mdi:timer-outline"),
+            Metric("last_run_speed", "Last Run Average Speed",
+                "{{ value_json.avg_speed_kph }}", "km/h", "speed", null),
+            Metric("last_run_avg_hr", "Last Run Average Pulse",
+                "{{ value_json.avg_hr if value_json.avg_hr > 0 else none }}",
+                "bpm", null, "mdi:heart-pulse"),
+            Metric("last_run_max_hr", "Last Run Max Pulse",
+                "{{ value_json.max_hr if value_json.max_hr > 0 else none }}",
+                "bpm", null, "mdi:heart-pulse"),
+            Metric("last_run_climb", "Last Run Climb",
+                "{{ value_json.climb_ft }}", "ft", "distance", "mdi:elevation-rise"),
+            Metric("last_run_calories", "Last Run Calories",
+                "{{ value_json.calories }}", "kcal", null, "mdi:fire"),
+            Metric("last_run_avg_incline", "Last Run Average Incline",
+                "{{ value_json.avg_incline }}", "%", null, "mdi:angle-acute"),
+        )
+        for (m in metrics) {
+            publishRaw("homeassistant/sensor/$deviceId/${m.key}/config",
+                metricConfig(m, topic, deviceId, device, false), retained = true)
+        }
     }
 
     /**

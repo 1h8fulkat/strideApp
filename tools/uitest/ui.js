@@ -364,6 +364,30 @@ JSDOM.fromFile(path, {
     const zero = got.filter(t => /=(0|0\.0|0:00|-0\.0)$/.test(t));
     return zero.length ? '!left at zero: ' + zero.join(' ') : got.join(' ');
   });
+  /* The cool-down is not part of the run (owner, 4 Dec 2026). Kotlin freezes
+     `run` when the cool-down begins and keeps the top-level figures counting
+     through it; the summary must read the frozen ones, Avg HR included, and
+     climb in feet whatever the units. */
+  check('the summary reports the run without its cool-down', () => {
+    w.render({ mode:'summary', units:'km', workout:'workout', who:'Sam',
+               elapsed:2130, distance:5356, calories:372, avgSpeed:9.1,
+               maxSpeed:11.3, avgIncline:1.6, maxIncline:3.0, avgPulse:150,
+               run:{ elapsed:1830, distance:5021, calories:342, climbM:34.2,
+                     avgSpeed:9.9, maxSpeed:11.3, avgIncline:1.6, maxIncline:3.0,
+                     avgPulse:158, maxPulse:172, zoneSecs:[] } });
+    const t = id => w.document.getElementById(id).textContent;
+    const got = 'time=' + t('sumTime') + ' hr=' + t('sumHr') + ' climb=' + t('sumClimb');
+    return t('sumTime') === '30:30' && t('sumHr') === '158' && t('sumClimb') === '112'
+      ? got : '!' + got;
+  });
+  check('a summary frame without `run` still draws the top-level figures', () => {
+    w.render({ mode:'summary', units:'km', workout:'workout', who:'Sam',
+               elapsed:1830, distance:5021, calories:342, avgSpeed:6.2,
+               maxSpeed:7.4, avgIncline:1.6, maxIncline:3.0, avgPulse:0 });
+    const t = id => w.document.getElementById(id).textContent;
+    return t('sumTime') === '30:30' && t('sumHr') === '—'
+      ? 'time=' + t('sumTime') + ' hr=' + t('sumHr') : '!time=' + t('sumTime') + ' hr=' + t('sumHr');
+  });
   check('a loop\'s climb is its ascent, not its net rise', () => {
     /* Out 30 m and back down 30 m, as the belt would report it: the grade
        arrives on the frame, the distance only goes up. Net is zero; climbed is
@@ -498,6 +522,17 @@ JSDOM.fromFile(path, {
     w.document.getElementById('confirm').classList.contains('show')
       && w.document.getElementById('confirmTitle').textContent === 'Cool down'
       ? 'Cool down' : '!title is "' + w.document.getElementById('confirmTitle').textContent + '"');
+  /* The overlay covers the HUD's own pulse readout, so the cool-down
+     carries its own (owner, 4 Dec 2026) — and only the cool-down. */
+  check('route cool-down: the current pulse is on the overlay', () => {
+    w.render({ ...frame(r.distance_m, 1800), mode: 'cooldown', phaseLeft: 61,
+               phaseTotal: 120, pulse: 141 });
+    const box = w.document.getElementById('cdPulse');
+    const v = w.document.getElementById('cdPulseV').textContent;
+    return box.classList.contains('show') && v === '141'
+      ? v + ' bpm' : '!shown=' + box.classList.contains('show') + ' reads "' + v + '"';
+  });
+  w.render({ ...frame(r.distance_m, 1800), mode: 'cooldown', phaseLeft: 62, phaseTotal: 120 });
   check('route cool-down: it says how long is left', () =>
     w.document.getElementById('pausedWhere').textContent.indexOf('1:02 left') === 0
       ? w.document.getElementById('pausedWhere').textContent
@@ -513,6 +548,9 @@ JSDOM.fromFile(path, {
     const t = w.document.getElementById('pausedWhere').textContent;
     return /\b0 of\b|\bsegment 0\b|-1 /.test(t) ? '!overlay reads "' + t + '"' : t;
   });
+  check('a pause does not carry the cool-down pulse', () =>
+    w.document.getElementById('cdPulse').classList.contains('show')
+      ? '!pulse box still shown' : 'hidden');
   check('and a stretch under way is still reported', () => {
     w.render({ ...frame(600, 360), mode: 'paused', segment: 3 });
     const t = w.document.getElementById('pausedWhere').textContent;
