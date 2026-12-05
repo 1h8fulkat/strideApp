@@ -428,10 +428,11 @@ class Settings(context: Context) {
         }
     }
 
-    fun savePeople(list: List<Person>) {
-        prefs.edit().putString(
+    fun savePeople(list: List<Person>, sync: Boolean = false) {
+        val e = prefs.edit().putString(
             PEOPLE, JSONArray().apply { list.forEach { put(it.json()) } }.toString()
-        ).apply()
+        )
+        if (sync) e.commit() else e.apply()
         // A default that no longer names anybody would silently start every
         // walk as a guest. Drop it and let the welcome screen ask instead.
         if (list.none { it.name == defaultWalker() }) {
@@ -446,8 +447,17 @@ class Settings(context: Context) {
      * after the walk, and a rename in that moment must not land the model on
      * nobody.
      */
+    /**
+     * Synchronously: the console is often switched off at the wall seconds
+     * after a walk ends. On 4 Dec 2026 the end-of-walk merge was written with
+     * `apply()` at 07:44:36.1, the console's log stopped at 07:44:39.6, and
+     * the merge never reached storage — the stored model the next evening was
+     * Thursday's. Thursday's own merge, 3.5 s before its power-off, had made
+     * it. `commit()` is on disk before this returns, before the summary is
+     * even up, and the people list is a few kilobytes.
+     */
     fun setHrModel(id: String, model: HrModel.Stored?) {
-        savePeople(people().map { if (it.id == id) it.copy(hrModel = model) else it })
+        savePeople(people().map { if (it.id == id) it.copy(hrModel = model) else it }, sync = true)
     }
 
     fun person(name: String): Person? = people().firstOrNull { it.name == name }
