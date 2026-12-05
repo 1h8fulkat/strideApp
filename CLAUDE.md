@@ -32,8 +32,10 @@ slows the belt early when the predicted peak passes max HR − 6. Simulated in
 `ZoneRouteSimTest`. **Superseded: the owner chose pace with the grade** (belt
 changes pace with the deck, sized by a learned speed-scaled hill cost, never
 under 7.0 km/h while running). **Built 4 Dec 2026 (`HillPace.kt`, HrModel
-running hill cost, `driveZone`), 156 unit tests and ui-test.sh pass, not
-deployed** — see "Phase 4 — pace with the grade, as built" in
+running hill cost, `driveZone`), 156 unit tests and ui-test.sh pass; **deployed
+4 Dec 2026 19:30 as `de2bdbb`** (with the end-of-walk model now saved
+synchronously — Friday's merge had been lost to the power switch); route runs
+planned 5, 7 and 11 Dec, capture until 13 Dec 18:00** — see "Phase 4 — pace with the grade, as built" in
 `HEART_RATE_ZONES.md`.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.

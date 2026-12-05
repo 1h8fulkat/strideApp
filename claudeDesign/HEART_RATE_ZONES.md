@@ -175,15 +175,15 @@ What is **not** negotiable and is not part of that decision:
 |---|---|
 | Console | NordicTrack C 1750, FitPro board, Android 7.0, **Chromium 51 WebView** |
 | Reachable at | `192.168.10.10:5555` over adb-over-TCP |
-| Installed | `app-debug.apk` from `hr-predictive-zones` at **`f1fae7a`**: the level-off controller, its phase 3 retune, the treadmill's own speed keys taking the belt back (`6599707`), and walking/running K apart with routes teaching Kg |
-| Installed at | 2026-11-28 17:36 (phase 2 first went on 25 Nov 09:59; the retune 28 Nov 16:22; the keys fix 17:10) |
+| Installed | `app-debug.apk` from `hr-predictive-zones` at **`de2bdbb`**: the level-off controller and its phase 3 retune, the treadmill's own keys taking the belt back, walking/running K apart, **phase 4's pace with the grade** (`04a2ebd`) and the end-of-walk model saved synchronously (`de2bdbb`) |
+| Installed at | **2026-12-04 19:30** (phase 2 first went on 25 Nov 09:59; the retune 28 Nov 16:22; the keys fix 17:10; walking/running K 28 Nov 17:36) |
 | Signer SHA-256 | `f274956772b6606c3fca0264dd84f870df2addecbe4e56d13925b5447997d677` |
 | Board limits | speed 0.8–19.31 km/h, incline −3.0 to +15.0 % |
 | Units | miles (`units: mi`) — so a 0.2 km/h step reads as about 0.1 mph |
 | Monitor | "Galaxy Watch7 (64HA)", `hr_source: auto` |
 | Jeff's maximum | **180**, set by hand. Ladder 120/132/144/156/168. The owner's decision to keep it (25 Nov 2026) |
 | Jeff's max auto speed | **12.1 km/h (7.5 mph)**. It was 7.2 km/h for the 28 Nov gate walk, then set back by screen taps |
-| Jeff's heart model | Walking K **9.6** bpm per km/h, **running K 7.6** (learned from 3 runs, 30 Nov – 4 Dec 2026; in use since 2 runs, i.e. from 4 Dec), τ 122/88 s, θ 14 s, **Kg 3.0 (the prior; never learned)**, 7 walks (3 running, 0 with hills). Read from the 4 Dec end-of-walk log line |
+| Jeff's heart model | Walking K **9.6** bpm per km/h, **running K 7.24 from 2 runs** (30 Nov, 3 Dec), τ 118/100 s, θ 15 s, Kg 3.0 (prior), running hill cost not learned (HillPace uses 0.35), 6 walks. **4 Dec's merge (running K → 7.6, 3 runs) was lost**: written with `apply()` 3.5 s before the console was switched off; fixed in `de2bdbb`. Read from the console's prefs, 4 Dec 19:30 |
 | Lauren's maximum | none set — Tanaka's 179. Ladder 120/131/143/155/167 |
 | Lauren's max auto speed | **7.0 mph (11.3 km/h)**, set 28 Nov 2026 on the owner's instruction |
 | Lauren's heart model | **none, and none possible as she walks now.** Seven walks 29 Nov – 4 Dec 2026, one of them Adams 5k, and **no pulse on any of them** (hr 0 throughout): no watch or strap connected. A route walk teaches Kg only with a pulse, and K needs three changes of speed with one. Zone targeting also needs a reading |
@@ -198,7 +198,7 @@ plain `install -r` rather than `--replace`, and no walker data has been wiped.
 the first phase 3 deploy, taken because it was the first build that commands
 the belt: `stride-data-20260923-201747.tar` (1.5 MB). `stride-data-latest.tar`
 is a copy of the most recent. Keep them until the feature is merged.
-Predictive-control deploys each took one first: `stride-data-20261125-095841.tar`
+Phase 4 (pace with the grade): **`stride-data-20261204-192738.tar`**, the most recent. Predictive-control deploys each took one first: `stride-data-20261125-095841.tar`
 (phase 2), `-20261128-162217.tar` (retune) and **`-20261128-171036.tar`**
 (the keys fix) and **`-20261128-173558.tar`** (walking/running K, the most
 recent).
@@ -1849,3 +1849,17 @@ Watch for:
 - the belt never under 7.0;
 - the loop's own moves near a flat run's 8;
 - the end-of-walk line's running hill cost.
+
+**Deployed 4 Dec 2026 19:30** (`de2bdbb`) on the owner's go-ahead.
+
+- **Before installing:** backup `.stride-data-20261204-192738.tar`; 156 unit
+  tests and `tools/ui-test.sh all` passed.
+- **After:** clean start, board idle, both walkers intact.
+- **Capture:** restarted until Sun 13 Dec 18:00 (PID 3969650).
+- **Owner's plan (no Big Loop):**
+  - run 1 Adams 5k this weekend;
+  - run 2 Montour Trail 5k on Mon 7 Dec;
+  - run 3 Adams 5k on Fri 11 Dec, the first paced by the owner's own hill
+    cost.
+- Each run at zone 4 from the usual 9.7 km/h start, with the watch connected
+  before START and the incline left alone.
