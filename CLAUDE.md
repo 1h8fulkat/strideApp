@@ -3,7 +3,7 @@
 ## Active work
 
 **Branch `hiit`** (off `hr-predictive-zones` at `b47ea5b`, 6 Dec 2026,
-worktree `/data/docker/testing/.stride-hiit`) — HIIT workouts, a fourth pick
+worktree since removed) — HIIT workouts, a fourth pick
 beside Casual / My routes / Guided in `original.html` only. A workout is
 timed phases (m:ss, speed, incline, optional name), and phases can be grouped
 with a **Rounds** count (default 1, total plays) and an optional group name.
@@ -20,7 +20,12 @@ belt keeps it until the next phase. The deck moves at least at the "quick"
 rate. RESUME goes back to the phase's speed. The HUD hero shows the phase
 countdown, the total left, the group's round count and NEXT. Pure logic in
 `Hiit.kt` (`HiitTest`); the runtime is `hiitTick` beside `planTick`, reusing
-`planSteps` for the counter, the coach and `driveIncline`.
+`planSteps` for the counter, the coach and `driveIncline`. Deployed 6 Dec
+2026 15:3x as `ecffe0e`; **confirmed working by the owner** ("everything
+seems to work well"; test runs 15:40 and 15:46: phase edges, rounds, the
+end straight to the summary, END by hand, "HIIT — not merged" in the log)
+and **merged into `hr-predictive-zones`**, so every later deploy from that
+branch carries it.
 
 **Branch `run-targets`** (off `hr-predictive-zones` at `26d286b`, 4 Dec 2026,
 worktree since removed) — a Target step after Casual
