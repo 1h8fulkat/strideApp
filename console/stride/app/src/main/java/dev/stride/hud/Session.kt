@@ -307,6 +307,17 @@ data class Snapshot(
     val planLap: Int = 1,
     /** True when the route is a circuit with no end but STOP. */
     val planLoops: Boolean = false,
+    /** True on a HIIT workout — see [Hiit]. The fields below are only meaningful then. */
+    val hiit: Boolean = false,
+    /** The current phase's speed and the next phase's, km/h. nextKph is 0 on the last phase. */
+    val phaseKph: Double = 0.0,
+    val nextKph: Double = 0.0,
+    /** The group the current phase is in, "" when none, and which round of how many. */
+    val groupName: String = "",
+    val round: Int = 0,
+    val rounds: Int = 0,
+    /** Seconds until the group's last round ends. */
+    val groupLeft: Double = 0.0,
     /** Pace the plan is suggesting, km/h. 0 when it has no opinion. */
     val suggestPace: Double = 0.0,
     /** False once a manual incline press has taken the deck back for this segment. */
@@ -452,6 +463,13 @@ data class Snapshot(
         append("\"planLap\":$planLap,")
         append("\"planLoops\":$planLoops,")
         append("\"suggestPace\":${"%.1f".format(suggestPace)},")
+        append("\"hiit\":$hiit,")
+        append("\"phaseKph\":${"%.2f".format(phaseKph)},")
+        append("\"nextKph\":${"%.2f".format(nextKph)},")
+        append("\"groupName\":\"${esc(groupName)}\",")
+        append("\"round\":$round,")
+        append("\"rounds\":$rounds,")
+        append("\"groupLeft\":${"%.0f".format(groupLeft)},")
         append("\"inclineAuto\":$inclineAuto,")
         append("\"climbM\":${RunTotals.f1(climbM)},")
         // Minutes per mile or kilometre, per [units], for Home Assistant. The

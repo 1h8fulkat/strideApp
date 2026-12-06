@@ -1169,6 +1169,184 @@ JSDOM.fromFile(path, {
     w.Stride = real;
   }
 
+  /* ---- HIIT (hiit, Dec 2026) ----------------------------------------------
+     The fourth pick on the welcome screen: a list of everybody's workouts,
+     an editor built entirely from the treadmill's own controls, and a HUD
+     hero that counts the phase down. A recording bridge again, with the
+     console set to miles so the editor's unit is the one the owner walks in. */
+  {
+    const real = w.Stride, calls = [];
+    const MPH = 1.609344;
+    let saved = null;
+    const list = [
+      { id: 'preset-beginner', name: 'Beginner', preset: 'beginner', totalSec: 1260, items: [
+        { type: 'phase', name: 'Warm-up', sec: 300, kph: 5.23, grade: 0 },
+        { type: 'group', name: 'Intervals', rounds: 6, phases: [
+          { type: 'phase', name: 'Jog', sec: 30, kph: 8.047, grade: 0 },
+          { type: 'phase', name: 'Walk', sec: 90, kph: 4.426, grade: 0 }] }] },
+      { id: 'w1', name: 'Mine', preset: null, totalSec: 60, items: [
+        { type: 'phase', name: '', sec: 60, kph: 6, grade: 2 }] }
+    ];
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (k === 'hrZones') return () => '{"floors":[60,119,131,143,154,166]}';
+      if (k === 'settingsJson') return () => '{"units":"mi"}';
+      if (k === 'boardLimits') return () => '{"minKph":1.6,"maxKph":19,"minGrade":-3,"maxGrade":12}';
+      if (k === 'hiitList') return () => JSON.stringify(list);
+      if (k === 'hiitSave') return json => {
+        saved = JSON.parse(json);
+        return JSON.stringify({ ok: true, id: 'w2', workouts: list.concat([Object.assign({}, saved, { id: 'w2' })]) });
+      };
+      if (k === 'chooseHiit' || k === 'choose')
+        return (...a) => calls.push(k + (a.length ? '(' + a.join(',') + ')' : ''));
+      return real[k];
+    }});
+    const $ = id => w.document.getElementById(id);
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    const press = el => { el.dispatchEvent(new w.MouseEvent('mousedown')); el.dispatchEvent(new w.MouseEvent('mouseup')); };
+    const shown = () => ['step1','step2','step3','step4','step5','step6']
+      .filter(id => $(id).classList.contains('on')).join(',');
+    const rows = () => Array.prototype.filter.call($('hiitList').children, r => r.dataset.id);
+    const edNames = () => Array.prototype.map.call(
+      $('hedList').querySelectorAll('.pn'), e => e.textContent).join('|');
+
+    click($('pickHiit'));
+    check('HIIT opens its list instead of starting the belt', () =>
+      shown() === 'step6' && !calls.length && $('btnBegin').style.display === 'block'
+        ? 'step6, BEGIN shown, nothing sent' : '!' + shown() + ' calls=' + calls);
+    check('the list shows every workout, presets first, in miles', () => {
+      const r = rows();
+      const hs = r[0] && r[0].querySelector('.hs').textContent;
+      return r.length === 2 && /17:00/.test(hs) && /2\.8–5\.0 mph/.test(hs)
+        ? hs : '!' + r.length + ' rows, ' + hs;
+    });
+    check('a preset offers RESTORE and a workout of your own DELETE', () => {
+      const r = rows();
+      const t = r.map(x => x.querySelector('.del').textContent).join(' / ');
+      return t === 'HOLD: RESTORE / HOLD: DELETE' ? t : '!' + t;
+    });
+    click($('btnBegin'));
+    check('BEGIN starts the first one by default', () =>
+      calls.join(';') === 'chooseHiit(preset-beginner)' ? calls.join(';') : '!' + calls.join(';'));
+    calls.length = 0;
+    click(rows()[1]);
+    click($('btnBegin'));
+    check('tapping a row picks it', () =>
+      calls.join(';') === 'chooseHiit(w1)' ? calls.join(';') : '!' + calls.join(';'));
+
+    // A new workout, built the way it would be on the treadmill.
+    click($('hiitNew'));
+    check('+ NEW opens the editor with a phase ready to set', () =>
+      $('hiitEd').classList.contains('on') && $('hph').classList.contains('on') &&
+      $('hphSpd').textContent === '3.0mph' ? 'editor and phase sheet, 3.0 mph' : '!' + $('hphSpd').textContent);
+    click($('hphOk'));
+    click($('hedAdd'));
+    press($('hphSpdUp'));
+    click(Array.prototype.find.call($('hphChips').children, b => b.textContent === 'Sprint'));
+    click($('hphOk'));
+    click($('hedAdd'));
+    click(Array.prototype.find.call($('hphChips').children, b => b.textContent === 'Walk'));
+    click($('hphOk'));
+    check('phases without a name are numbered', () =>
+      edNames() === 'Phase 1|Sprint|Walk' ? edNames() : '!' + edNames());
+    const rowOf = name => Array.prototype.find.call($('hedList').querySelectorAll('.hrw'),
+      r => r.querySelector('.pn').textContent === name);
+    click(Array.prototype.find.call(rowOf('Walk').querySelectorAll('.hsm'), b => b.textContent === '↑'));
+    check('↑ moves a phase up one', () =>
+      edNames() === 'Phase 1|Walk|Sprint' ? edNames() : '!' + edNames());
+    // Drag the grip: every rect is 0–100 in jsdom, so y=10 is "above the first row".
+    rowOf('Sprint').querySelector('.hgrip').dispatchEvent(new w.MouseEvent('mousedown', { clientY: 300, bubbles: true }));
+    w.document.dispatchEvent(new w.MouseEvent('mousemove', { clientY: 10 }));
+    w.document.dispatchEvent(new w.MouseEvent('mouseup', {}));
+    check('dragging the grip reorders', () =>
+      // The unnamed phase is now second, and its label says so.
+      edNames() === 'Sprint|Phase 2|Walk' ? edNames() : '!' + edNames());
+
+    click($('hedSelect'));
+    click(rowOf('Phase 2'));
+    click(rowOf('Walk'));
+    check('SELECT ticks phases and says how many', () =>
+      $('hedSelect').textContent === 'GROUP 2' ? 'GROUP 2' : '!' + $('hedSelect').textContent);
+    click($('hedSelect'));
+    const card = $('hedList').querySelector('.hgrp');
+    check('GROUP wraps them in a group of one round', () =>
+      card && card.querySelectorAll('.hrw').length === 2 && card.querySelector('.gr').textContent === '1' &&
+      card.querySelector('.gname').textContent === 'Group 1' ? 'Group 1 × 1' : '!' + (card && card.textContent));
+    const plus = Array.prototype.filter.call(card.querySelectorAll('.hgh .hsm'), b => b.textContent === '+')[0];
+    press(plus); press(plus);
+    check('Rounds steps up, and the total follows', () =>
+      card.querySelector('.gr').textContent === '3' && $('hedTotal').textContent === '7:00'
+        ? '× 3, total ' + $('hedTotal').textContent : '!' + card.querySelector('.gr').textContent + ' ' + $('hedTotal').textContent);
+
+    // Naming it on the panel's own keyboard.
+    click($('hedSave'));
+    check('SAVE without a name asks for one instead', () =>
+      !saved && $('hkb').classList.contains('on') ? $('hedMsg').textContent : '!saved without a name');
+    'Hills'.split('').forEach(c => {
+      const b = $('hkb').querySelector('button[data-ch="' + c.toLowerCase() + '"]');
+      click(b);
+    });
+    click($('hkbOk'));
+    check('the keyboard types, with a capital first', () =>
+      $('hedName').textContent === 'Hills' ? 'Hills' : '!' + $('hedName').textContent);
+    click(card.querySelector('.gname'));
+    'hi'.split('').forEach(c => click($('hkb').querySelector('button[data-ch="' + c + '"]')));
+    click($('hkbOk'));
+    click($('hedSave'));
+    check('SAVE sends the structure, in km/h, with names where given', () => {
+      if (!saved) return '!nothing saved';
+      const it = saved.items;
+      const ok = saved.name === 'Hills' && it.length === 2 &&
+        it[0].type === 'phase' && it[0].name === 'Sprint' && Math.abs(it[0].kph - 3.1 * MPH) < 0.002 &&
+        it[1].type === 'group' && it[1].rounds === 3 && it[1].name === 'Hi' &&
+        it[1].phases.length === 2 && it[1].phases[0].name === '' &&
+        Math.abs(it[1].phases[0].kph - 3.0 * MPH) < 0.002 && it[1].phases[0].sec === 60;
+      return ok ? 'Sprint 4.989 km/h, then Hi × 3' : '!' + JSON.stringify(saved);
+    });
+    check('and the editor closes onto the list with it picked', () =>
+      !$('hiitEd').classList.contains('on') && shown() === 'step6' ? 'list' : '!still open');
+
+    // The HUD hero.
+    w.plan({ name: 'Beginner', hiit: true, steps: [
+      { start: 0, end: 300, incline: 0, label: 'Warm-up', kph: 5.23 },
+      { start: 300, end: 330, incline: 0, label: 'Jog', kph: 8.047 },
+      { start: 330, end: 420, incline: 0, label: 'Walk', kph: 4.426 }] });
+    const hf = {
+      mode: 'running', units: 'mi', speed: 8.0, incline: 0, distance: 900, elapsed: 312,
+      hiit: true, plan: 'Beginner', segment: 2, segments: 3, segmentLabel: 'Jog', segmentLeft: 18,
+      planTotalSec: 420, planElapsed: 312, phaseKph: 8.047, nextLabel: 'Walk', nextKph: 4.426,
+      nextIncline: 0, groupName: 'Intervals', round: 1, rounds: 6, groupLeft: 708,
+      targetSpeed: 8.0, targetIncline: 0, fan: 0, dmk: false,
+      zoneFloors: [60, 119, 131, 143, 154, 166], pulse: 140, zone: 2
+    };
+    w.render(hf);
+    check('the HIIT hero takes the place of the path', () =>
+      $('hiitHero').classList.contains('on') && $('path').style.display === 'none' ? 'hero on, path off' : '!');
+    check('the phase counts down, with its speed', () =>
+      $('hhClock').textContent === '0:18' && $('hhNow').textContent === '5.0 mph · 0.0%'
+        ? $('hhClock').textContent + ', ' + $('hhNow').textContent : '!' + $('hhClock').textContent + ' ' + $('hhNow').textContent);
+    check('the whole workout counts down too', () =>
+      $('elapsedK').textContent === 'Remaining' && $('elapsed').textContent === '1:48' &&
+      /1:48 left of 7:00/.test($('hhMeta').textContent) ? $('hhMeta').textContent : '!' + $('hhMeta').textContent);
+    check('inside a group, the rounds count down', () =>
+      $('hhGroup').textContent === 'Intervals · round 1 of 6 · 5 left · 11:48' ? $('hhGroup').textContent : '!' + $('hhGroup').textContent);
+    check('what comes next, in the console unit', () =>
+      $('hhNext').textContent === 'NEXTWalk · 2.8 mph · 0.0%' && !$('hhNext').classList.contains('soon')
+        ? $('hhNext').textContent : '!' + $('hhNext').textContent);
+    check('no zone control and no cool-down on HIIT', () =>
+      $('btnZone').style.display === 'none' && $('btnStop').textContent === 'END' ? 'ZONE hidden, END' : '!');
+    w.render(Object.assign({}, hf, { segment: 3, segmentLabel: 'Walk', segmentLeft: 4, nextLabel: '',
+      nextKph: 0, groupName: '', round: 0, rounds: 0, groupLeft: 0 }));
+    check('the last phase says finish, lit in the last seconds', () =>
+      $('hhNext').textContent === 'NEXTfinish' && $('hhNext').classList.contains('soon') && $('hhGroup').textContent === ''
+        ? 'finish, lit, no group line' : '!' + $('hhNext').textContent);
+    w.render(Object.assign({}, hf, { hiit: false, segments: 0, segment: 0 }));
+    check('an ordinary walk gets its button and its clock back', () =>
+      $('btnStop').textContent === 'COOL DOWN' && $('elapsedK').textContent === 'Elapsed' &&
+      !$('hiitHero').classList.contains('on') ? 'COOL DOWN, Elapsed' : '!');
+    click($('btnBack'));
+    w.Stride = real;
+  }
+
   if (errors.length) { console.log('\nUNCAUGHT:'); errors.forEach(e=>console.log('  '+e)); }
   console.log(fails.length || errors.length ? '\nFAILURES: ' + (fails.join(', ') || '(uncaught errors)') : '\nall checks passed');
   process.exit(fails.length || errors.length ? 1 : 0);

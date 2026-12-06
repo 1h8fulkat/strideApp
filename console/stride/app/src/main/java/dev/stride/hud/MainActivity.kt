@@ -704,6 +704,20 @@ class MainActivity : Activity() {
     @Volatile private var stepIndex = -1
 
     /**
+     * A HIIT workout being run, or empty — see [Hiit] and [hiitTick].
+     *
+     * [planSteps] carries the same phases at the same times, so the segment
+     * counter, the coach, the sparkline and [driveIncline] treat it as a
+     * timetable like any other. This list adds what a template does not
+     * have: a commanded belt speed per phase, and the group and round each
+     * phase is in.
+     */
+    @Volatile private var hiitSteps: List<Hiit.Step> = emptyList()
+    /** The phase has changed and its speed has not been written yet; held
+     *  until no other write is queued, because the board takes one per poll. */
+    @Volatile private var hiitSpeedDue = false
+
+    /**
      * An open-ended route: walk until you decide to stop, and the ground goes
      * round again rather than being invented. The template becomes a circuit
      * one [OPEN_LOOP_MIN] lap long, and nothing ever ends the walk except the
@@ -1171,6 +1185,7 @@ class MainActivity : Activity() {
                 return
             }
             clearTarget()
+            hiitSteps = emptyList()
             planLoops = minutes <= 0
             planLap = 1
             planElapsed = 0.0
@@ -1205,6 +1220,102 @@ class MainActivity : Activity() {
             // The ground is fixed for the whole walk — one lap of it, if this is
             // a circuit — so it goes over once rather than riding along with
             // every frame.
+            pushPlan()
+            repaint()
+        }
+
+        /** Every HIIT workout on this console, presets first — see [Hiit.Store]. */
+        @JavascriptInterface fun hiitList(): String = hiitStore.json()
+
+        /**
+         * Insert or replace a HIIT workout. Answers
+         * `{ok, error, id, workouts}` so the editor can say why a save was
+         * refused rather than losing what was typed.
+         */
+        @JavascriptInterface fun hiitSave(json: String): String {
+            val r = try { Hiit.parse(JSONObject(json)) } catch (e: Exception) {
+                Hiit.Result.Bad("not readable")
+            }
+            val out = JSONObject()
+            when (r) {
+                is Hiit.Result.Bad -> {
+                    Log.w(TAG, "hiit: save refused — ${r.why}")
+                    out.put("ok", false).put("error", r.why)
+                }
+                is Hiit.Result.Ok -> {
+                    val saved = hiitStore.save(r.workout)
+                    Log.i(TAG, "hiit: saved \"${saved.name}\" (${saved.id}), " +
+                        "${saved.phases.size} phases, ${saved.totalSec} s")
+                    out.put("ok", true).put("id", saved.id)
+                }
+            }
+            return out.put("workouts", JSONArray(hiitStore.json())).toString()
+        }
+
+        /** Remove a workout for everybody. Presets refuse; see [hiitRestore]. */
+        @JavascriptInterface fun hiitDelete(id: String): String {
+            hiitStore.delete(id)
+            Log.i(TAG, "hiit: deleted $id")
+            return hiitStore.json()
+        }
+
+        /** Put a preset back as it shipped. */
+        @JavascriptInterface fun hiitRestore(id: String): String {
+            hiitStore.restore(id)
+            Log.i(TAG, "hiit: restored $id to its default")
+            return hiitStore.json()
+        }
+
+        /**
+         * Start a HIIT workout.
+         *
+         * Straight to ACTIVE with no warm-up, and it ends at the summary with
+         * no cool-down. Both are the owner's choice (6 Dec 2026): the run is
+         * exactly the phases, and the presets carry their own warm-up and
+         * cool-down phases.
+         *
+         * Zone targeting is off for the whole run, and [Bridge.setZoneTarget]
+         * refuses. Intervals of 30 s to 2 min end long before the loop's first
+         * answer (HEART_RATE_ZONES.md), and two things writing the belt speed
+         * is one too many.
+         */
+        @JavascriptInterface fun chooseHiit(id: String) {
+            if (dmk) return
+            val w = hiitStore.byId(id) ?: run {
+                Log.w(TAG, "hiit: no such workout: $id")
+                return
+            }
+            val steps = Hiit.expand(w, minKph, maxKph, minGrade, maxGrade)
+            if (steps.isEmpty()) return
+            clearPlan()
+            hiitSteps = steps
+            hiitSpeedDue = false
+            planSteps = steps.map { Plan.Step(it.startSec, it.endSec, it.grade, 0.0, it.label, "") }
+            planName = w.name
+            stepIndex = 0
+            planElapsed = 0.0
+            inclineAuto = true
+            lastInclineMoveAt = 0L
+
+            workout = WORKOUT
+            planFinished = false
+            resetSession()
+            session = Session.ACTIVE
+            activeSince = SystemClock.elapsedRealtime()
+            phaseEndsAt = 0L
+            phaseTotalMs = 0L
+            targetKph = paceKph(steps[0].kph)
+            targetGrade = 0.0
+            rampReason = ""
+            pendingWrite = mapOf(
+                FitPro.Field.GRADE to 0.0,
+                FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
+                FitPro.Field.KPH to targetKph,
+            )
+            Log.i(TAG, "hiit: \"${w.name}\", ${steps.size} phases, " +
+                "${"%.0f".format(steps.last().endSec)} s, starting at " +
+                "${"%.1f".format(targetKph)} km/h; speed clamped to $minKph..$maxKph, " +
+                "grade to $minGrade..$maxGrade")
             pushPlan()
             repaint()
         }
@@ -1257,6 +1368,7 @@ class MainActivity : Activity() {
             val r = if (loop) found.outAndBack() else found
 
             clearTarget()
+            hiitSteps = emptyList()
             route = r
             routeLooped = loop
             planLoops = false
@@ -1405,7 +1517,11 @@ class MainActivity : Activity() {
             phaseTotalMs = if (toWarmup) pausedWarmupTotalMs else 0L
             forgetHeldWarmup()
             rampReason = ""
-            targetKph = paceKph(if (pausedKph > 0.0) pausedKph else cfg.warmupKph())
+            // A HIIT run goes back to the speed of the phase it is in, not to
+            // whatever the belt was doing at the press: the interval decides.
+            val phaseKph = if (!toWarmup) hiitSteps.getOrNull(stepIndex)?.kph else null
+            if (phaseKph != null) { hiitSpeedDue = false; inclineAuto = true }
+            targetKph = paceKph(phaseKph ?: if (pausedKph > 0.0) pausedKph else cfg.warmupKph())
             // Mode first, speed behind it — the board ignores a KPH write from
             // a console it does not think is running, and coming back from a
             // pause is exactly that case. The poll loop's split is what puts
@@ -1460,6 +1576,14 @@ class MainActivity : Activity() {
                 // summary *of* it, and clearing it here is what used to put
                 // "manual walk" at the top of a guided walk's recap. It goes on
                 // the way out of the summary — see home().
+                finishWorkout()
+                repaint()
+                return
+            }
+            // HIIT has no cool-down (owner, 6 Dec 2026): the workout's own
+            // phases are the cool-down, and ending early means ending.
+            if (hiitSteps.isNotEmpty()) {
+                Log.i(TAG, "hiit: ended by hand")
                 finishWorkout()
                 repaint()
                 return
@@ -1579,6 +1703,10 @@ class MainActivity : Activity() {
          * the control in that state; this is the second lock on the same door.
          */
         @JavascriptInterface fun setZoneTarget(zone: Int) {
+            if (hiitSteps.isNotEmpty()) {
+                Log.i(TAG, "zone: refused — a HIIT workout sets its own speeds")
+                return
+            }
             if (walkerZoneFloors.isEmpty()) {
                 Log.i(TAG, "zone: refused — this walker has no zones to steer to")
                 return
@@ -2348,6 +2476,9 @@ class MainActivity : Activity() {
      */
     private val routes by lazy { Routes(this) }
 
+    /** HIIT workouts, console-wide: everybody's, in `hiit.json` beside the routes. */
+    private val hiitStore by lazy { Hiit.Store(java.io.File(filesDir, "hiit.json")) }
+
     /**
      * Reads the route folder off Home Assistant and converts it here.
      *
@@ -2758,6 +2889,8 @@ class MainActivity : Activity() {
         planFinished = false
         planName = ""
         planSteps = emptyList()
+        hiitSteps = emptyList()
+        hiitSpeedDue = false
         stepIndex = -1
         baselineKph = 0.0
         inclineAuto = false
@@ -2907,6 +3040,51 @@ class MainActivity : Activity() {
     }
 
     /**
+     * Run a HIIT workout: find the phase, write its speed once at the start
+     * of it, and move the deck towards its grade.
+     *
+     * The speed is written **once per phase**, not every frame. A hand on the
+     * belt, from the screen or from the treadmill's own keys (followed through
+     * the board's echo), keeps the belt until the next phase takes it back.
+     * That is the rule [inclineAuto] already applies to the deck.
+     *
+     * Moving time, like [planTick], so a pause freezes the workout. At the
+     * end it goes straight to the summary with no cool-down (owner).
+     */
+    private fun hiitTick(elapsed: Double) {
+        val steps = hiitSteps
+        if (steps.isEmpty()) return
+        val total = steps.last().endSec
+        planElapsed = elapsed.coerceAtMost(total)
+        val idx = Hiit.indexAt(steps, elapsed)
+        if (idx < 0) {
+            if (!planFinished) {
+                planFinished = true
+                Log.i(TAG, "hiit: workout complete")
+                finishWorkout()
+            }
+            return
+        }
+        if (idx != stepIndex) {
+            stepIndex = idx
+            inclineAuto = true
+            hiitSpeedDue = true
+            val st = steps[idx]
+            Log.i(TAG, "hiit: phase ${idx + 1}/${steps.size} — ${st.label}" +
+                (if (st.rounds > 0) " (${st.groupName}, round ${st.round}/${st.rounds})" else "") +
+                ", ${"%.1f".format(st.kph)} km/h at ${"%.1f".format(st.grade)}%")
+        }
+        val step = steps[stepIndex]
+        if (hiitSpeedDue && pendingWrite == null && !dmk) {
+            hiitSpeedDue = false
+            targetKph = paceKph(step.kph)
+            pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
+            return
+        }
+        driveIncline(step.grade)
+    }
+
+    /**
      * Move the deck towards the segment's target, slowly.
      *
      * Only ever while the belt is genuinely moving and under the plan's control:
@@ -2920,14 +3098,23 @@ class MainActivity : Activity() {
         val goal = target.coerceIn(minGrade, maxGrade)
         if (Math.abs(targetGrade - goal) < 0.05) return
 
+        // A HIIT phase can be 30 s long, and at the normal 1% every 3 s a
+        // 6% sprint would spend half of it getting there. HIIT moves at
+        // least as fast as the "quick" preset, which is still a named,
+        // reasoned rate rather than a new number — see Settings.INCLINE_RATES.
+        val quick = Settings.INCLINE_RATES.getValue("quick")
+        val hiit = hiitSteps.isNotEmpty()
+        val every = if (hiit) minOf(cfg.inclineEveryMs(), quick.second) else cfg.inclineEveryMs()
+        val by = if (hiit) maxOf(cfg.inclineStep(), quick.first) else cfg.inclineStep()
+
         val now = SystemClock.elapsedRealtime()
-        if (now - lastInclineMoveAt < cfg.inclineEveryMs()) return
+        if (now - lastInclineMoveAt < every) return
         lastInclineMoveAt = now
 
         val next = if (targetGrade < goal) {
-            (targetGrade + cfg.inclineStep()).coerceAtMost(goal)
+            (targetGrade + by).coerceAtMost(goal)
         } else {
-            (targetGrade - cfg.inclineStep()).coerceAtLeast(goal)
+            (targetGrade - by).coerceAtLeast(goal)
         }
         targetGrade = next.coerceIn(minGrade, maxGrade)
         pendingWrite = mapOf(FitPro.Field.GRADE to targetGrade)
@@ -3104,7 +3291,15 @@ class MainActivity : Activity() {
 
         if (session == Session.SUMMARY) {
             hrPredicted = 0
-            if (!hrModelMerged) { hrModelMerged = true; mergeHrModel(model) }
+            if (!hrModelMerged) {
+                hrModelMerged = true
+                // A HIIT run teaches the model nothing (owner, 6 Dec 2026):
+                // anaerobic intervals that end before the heart settles are
+                // not the first-order answer it describes, and would pull the
+                // K and τ that zone targeting steers by.
+                if (hiitSteps.isNotEmpty()) Log.i(TAG, "zone: model end of walk, HIIT — not merged")
+                else mergeHrModel(model)
+            }
             return
         }
         if (session == Session.WELCOME) { hrPredicted = 0; return }
@@ -3116,7 +3311,7 @@ class MainActivity : Activity() {
         // was merged. The step from running to a slow walk is not the linear
         // answer the model describes, any more than the start-up is.
         val moving = Session.isMoving(session) && session != Session.COOLDOWN &&
-            !dmk && kph > 0.0
+            !dmk && kph > 0.0 && hiitSteps.isEmpty()
         // Changes of speed are judged on the loop's flat speed while the belt
         // is paced to the grade, so a hill stays a lesson about hills — see
         // HrModel.sample.
@@ -4198,7 +4393,11 @@ class MainActivity : Activity() {
          */
         if (session == Session.ACTIVE) {
             // A route is ground, not a timetable — see routeTick.
-            if (route != null) routeTick(sessionDistance) else planTick(elapsedNow)
+            when {
+                route != null -> routeTick(sessionDistance)
+                hiitSteps.isNotEmpty() -> hiitTick(elapsedNow)
+                else -> planTick(elapsedNow)
+            }
         }
         // A casual run's target. WARMUP too, for the clock — see targetTick.
         if (session == Session.ACTIVE || session == Session.WARMUP) targetTick()
@@ -4217,6 +4416,7 @@ class MainActivity : Activity() {
         feedHrModel(pulse, speed, incline)
 
         val step = currentStep()
+        val hiitNow = hiitSteps.getOrNull(stepIndex.coerceAtLeast(0))
 
         // One answer to "which zone is this", computed where the floors are
         // cached and sent down, rather than five interfaces each dividing a
@@ -4311,18 +4511,32 @@ class MainActivity : Activity() {
             } else 0.0,
             inclineAuto = inclineAuto,
             boardLocked = boardLocked,
+            hiit = hiitNow != null,
+            phaseKph = hiitNow?.kph ?: 0.0,
+            nextKph = hiitSteps.getOrNull(stepIndex + 1)?.kph ?: 0.0,
+            groupName = hiitNow?.groupName ?: "",
+            round = hiitNow?.round ?: 0,
+            rounds = hiitNow?.rounds ?: 0,
+            groupLeft = if (hiitNow != null && hiitNow.rounds > 0)
+                (Hiit.groupEndSec(hiitSteps, stepIndex) - planElapsed).coerceAtLeast(0.0) else 0.0,
         )
     }
 
     /** Everything the HUD needs to draw the path ahead. Sent once per plan. */
     private fun planJson(): String {
         val arr = org.json.JSONArray()
-        for (s in planSteps) {
-            arr.put(org.json.JSONObject()
+        val hs = hiitSteps
+        planSteps.forEachIndexed { i, s ->
+            val o = org.json.JSONObject()
                 .put("start", Math.round(s.startSec))
                 .put("end", Math.round(s.endSec))
                 .put("incline", s.incline)
-                .put("label", s.label))
+                .put("label", s.label)
+            // A HIIT phase has a speed, and the HUD draws its bars by it.
+            hs.getOrNull(i)?.let { h ->
+                o.put("kph", h.kph).put("group", h.groupName).put("round", h.round).put("rounds", h.rounds)
+            }
+            arr.put(o)
         }
         return org.json.JSONObject()
             .put("name", planName)
@@ -4346,6 +4560,7 @@ class MainActivity : Activity() {
             // has to, because only one of the two can be integrated into an
             // elevation profile. See profile() in stride-core.js.
             .put("byDistance", route != null)
+            .put("hiit", hs.isNotEmpty())
             .put("steps", arr)
             .toString()
     }

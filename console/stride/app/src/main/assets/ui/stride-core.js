@@ -2075,7 +2075,7 @@ function fanLabel(n) { return n ? n + ' OF 4' : 'OFF'; }
    one carrying its own copy of the stub.
    =========================================================================== */
 
-var BRIDGE = ['choose', 'chooseGuided', 'chooseRoute', 'skipWarmup', 'skipCooldown', 'pause',
+var BRIDGE = ['choose', 'chooseTarget', 'chooseGuided', 'chooseRoute', 'chooseHiit', 'skipWarmup', 'skipCooldown', 'pause',
               'setSpeed',
               'resume', 'end', 'home', 'speed', 'incline', 'fan', 'setFan',
               'setWalker', 'ackDmk', 'hushCoach', 'dim', 'setUi', 'wakeBoard',
@@ -2142,6 +2142,35 @@ function stub() {
     }
     return JSON.stringify({ bucket: 5, samples: out });
   };
+
+  /* HIIT workouts, held in memory for a desktop browser: one preset, so the
+     list, the editor and the hold-to-restore can all be tried. The console
+     keeps the real ones in hiit.json — see Hiit.kt. */
+  var hiitPreset = function () {
+    return { id: 'preset-beginner', name: 'Beginner', preset: 'beginner', items: [
+      { type: 'phase', name: 'Warm-up', sec: 300, kph: 5.23, grade: 0 },
+      { type: 'group', name: 'Intervals', rounds: 6, phases: [
+        { type: 'phase', name: 'Jog', sec: 30, kph: 8.047, grade: 0 },
+        { type: 'phase', name: 'Walk', sec: 90, kph: 4.426, grade: 0 }] }] };
+  };
+  var pretendHiit = [hiitPreset()];
+  s.hiitList = function () { return JSON.stringify(pretendHiit); };
+  s.hiitSave = function (json) {
+    var w = JSON.parse(json), i;
+    if (!w.id) w.id = 'w' + Date.now();
+    for (i = 0; i < pretendHiit.length; i++) if (pretendHiit[i].id === w.id) break;
+    pretendHiit[i] = w;
+    return JSON.stringify({ ok: true, id: w.id, workouts: pretendHiit });
+  };
+  s.hiitDelete = function (id) {
+    pretendHiit = pretendHiit.filter(function (w) { return w.preset || w.id !== id; });
+    return JSON.stringify(pretendHiit);
+  };
+  s.hiitRestore = function (id) {
+    pretendHiit = pretendHiit.map(function (w) { return w.id === id ? hiitPreset() : w; });
+    return JSON.stringify(pretendHiit);
+  };
+  s.boardLimits = function () { return '{"minKph":1.6,"maxKph":19,"minGrade":-3,"maxGrade":12}'; };
 
   var pretendUi = 'original';
   s.currentUi = function () { return pretendUi; };

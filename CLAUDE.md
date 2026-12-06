@@ -2,6 +2,26 @@
 
 ## Active work
 
+**Branch `hiit`** (off `hr-predictive-zones` at `b47ea5b`, 6 Dec 2026,
+worktree `/data/docker/testing/.stride-hiit`) — HIIT workouts, a fourth pick
+beside Casual / My routes / Guided in `original.html` only. A workout is
+timed phases (m:ss, speed, incline, optional name), and phases can be grouped
+with a **Rounds** count (default 1, total plays) and an optional group name.
+Built entirely on the treadmill: its own keyboard, steppers, drag the ⠿ grip
+or ↑/↓ to reorder, and SELECT → GROUP. **Console-wide, not per walker**, in
+`filesDir/hiit.json` (`Hiit.Store`). Three presets (Beginner, Intermediate,
+Advanced, each with warm-up and cool-down phases), which can be edited and
+restored but not deleted. Owner decisions (6 Dec 2026):
+**no console warm-up or cool-down** (the run is exactly the phases, and END
+finishes); speed in the console's unit, no toggle; **HIIT runs do not teach
+the HR model** (`feedHrModel` not moving, no merge); **zone targeting is off
+and refused** for the run. Speed is written once per phase, and a hand on the
+belt keeps it until the next phase. The deck moves at least at the "quick"
+rate. RESUME goes back to the phase's speed. The HUD hero shows the phase
+countdown, the total left, the group's round count and NEXT. Pure logic in
+`Hiit.kt` (`HiitTest`); the runtime is `hiitTick` beside `planTick`, reusing
+`planSteps` for the counter, the coach and `driveIncline`.
+
 **Branch `run-targets`** (off `hr-predictive-zones` at `26d286b`, 4 Dec 2026,
 worktree since removed) — a Target step after Casual
 in `original.html`: Standard (default, unchanged), Timed (h:mm moving time),

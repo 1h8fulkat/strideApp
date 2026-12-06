@@ -826,6 +826,141 @@ button.pulse{animation:pulse .9s ease-out 2}
 #sleep{background:#000;z-index:80}
 #sleep .t{font-size:112px;font-weight:100;color:#1d2a4d;font-variant-numeric:tabular-nums}
 #sleep .w{margin-top:26px;font-size:17px;color:#16203c;letter-spacing:.3em;text-transform:uppercase}
+/* ---- HIIT ----------------------------------------------------------------
+   A fourth way to walk (owner, 6 Dec 2026): intervals the walker builds on
+   the treadmill, shared by everybody on it. Three screens: the list (step 6
+   of the welcome flow), the editor over the whole panel, and a hero on the
+   HUD that counts the phase down. Every size is explicit, because
+   `button{}` sets 76px on everything and the console has no flexbox `gap`. */
+#step2 .pick{width:262px;margin:0 12px}
+.hlist{width:1120px;height:430px;margin:26px auto 0;overflow-y:auto;
+       -webkit-overflow-scrolling:touch;text-align:left}
+.hrow{position:relative;display:flex;align-items:center;height:92px;margin:0 0 10px;
+      padding:0 18px 0 26px;border-radius:24px;border:2px solid var(--track-line);
+      background:rgba(22,37,90,.5)}
+.hrow.on{border-color:var(--accent);background:rgba(57,224,255,.14)}
+.hrow.down{background:rgba(57,224,255,.2)}
+.hrow.new{justify-content:center;color:var(--accent);font-size:20px;letter-spacing:.18em;
+          border-style:dashed}
+.hrow .hinfo{flex:1;min-width:0}
+.hrow .hn{font-size:24px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrow .hn i{font-style:normal;font-size:12px;letter-spacing:.2em;text-transform:uppercase;
+            color:var(--ink-faint);margin-left:12px}
+.hrow .hs{margin-top:6px;font-size:15px;color:var(--ink-dim)}
+.hrow canvas{flex:none;display:block;margin:0 18px}
+.hpill{flex:none;width:118px;height:56px;max-width:none;margin:0 0 0 10px;padding:0;
+       border-radius:18px;font-size:14px;letter-spacing:.12em;position:relative;overflow:hidden}
+.hpill.wide{width:160px}
+.hpill .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,92,122,.35)}
+.hpill span{position:relative}
+.hpill.del{border-color:rgba(255,92,122,.5);color:var(--alert)}
+
+.hed{position:absolute;top:0;right:0;bottom:0;left:0;z-index:60;display:none;
+     background:var(--bg-0)}
+.hed.on{display:block}
+.hedtop{position:absolute;left:30px;right:30px;top:18px;height:80px;display:flex;align-items:center}
+.hedtitle{flex:none;width:250px;font-size:15px;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-dim)}
+.hedname{flex:1;max-width:none;height:72px;margin:0 16px;border-radius:20px;font-size:28px;
+         font-weight:300;letter-spacing:.02em;text-align:left;padding:0 24px;overflow:hidden;
+         white-space:nowrap;text-overflow:ellipsis}
+.hedname.blank{color:var(--ink-faint)}
+.hedtotal{flex:none;width:220px;text-align:right;font-size:40px;font-weight:200;
+          font-variant-numeric:tabular-nums}
+.hedtotal small{display:block;font-size:12px;letter-spacing:.2em;color:var(--ink-faint);text-transform:uppercase}
+.hedlist{position:absolute;left:30px;right:30px;top:112px;height:560px;overflow-y:auto;
+         -webkit-overflow-scrolling:touch}
+.hedmsg{position:absolute;left:30px;right:30px;top:676px;height:24px;text-align:center;
+        font-size:17px;color:var(--accent-warm)}
+.hedfoot{position:absolute;left:30px;right:30px;bottom:18px;height:76px;display:flex;justify-content:center}
+.hedfoot button{flex:none;width:200px;height:72px;max-width:none;margin:0 8px;border-radius:24px;
+                font-size:16px;letter-spacing:.14em}
+.hedfoot button.go{border-color:var(--accent);color:var(--accent);background:rgba(57,224,255,.12)}
+.hrw{position:relative;display:flex;align-items:center;height:68px;margin:0 0 8px;padding:0 8px;
+     border-radius:18px;border:2px solid var(--track-line);background:rgba(22,37,90,.55)}
+.hrw.sel{border-color:var(--accent);background:rgba(57,224,255,.16)}
+.hrw.lift,.hgrp.lift{z-index:5;opacity:.88;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.hgrp .hrw{margin-left:40px}
+.hgrip{flex:none;width:56px;height:60px;line-height:60px;text-align:center;font-size:28px;
+       color:var(--ink-dim);touch-action:none}
+.hbox{flex:none;width:34px;height:34px;margin-right:12px;border-radius:9px;border:2px solid var(--ink-faint);
+      text-align:center;line-height:30px;font-size:22px;color:var(--accent)}
+.hrw .pn{flex:1;min-width:0;font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrw .pn.blank{color:var(--ink-dim)}
+.hrw .pv{flex:none;width:118px;text-align:right;font-size:21px;font-variant-numeric:tabular-nums}
+.hrw .pv small{font-size:13px;color:var(--ink-faint);margin-left:4px}
+.hsm{flex:none;width:58px;height:52px;max-width:none;margin:0 0 0 8px;padding:0;border-radius:14px;font-size:20px}
+.hsm.txt{width:96px;font-size:13px;letter-spacing:.12em}
+.hgrp{position:relative;margin:0 0 8px;padding:8px 8px 4px;border-radius:22px;
+      border:2px solid rgba(255,157,60,.45);background:rgba(255,157,60,.05)}
+.hgh{display:flex;align-items:center;height:64px;margin-bottom:8px}
+.hgh .gname{flex:1;max-width:none;height:56px;margin:0 8px 0 0;border-radius:16px;font-size:20px;
+            text-align:left;padding:0 18px;color:var(--accent-warm);border-color:rgba(255,157,60,.4);
+            white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hgh .gk{flex:none;font-size:13px;letter-spacing:.2em;color:var(--ink-dim);margin:0 10px 0 6px}
+.hgh .gr{flex:none;width:54px;text-align:center;font-size:30px;font-weight:300;font-variant-numeric:tabular-nums}
+.hgh .gt{flex:none;width:150px;text-align:center;font-size:16px;color:var(--ink-dim)}
+.hgf{height:14px}
+.hdrop{position:absolute;left:30px;right:30px;height:4px;border-radius:2px;background:var(--accent);
+       z-index:8;display:none;pointer-events:none;box-shadow:0 0 12px var(--accent)}
+
+.hph{position:absolute;top:0;right:0;bottom:0;left:0;z-index:70;display:none;background:rgba(5,11,31,.94)}
+.hph.on{display:block}
+.hphbox{position:absolute;left:110px;right:110px;top:40px;height:690px;border-radius:30px;
+        border:2px solid var(--track-line);background:var(--bg-1);padding:26px 40px}
+.hphtitle{font-size:15px;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-dim)}
+.hphname{display:block;width:100%;max-width:none;height:70px;margin:14px 0 0;border-radius:20px;
+         font-size:28px;font-weight:300;text-align:left;padding:0 24px}
+.hphname.blank{color:var(--ink-faint)}
+.hphchips{display:flex;justify-content:center;margin-top:14px;height:60px}
+.hphchips button{flex:none;width:145px;height:56px;max-width:none;margin:0 6px;border-radius:18px;font-size:17px}
+.hphgrid{display:flex;flex-wrap:wrap;justify-content:space-between;margin-top:18px}
+.hphcell{width:470px;height:150px;margin-bottom:14px;text-align:center}
+.hphcell .k{font-size:14px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-dim)}
+.hphcell .row{display:flex;align-items:center;justify-content:center;margin-top:10px;height:104px}
+.hphcell .v{flex:none;width:230px;height:96px;line-height:96px;font-size:58px;font-weight:200;
+            font-variant-numeric:tabular-nums;border-radius:18px;border:2px solid var(--track-line);
+            background:rgba(22,37,90,.55)}
+.hphcell .v small{font-size:20px;color:var(--ink-dim);margin-left:6px}
+.hphbtns{position:absolute;left:40px;right:40px;bottom:24px;height:76px;display:flex;justify-content:center}
+.hphbtns button{flex:none;width:210px;height:72px;max-width:none;margin:0 10px;border-radius:24px;
+                font-size:16px;letter-spacing:.14em}
+.hphbtns button.go{border-color:var(--accent);color:var(--accent);background:rgba(57,224,255,.12)}
+.hphbtns button.del{border-color:rgba(255,92,122,.5);color:var(--alert)}
+
+.hkb{position:absolute;left:0;right:0;bottom:0;z-index:90;display:none;
+     background:#081127;border-top:2px solid var(--track-line);padding:16px 20px 20px}
+.hkb.on{display:block}
+.hkb .peek{display:flex;align-items:center;margin:0 6px 14px;height:58px;padding:0 18px;
+           border-radius:14px;background:rgba(5,11,31,.8);border:2px solid var(--accent);overflow:hidden}
+.hkb .peek .l{flex:none;margin-right:14px;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint)}
+.hkb .peek .v{font-size:24px;font-weight:300;white-space:nowrap;overflow:hidden}
+.hkb .peek .v i{font-style:normal;color:var(--accent)}
+.hkb .r{display:flex;justify-content:center;margin-bottom:8px}
+.hkb .r button{flex:none;height:62px;min-width:66px;max-width:none;margin:0 4px;border-radius:12px;
+               font-size:22px;font-weight:300}
+.hkb .r button.w{min-width:150px;font-size:15px;letter-spacing:.1em}
+.hkb .r button.sp{min-width:330px}
+.hkb .r button.go{border-color:var(--accent);color:var(--accent);background:rgba(57,224,255,.16)}
+
+/* The HUD's HIIT hero: the phase counting down, what it is, what is next. */
+.hiithero{position:absolute;left:274px;top:172px;width:732px;height:404px;display:none;
+          text-align:center}
+.hiithero.on{display:block}
+.hiithero .hn{margin-top:6px;height:36px;font-size:28px;letter-spacing:.24em;text-transform:uppercase;
+              color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hiithero .hm{height:22px;font-size:15px;letter-spacing:.08em;color:var(--ink-dim)}
+.hiithero .hc{margin-top:4px;height:150px;font-size:150px;font-weight:200;line-height:150px;
+              font-variant-numeric:tabular-nums;text-shadow:0 0 44px rgba(57,224,255,.35)}
+.hiithero .hw{height:32px;font-size:24px;font-weight:300}
+.hiithero .hg{height:28px;margin-top:2px;font-size:19px;color:var(--accent-warm)}
+.hiithero .hb{width:520px;height:6px;margin:10px auto 0;border-radius:3px;background:var(--track-line);overflow:hidden}
+.hiithero .hb i{display:block;height:6px;width:0;background:var(--accent);border-radius:3px}
+.hiithero .hx{width:640px;height:62px;margin:14px auto 0;border-radius:20px;
+              border:2px solid var(--track-line);background:rgba(22,37,90,.55);
+              font-size:23px;line-height:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+              padding:0 20px}
+.hiithero .hx b{font-size:14px;letter-spacing:.24em;color:var(--ink-dim);font-weight:400;margin-right:12px}
+.hiithero .hx.soon{border-color:var(--accent-warm);color:var(--accent-warm);background:rgba(255,157,60,.14)}
 /* The coach's closing line on the summary. */
 .sumcoach{margin-top:14px;max-width:820px;font-size:21px;font-weight:300;line-height:1.45;color:var(--accent);opacity:.92}
 </style>
@@ -858,6 +993,8 @@ button.pulse{animation:pulse .9s ease-out 2}
           <span class="name">My routes</span><span class="hint">a walk you have already done</span></button>
         <button class="pick" id="pickGuided"><span class="glyph">⛰️</span>
           <span class="name">Guided</span><span class="hint">the hill is handled for you</span></button>
+        <button class="pick" id="pickHiit"><span class="glyph">🔥</span>
+          <span class="name">HIIT</span><span class="hint">intervals you build</span></button>
       </div>
     </div>
 
@@ -902,6 +1039,13 @@ button.pulse{animation:pulse .9s ease-out 2}
       <div class="tgtnote" id="tgtNote"></div>
     </div>
 
+    <!-- step 7 (id step6) — HIIT: everybody's workouts, presets first. Tap one
+       and BEGIN, or EDIT it, or build a new one. See Hiit.kt. -->
+    <div class="step" id="step6">
+      <div class="ask" style="margin-top:0">HIIT workouts</div>
+      <div class="hlist" id="hiitList"></div>
+    </div>
+
     <!-- No number here. It used to say "2 km/h", which was the old default
        rather than the warm-up speed anybody had set, and metric on a console
        that might be reading miles. -->
@@ -910,6 +1054,53 @@ button.pulse{animation:pulse .9s ease-out 2}
     <button id="btnBegin" class="back begin" style="display:none">BEGIN →</button>
     <button id="btnSettings" class="gear">SETTINGS</button>
   </div>
+</div>
+
+<!-- The HIIT editor, over the whole panel. Built entirely on the treadmill:
+     the name and phase names come from its own keyboard, every number from a
+     stepper, and the order from dragging the grip. -->
+<div class="hed" id="hiitEd">
+  <div class="hedtop">
+    <div class="hedtitle" id="hedTitle">New workout</div>
+    <button class="hedname" id="hedName">Tap to name it</button>
+    <div class="hedtotal"><small>total</small><span id="hedTotal">0:00</span></div>
+  </div>
+  <div class="hedlist" id="hedList"></div>
+  <div class="hdrop" id="hedDrop"></div>
+  <div class="hedmsg" id="hedMsg"></div>
+  <div class="hedfoot">
+    <button id="hedAdd">+ PHASE</button>
+    <button id="hedSelect">GROUP…</button>
+    <button id="hedCancel">CANCEL</button>
+    <button id="hedSave" class="go">SAVE</button>
+  </div>
+  <div class="hph" id="hph">
+    <div class="hphbox">
+      <div class="hphtitle" id="hphTitle">Phase</div>
+      <button class="hphname" id="hphName">No name</button>
+      <div class="hphchips" id="hphChips"></div>
+      <div class="hphgrid">
+        <div class="hphcell"><div class="k">Minutes</div><div class="row">
+          <button class="agebtn" id="hphMinDn">&minus;</button><div class="v" id="hphMin">1</div>
+          <button class="agebtn" id="hphMinUp">+</button></div></div>
+        <div class="hphcell"><div class="k">Seconds</div><div class="row">
+          <button class="agebtn" id="hphSecDn">&minus;</button><div class="v" id="hphSec">00</div>
+          <button class="agebtn" id="hphSecUp">+</button></div></div>
+        <div class="hphcell"><div class="k">Speed</div><div class="row">
+          <button class="agebtn" id="hphSpdDn">&minus;</button><div class="v" id="hphSpd">3.0</div>
+          <button class="agebtn" id="hphSpdUp">+</button></div></div>
+        <div class="hphcell"><div class="k">Incline</div><div class="row">
+          <button class="agebtn" id="hphIncDn">&minus;</button><div class="v" id="hphInc">0.0</div>
+          <button class="agebtn" id="hphIncUp">+</button></div></div>
+      </div>
+      <div class="hphbtns">
+        <button id="hphDel" class="del">DELETE</button>
+        <button id="hphCancel">CANCEL</button>
+        <button id="hphOk" class="go">DONE</button>
+      </div>
+    </div>
+  </div>
+  <div class="hkb" id="hkb"></div>
 </div>
 
 <!-- ======================= WORKOUT ==================================== -->
@@ -977,6 +1168,18 @@ button.pulse{animation:pulse .9s ease-out 2}
       <div class="sub" id="segSub"></div>
     </div>
     <div class="suggest" id="suggest"></div>
+  </div>
+
+  <!-- A HIIT workout's hero: the phase counting down, the group's rounds, and
+       what comes next. Replaces the path for the whole run. -->
+  <div class="hiithero" id="hiitHero">
+    <div class="hn" id="hhName"></div>
+    <div class="hm" id="hhMeta"></div>
+    <div class="hc" id="hhClock">0:00</div>
+    <div class="hw" id="hhNow"></div>
+    <div class="hg" id="hhGroup"></div>
+    <div class="hb"><i id="hhBar"></i></div>
+    <div class="hx" id="hhNext"></div>
   </div>
 
   <!-- The route on a real map: the fourth tenant of the same 732x404 hole,
@@ -1312,7 +1515,7 @@ function myRoutes(){
    The profile step is one card today. It exists so that adding a second person
    later is a change to this list rather than a change to the flow — though the
    rest of the system is still single-user, so that is all it would be. */
-const STEPS = ['step1','step2','step3','step4','step5'];
+const STEPS = ['step1','step2','step3','step4','step5','step6'];
 let stepNow = 1;
 
 function showStep(n){
@@ -1321,7 +1524,7 @@ function showStep(n){
   $('btnBack').style.display = n > 1 ? 'block' : 'none';
   // BEGIN belongs to the guided picker and nowhere else. The age prompt has
   // its own way out — every button on it starts the walk.
-  $('btnBegin').style.display = (n === 3 || n === 5) ? 'block' : 'none';
+  $('btnBegin').style.display = (n === 3 || n === 5 || n === 6) ? 'block' : 'none';
   $('wFoot').style.display = n === 1 ? 'block' : 'none';
   // The interface question belongs with "who is walking", not halfway into
   // choosing a plan.
@@ -1625,18 +1828,622 @@ tap($('tgtUnit'), () => {
   drawTarget();
 });
 
+/* --- HIIT -------------------------------------------------------------------
+   The list (step 6), the editor and its phase sheet, and a small keyboard of
+   its own. The settings keyboard lives inside the settings overlay's shadow
+   root and cannot be shown without it.
+
+   Kotlin keeps km/h, seconds and percent, and the page converts. Speeds are
+   shown and stepped in the console's unit, with no toggle (owner). Workouts
+   belong to the console, not to whoever is walking. */
+const MPH = 1.609344;
+let hiitAll = [];
+let hiitChosen = null;
+let hiitMi = false;
+let hiitLim = { minKph: 1.6, maxKph: 19, minGrade: -3, maxGrade: 12 };
+
+function hiitLoad(){
+  try { hiitAll = JSON.parse(Stride.hiitList() || '[]'); } catch (e) { hiitAll = []; }
+  try {
+    const l = JSON.parse(Stride.boardLimits() || '{}');
+    if (l.maxKph > 0) hiitLim = l;
+  } catch (e) {}
+  /* Read from Settings rather than IMPERIAL: on the welcome screen a frame
+     may not have arrived yet to set it. */
+  let u = null;
+  try { u = JSON.parse(Stride.settingsJson() || '{}').units; } catch (e) {}
+  hiitMi = u ? u === 'mi' : IMPERIAL;
+}
+const hUnit = () => hiitMi ? 'mph' : 'km/h';
+const hDisp = kph => hiitMi ? kph / MPH : kph;
+const hSpd = kph => hDisp(kph).toFixed(1);
+function hEsc(t){ return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+/* Every phase as it will be run, rounds played out — for the bars, the
+   total and the summary line. */
+function hiitFlat(w){
+  const out = [];
+  (w.items || []).forEach(it => {
+    if (it.type === 'group') {
+      for (let r = 0; r < it.rounds; r++) it.phases.forEach(p => out.push(p));
+    } else out.push(it);
+  });
+  return out;
+}
+function hiitPhaseCount(w){
+  let n = 0;
+  (w.items || []).forEach(it => { n += it.type === 'group' ? it.phases.length : 1; });
+  return n;
+}
+const hiitSecs = w => hiitFlat(w).reduce((a, p) => a + p.sec, 0);
+
+function hiitBars(cv, w){
+  const c = cv.getContext('2d'), W = cv.width, H = cv.height;
+  c.clearRect(0, 0, W, H);
+  const flat = hiitFlat(w), total = hiitSecs(w) || 1;
+  const top = Math.max.apply(null, flat.map(p => p.kph).concat([1]));
+  let x = 0;
+  flat.forEach(p => {
+    const bw = p.sec / total * W, bh = Math.max(3, p.kph / top * (H - 4));
+    c.fillStyle = p.kph >= top * 0.75 ? 'rgba(255,157,60,.85)' : 'rgba(57,224,255,.55)';
+    c.fillRect(x, H - bh, Math.max(1, bw - 1), bh);
+    x += bw;
+  });
+}
+
+/* A tap that lets the list scroll: fires on touchend only if the finger did
+   not travel. tap() fires on touchstart and cancels it, which is right for a
+   button and wrong for a row in a list you are trying to drag up. */
+function tapScroll(el, fn){
+  let x0 = 0, y0 = 0, moved = false, touched = false;
+  el.addEventListener('touchstart', e => {
+    touched = true; moved = false;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+    el.classList.add('down');
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (Math.abs(t.clientX - x0) > 12 || Math.abs(t.clientY - y0) > 12) {
+      moved = true; el.classList.remove('down');
+    }
+  }, { passive: true });
+  el.addEventListener('touchend', e => {
+    el.classList.remove('down');
+    if (!moved) fn(e);
+    if (e.cancelable) e.preventDefault();
+  });
+  el.addEventListener('touchcancel', () => el.classList.remove('down'));
+  el.addEventListener('click', e => { if (!touched) fn(e); });
+  return el;
+}
+const inPill = e => !!(e && e.target && e.target.closest && e.target.closest('.hpill'));
+
+function buildHiitStep(){
+  hiitLoad();
+  if (!hiitChosen || !hiitAll.some(w => w.id === hiitChosen))
+    hiitChosen = hiitAll.length ? hiitAll[0].id : null;
+  const list = $('hiitList');
+  list.innerHTML = '';
+  const add = document.createElement('div');
+  add.className = 'hrow new';
+  add.id = 'hiitNew';
+  add.textContent = '+ NEW WORKOUT';
+  tapScroll(add, () => openEditor(null));
+  list.appendChild(add);
+  hiitAll.forEach(w => {
+    const row = document.createElement('div');
+    row.className = 'hrow' + (w.id === hiitChosen ? ' on' : '');
+    row.dataset.id = w.id;
+    const flat = hiitFlat(w);
+    const kp = flat.map(p => p.kph);
+    const lo = Math.min.apply(null, kp), hi = Math.max.apply(null, kp);
+    row.innerHTML =
+      `<div class="hinfo"><div class="hn">${hEsc(w.name)}${w.preset ? '<i>preset</i>' : ''}</div>` +
+      `<div class="hs">${mmss(hiitSecs(w))} · ${hiitPhaseCount(w)} phase${hiitPhaseCount(w) === 1 ? '' : 's'} · ` +
+      `${hSpd(lo)}${hi > lo ? '–' + hSpd(hi) : ''} ${hUnit()}</div></div>` +
+      `<canvas width="280" height="54"></canvas>`;
+    hiitBars(row.querySelector('canvas'), w);
+    const edit = document.createElement('button');
+    edit.className = 'hpill';
+    edit.innerHTML = '<span>EDIT</span>';
+    tap(edit, () => openEditor(w));
+    row.appendChild(edit);
+    /* Removing a workout removes it for everybody, and restoring a preset
+       throws away whatever was changed in it: both are holds, not taps. */
+    const kill = document.createElement('button');
+    kill.className = 'hpill wide del';
+    kill.innerHTML = `<i class="fill"></i><span>${w.preset ? 'HOLD: RESTORE' : 'HOLD: DELETE'}</span>`;
+    STRIDE.hold(kill, 1200, () => {
+      try {
+        hiitAll = JSON.parse(w.preset ? Stride.hiitRestore(w.id) : Stride.hiitDelete(w.id));
+      } catch (e) {}
+      buildHiitStep();
+    }, p => { kill.querySelector('.fill').style.width = (p * 100) + '%'; });
+    row.appendChild(kill);
+    tapScroll(row, e => {
+      if (inPill(e)) return;
+      hiitChosen = w.id;
+      [].forEach.call(list.querySelectorAll('.hrow'), r => r.classList.toggle('on', r.dataset.id === w.id));
+    });
+    list.appendChild(row);
+  });
+}
+
+/* ---- the keyboard --------------------------------------------------------- */
+let kbVal = '', kbMax = 24, kbDone = null, kbShift = false;
+function buildKb(){
+  const kb = $('hkb');
+  if (kb.firstChild) return;
+  kb.innerHTML = '<div class="peek"><span class="l" id="hkbL"></span><span class="v" id="hkbV"></span></div>';
+  const rows = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+  rows.forEach((chars, i) => {
+    const r = document.createElement('div');
+    r.className = 'r';
+    if (i === 3) {
+      const sh = document.createElement('button');
+      sh.className = 'w'; sh.textContent = 'SHIFT';
+      tap(sh, () => { kbShift = !kbShift; paintKb(); });
+      r.appendChild(sh);
+    }
+    chars.split('').forEach(ch => {
+      const b = document.createElement('button');
+      b.textContent = ch; b.dataset.ch = ch;
+      tap(b, () => kbType(kbShift ? ch.toUpperCase() : ch));
+      r.appendChild(b);
+    });
+    if (i === 3) {
+      const del = document.createElement('button');
+      del.className = 'w'; del.textContent = 'DELETE';
+      tap(del, () => { kbVal = kbVal.slice(0, -1); drawKb(); });
+      r.appendChild(del);
+    }
+    kb.appendChild(r);
+  });
+  const last = document.createElement('div');
+  last.className = 'r';
+  ['-', '\'', '.', '&', '#'].forEach(ch => {
+    const b = document.createElement('button');
+    b.textContent = ch;
+    tap(b, () => kbType(ch));
+    last.appendChild(b);
+  });
+  const sp = document.createElement('button');
+  sp.className = 'sp'; sp.textContent = 'space';
+  tap(sp, () => kbType(' '));
+  last.appendChild(sp);
+  const clr = document.createElement('button');
+  clr.className = 'w'; clr.textContent = 'CLEAR';
+  tap(clr, () => { kbVal = ''; kbShift = true; paintKb(); drawKb(); });
+  last.appendChild(clr);
+  const ok = document.createElement('button');
+  ok.className = 'w go'; ok.id = 'hkbOk'; ok.textContent = 'DONE';
+  tap(ok, closeKb);
+  last.appendChild(ok);
+  kb.appendChild(last);
+}
+function paintKb(){
+  [].forEach.call($('hkb').querySelectorAll('button[data-ch]'), b => {
+    if (/[a-z]/.test(b.dataset.ch)) b.textContent = kbShift ? b.dataset.ch.toUpperCase() : b.dataset.ch;
+  });
+}
+function drawKb(){ $('hkbV').innerHTML = hEsc(kbVal) + '<i>|</i>'; }
+function kbType(ch){
+  if (kbVal.length >= kbMax) return;
+  kbVal += ch;
+  // One-shot, as on a phone: a capital at the start of each word.
+  kbShift = ch === ' ';
+  paintKb(); drawKb();
+}
+function openKb(label, value, max, done){
+  buildKb();
+  kbVal = value || ''; kbMax = max; kbDone = done;
+  kbShift = !kbVal.length;
+  $('hkbL').textContent = label;
+  paintKb(); drawKb();
+  $('hkb').classList.add('on');
+}
+function closeKb(){
+  $('hkb').classList.remove('on');
+  const d = kbDone; kbDone = null;
+  if (d) d(kbVal.replace(/\s+/g, ' ').trim());
+}
+
+/* ---- the editor ----------------------------------------------------------- */
+/* The workout being edited, with plain objects for phases and groups so the
+   drag can move them by reference. Nothing reaches Kotlin until SAVE. */
+let ed = null;
+let edSelect = false;
+
+function copyPhase(p){ return { type: 'phase', name: p.name || '', sec: p.sec, kph: p.kph, grade: p.grade || 0 }; }
+function openEditor(w){
+  hiitLoad();
+  ed = w ? {
+    id: w.id, name: w.name, preset: w.preset || null,
+    items: w.items.map(it => it.type === 'group'
+      ? { type: 'group', name: it.name || '', rounds: it.rounds, phases: it.phases.map(copyPhase) }
+      : copyPhase(it))
+  } : { id: '', name: '', preset: null, items: [] };
+  edSelect = false;
+  $('hedTitle').textContent = w ? (w.preset ? 'Edit preset' : 'Edit workout') : 'New workout';
+  $('hedMsg').textContent = '';
+  $('hiitEd').classList.add('on');
+  drawEditor();
+  if (!w) openPhase(null, null);
+}
+function closeEditor(){
+  ed = null;
+  $('hph').classList.remove('on');
+  $('hkb').classList.remove('on');
+  $('hiitEd').classList.remove('on');
+}
+
+function edFlatSecs(){ return ed ? hiitSecs(ed) : 0; }
+function phaseNo(p){
+  let n = 0, at = 0;
+  ed.items.forEach(it => (it.type === 'group' ? it.phases : [it]).forEach(q => { n++; if (q === p) at = n; }));
+  return at;
+}
+function groupNo(g){ return ed.items.filter(it => it.type === 'group').indexOf(g) + 1; }
+
+/* Where an object sits: its array, its index, and the group holding it. */
+function edWhere(obj){
+  const i = ed.items.indexOf(obj);
+  if (i >= 0) return { arr: ed.items, i: i, group: null };
+  for (const g of ed.items) {
+    if (g.type !== 'group') continue;
+    const j = g.phases.indexOf(obj);
+    if (j >= 0) return { arr: g.phases, i: j, group: g };
+  }
+  return null;
+}
+/* Move obj to arr before index idx (an index into arr as it is now). A group
+   left empty by the move goes. */
+function edMove(obj, arr, idx){
+  const w = edWhere(obj);
+  if (!w) return;
+  w.arr.splice(w.i, 1);
+  if (w.arr === arr && w.i < idx) idx--;
+  if (w.group && !w.group.phases.length && w.group.phases !== arr) {
+    const gi = ed.items.indexOf(w.group);
+    ed.items.splice(gi, 1);
+    if (arr === ed.items && gi < idx) idx--;
+  }
+  arr.splice(Math.max(0, Math.min(idx, arr.length)), 0, obj);
+}
+function edNudge(obj, by){
+  const w = edWhere(obj);
+  if (!w) return;
+  const to = w.i + by;
+  if (to < 0 || to >= w.arr.length) return;
+  w.arr.splice(w.i, 1);
+  w.arr.splice(to, 0, obj);
+  drawEditor();
+}
+
+let edRows = [];
+function smallBtn(text, cls, fn){
+  const b = document.createElement('button');
+  b.className = 'hsm' + (cls ? ' ' + cls : '');
+  b.textContent = text;
+  tap(b, fn);
+  return b;
+}
+function phaseRow(p, group){
+  const row = document.createElement('div');
+  row.className = 'hrw' + (edSelect && p.sel ? ' sel' : '');
+  const grip = document.createElement('div');
+  grip.className = 'hgrip'; grip.textContent = '⠿';
+  row.appendChild(grip);
+  if (edSelect && !group) {
+    const box = document.createElement('div');
+    box.className = 'hbox'; box.textContent = p.sel ? '✓' : '';
+    row.appendChild(box);
+  }
+  const nm = document.createElement('div');
+  nm.className = 'pn' + (p.name ? '' : ' blank');
+  nm.textContent = p.name || ('Phase ' + phaseNo(p));
+  row.appendChild(nm);
+  row.insertAdjacentHTML('beforeend',
+    `<div class="pv">${mmss(p.sec)}</div>` +
+    `<div class="pv" style="width:150px">${hSpd(p.kph)}<small>${hUnit()}</small></div>` +
+    `<div class="pv" style="width:104px">${(p.grade || 0).toFixed(1)}<small>%</small></div>`);
+  row.appendChild(smallBtn('↑', '', () => edNudge(p, -1)));
+  row.appendChild(smallBtn('↓', '', () => edNudge(p, +1)));
+  row.appendChild(smallBtn('EDIT', 'txt', () => openPhase(p, group)));
+  /* In SELECT mode the whole row ticks, so somebody mid-stride has a big
+     target. Only lone phases can be grouped; a phase already in a group
+     is ungrouped first. */
+  if (edSelect && !group) tapScroll(row, e => {
+    if (e && e.target && e.target.closest && (e.target.closest('.hsm') || e.target.closest('.hgrip'))) return;
+    p.sel = !p.sel; drawEditor();
+  });
+  dragGrip(grip, row, p, group);
+  edRows.push({ el: row, kind: 'phase', obj: p, group: group });
+  return row;
+}
+function groupCard(g){
+  const card = document.createElement('div');
+  card.className = 'hgrp';
+  const head = document.createElement('div');
+  head.className = 'hgh';
+  const grip = document.createElement('div');
+  grip.className = 'hgrip'; grip.textContent = '⠿';
+  head.appendChild(grip);
+  const nm = document.createElement('button');
+  nm.className = 'gname';
+  nm.textContent = g.name || ('Group ' + groupNo(g));
+  tap(nm, () => openKb('Group name', g.name, 24, v => { g.name = v; drawEditor(); }));
+  head.appendChild(nm);
+  head.insertAdjacentHTML('beforeend', '<span class="gk">ROUNDS</span>');
+  const dn = smallBtn('−', '', () => {});
+  const val = document.createElement('div');
+  val.className = 'gr'; val.textContent = g.rounds;
+  const up = smallBtn('+', '', () => {});
+  const tot = document.createElement('div');
+  tot.className = 'gt';
+  const drawRounds = () => {
+    val.textContent = g.rounds;
+    tot.textContent = `× ${g.rounds} · ${mmss(g.rounds * g.phases.reduce((a, p) => a + p.sec, 0))}`;
+    $('hedTotal').textContent = mmss(edFlatSecs());
+  };
+  /* Not redrawn on every step: rebuilding the list under a held finger
+     drops the hold (see stride-settings.js). */
+  stepper(dn, () => { g.rounds = Math.max(1, g.rounds - 1); drawRounds(); }, 0, 0);
+  stepper(up, () => { g.rounds = Math.min(50, g.rounds + 1); drawRounds(); }, 0, 0);
+  head.appendChild(dn); head.appendChild(val); head.appendChild(up); head.appendChild(tot);
+  head.appendChild(smallBtn('↑', '', () => edNudge(g, -1)));
+  head.appendChild(smallBtn('↓', '', () => edNudge(g, +1)));
+  head.appendChild(smallBtn('UNGROUP', 'txt', () => {
+    const i = ed.items.indexOf(g);
+    ed.items.splice.apply(ed.items, [i, 1].concat(g.phases));
+    drawEditor();
+  }));
+  card.appendChild(head);
+  drawRounds();
+  edRows.push({ el: head, kind: 'head', obj: g, group: null, card: card });
+  dragGrip(grip, card, g, null);
+  g.phases.forEach(p => card.appendChild(phaseRow(p, g)));
+  const foot = document.createElement('div');
+  foot.className = 'hgf';
+  card.appendChild(foot);
+  edRows.push({ el: foot, kind: 'foot', obj: g, group: g });
+  return card;
+}
+function drawEditor(){
+  if (!ed) return;
+  const list = $('hedList');
+  const keep = list.scrollTop;
+  list.innerHTML = '';
+  edRows = [];
+  $('hedName').textContent = ed.name || 'Tap to name it';
+  $('hedName').classList.toggle('blank', !ed.name);
+  ed.items.forEach(it => list.appendChild(it.type === 'group' ? groupCard(it) : phaseRow(it, null)));
+  if (!ed.items.length) {
+    list.innerHTML = '<div class="hedmsg" style="position:static;margin-top:200px;color:var(--ink-dim)">' +
+      'No phases yet — press + PHASE</div>';
+  }
+  list.scrollTop = keep;
+  $('hedTotal').textContent = mmss(edFlatSecs());
+  const n = ed.items.filter(it => it.type === 'phase' && it.sel).length;
+  $('hedSelect').textContent = edSelect ? (n ? `GROUP ${n}` : 'PICK PHASES') : 'GROUP…';
+  $('hedSelect').classList.toggle('go', edSelect && n > 0);
+  $('hedAdd').textContent = edSelect ? 'DONE PICKING' : '+ PHASE';
+}
+
+/* ---- drag to reorder -------------------------------------------------------
+   Press the grip and move: the row (or a whole group) lifts and follows the
+   finger, a line shows where it will land, and letting go puts it there. A
+   phase can be dropped inside a group, at its end (just above the group's
+   bottom edge), or out of it; a group lands only between top-level items.
+   Groups do not nest. ↑ ↓ on every row do the same one step at a time. */
+let drag = null;
+function dragGrip(grip, el, obj, group){
+  const start = (y, e) => {
+    if (drag) return;
+    drag = { el: el, obj: obj, isGroup: obj.type === 'group', y0: y, gap: null };
+    el.classList.add('lift');
+    if (e && e.cancelable) e.preventDefault();
+    if (e) e.stopPropagation();
+  };
+  grip.addEventListener('touchstart', e => start(e.touches[0].clientY, e), { passive: false });
+  grip.addEventListener('mousedown', e => start(e.clientY, e));
+}
+function dragOwn(r){
+  if (!drag) return false;
+  if (r.obj === drag.obj) return true;
+  return drag.isGroup && r.group === drag.obj;
+}
+function dragMove(y){
+  if (!drag) return;
+  drag.el.style.transform = `translateY(${y - drag.y0}px)`;
+  const list = $('hedList'), lr = list.getBoundingClientRect();
+  // Near either edge, scroll the list under the finger.
+  if (y < lr.top + 50) list.scrollTop -= 14;
+  else if (y > lr.bottom - 50) list.scrollTop += 14;
+  const rows = edRows.filter(r => !dragOwn(r));
+  let gap = rows.length;
+  for (let i = 0; i < rows.length; i++) {
+    const b = rows[i].el.getBoundingClientRect();
+    if (y < b.top + b.height / 2) { gap = i; break; }
+  }
+  drag.gap = gap;
+  drag.rows = rows;
+  const host = $('hiitEd').getBoundingClientRect();
+  const line = $('hedDrop');
+  let at;
+  if (gap < rows.length) at = rows[gap].el.getBoundingClientRect().top - 6;
+  else at = rows.length ? rows[rows.length - 1].el.getBoundingClientRect().bottom + 2 : lr.top + 4;
+  line.style.top = (Math.max(lr.top, Math.min(lr.bottom, at)) - host.top) + 'px';
+  line.style.display = 'block';
+}
+function dragEnd(){
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  $('hedDrop').style.display = 'none';
+  d.el.classList.remove('lift');
+  d.el.style.transform = '';
+  if (d.gap == null) return;
+  const r = d.rows[d.gap];
+  if (d.isGroup) {
+    const before = !r ? null : (r.kind === 'head' ? r.obj : (r.group || r.obj));
+    edMove(d.obj, ed.items, before ? ed.items.indexOf(before) : ed.items.length);
+  } else if (!r) {
+    edMove(d.obj, ed.items, ed.items.length);
+  } else if (r.kind === 'foot') {
+    edMove(d.obj, r.group.phases, r.group.phases.length);
+  } else if (r.kind === 'phase' && r.group) {
+    edMove(d.obj, r.group.phases, r.group.phases.indexOf(r.obj));
+  } else {
+    edMove(d.obj, ed.items, ed.items.indexOf(r.obj));
+  }
+  d.obj.sel = false;
+  drawEditor();
+}
+document.addEventListener('touchmove', e => {
+  if (!drag) return;
+  dragMove(e.touches[0].clientY);
+  if (e.cancelable) e.preventDefault();
+}, { passive: false });
+document.addEventListener('touchend', dragEnd);
+document.addEventListener('touchcancel', dragEnd);
+document.addEventListener('mousemove', e => { if (drag) dragMove(e.clientY); });
+document.addEventListener('mouseup', dragEnd);
+
+/* ---- the phase sheet ------------------------------------------------------ */
+let ph = null;   // { target, group, name, min, sec, spd (display unit), inc, spd0 }
+function openPhase(p, group){
+  const last = ed.items.length ? ed.items[ed.items.length - 1] : null;
+  const lastP = last ? (last.type === 'group' ? last.phases[last.phases.length - 1] : last) : null;
+  // A new phase starts as a copy of the last one: intervals repeat.
+  const src = p || lastP || { name: '', sec: 60, kph: hiitMi ? 3.0 * MPH : 5.0, grade: 0 };
+  const spd = Math.round(hDisp(src.kph) * 10) / 10;
+  ph = { target: p, group: group, name: p ? p.name : '', min: Math.floor(src.sec / 60),
+         sec: src.sec % 60, spd: spd, spd0: spd, kph0: src.kph, inc: src.grade || 0 };
+  $('hphTitle').textContent = p ? 'Phase ' + phaseNo(p) : 'New phase';
+  $('hphDel').style.display = p ? '' : 'none';
+  drawPhase();
+  $('hph').classList.add('on');
+}
+function drawPhase(){
+  $('hphName').textContent = ph.name || 'No name — tap to add one';
+  $('hphName').classList.toggle('blank', !ph.name);
+  $('hphMin').textContent = ph.min;
+  $('hphSec').textContent = pad2(ph.sec);
+  $('hphSpd').innerHTML = ph.spd.toFixed(1) + `<small>${hUnit()}</small>`;
+  $('hphInc').innerHTML = ph.inc.toFixed(1) + '<small>%</small>';
+  const chips = $('hphChips');
+  if (!chips.firstChild) {
+    ['Warm-up', 'Walk', 'Jog', 'Run', 'Sprint', 'Cool-down'].forEach(n => {
+      const b = document.createElement('button');
+      b.textContent = n;
+      tap(b, () => { ph.name = n; drawPhase(); });
+      chips.appendChild(b);
+    });
+  }
+}
+function phaseTotal(){ return ph.min * 60 + ph.sec; }
+function stepPhase(field, dir, big){
+  const spdLo = Math.ceil(hDisp(hiitLim.minKph) * 10) / 10;
+  const spdHi = Math.floor(hDisp(hiitLim.maxKph) * 10) / 10;
+  if (field === 'min') ph.min = Math.max(0, Math.min(60, ph.min + dir * (big ? 5 : 1)));
+  if (field === 'sec') {
+    let t = ph.min * 60 + ph.sec + dir * (big ? 15 : 5);
+    t = Math.max(5, Math.min(3600, t));
+    ph.min = Math.floor(t / 60); ph.sec = t % 60;
+  }
+  if (field === 'spd') ph.spd = Math.max(spdLo, Math.min(spdHi, Math.round((ph.spd + dir * (big ? 0.5 : 0.1)) * 10) / 10));
+  if (field === 'inc') ph.inc = Math.max(hiitLim.minGrade, Math.min(hiitLim.maxGrade, ph.inc + dir * (big ? 1 : 0.5)));
+  if (ph.min >= 60) ph.sec = 0;
+  if (phaseTotal() < 5) ph.sec = 5;
+  drawPhase();
+}
+[['Min', 'min'], ['Sec', 'sec'], ['Spd', 'spd'], ['Inc', 'inc']].forEach(f => {
+  stepper($('hph' + f[0] + 'Dn'), big => stepPhase(f[1], -1, big), false, true);
+  stepper($('hph' + f[0] + 'Up'), big => stepPhase(f[1], +1, big), false, true);
+});
+tap($('hphName'), () => openKb('Phase name', ph.name, 24, v => { ph.name = v; drawPhase(); }));
+tap($('hphCancel'), () => { $('hph').classList.remove('on'); ph = null; });
+tap($('hphDel'), () => {
+  if (ph && ph.target) {
+    const w = edWhere(ph.target);
+    if (w) {
+      w.arr.splice(w.i, 1);
+      if (w.group && !w.group.phases.length) ed.items.splice(ed.items.indexOf(w.group), 1);
+    }
+  }
+  $('hph').classList.remove('on'); ph = null;
+  drawEditor();
+});
+tap($('hphOk'), () => {
+  if (!ph) return;
+  // Converted only if it was changed, so an untouched 8.047 km/h does not
+  // drift to 8.0 by way of a rounded 5.0 mph.
+  const kph = ph.spd === ph.spd0 ? ph.kph0 : Math.round((hiitMi ? ph.spd * MPH : ph.spd) * 1000) / 1000;
+  const vals = { name: ph.name, sec: phaseTotal(), kph: kph, grade: Math.round(ph.inc * 10) / 10 };
+  const added = !ph.target;
+  if (ph.target) Object.keys(vals).forEach(k => { ph.target[k] = vals[k]; });
+  else ed.items.push(Object.assign({ type: 'phase' }, vals));
+  $('hph').classList.remove('on'); ph = null;
+  drawEditor();
+  if (added) { const l = $('hedList'); l.scrollTop = l.scrollHeight; }
+});
+
+tap($('hedName'), () => openKb('Workout name', ed.name, 40, v => { ed.name = v; drawEditor(); }));
+tap($('hedAdd'), () => {
+  if (edSelect) { edSelect = false; ed.items.forEach(it => { it.sel = false; }); drawEditor(); return; }
+  openPhase(null, null);
+});
+tap($('hedSelect'), () => {
+  if (!edSelect) { edSelect = true; drawEditor(); return; }
+  const picked = ed.items.filter(it => it.type === 'phase' && it.sel);
+  if (!picked.length) return;
+  /* Grouped where the first of them was, in the order they are listed:
+     adjacent or not, the walker picked them to go together. */
+  const at = ed.items.indexOf(picked[0]);
+  ed.items = ed.items.filter(it => picked.indexOf(it) < 0);
+  picked.forEach(p => { p.sel = false; });
+  ed.items.splice(at, 0, { type: 'group', name: '', rounds: 1, phases: picked });
+  edSelect = false;
+  drawEditor();
+});
+tap($('hedCancel'), closeEditor);
+tap($('hedSave'), () => {
+  if (!ed) return;
+  if (!ed.name) {
+    $('hedMsg').textContent = 'Give the workout a name first';
+    openKb('Workout name', '', 40, v => { ed.name = v; drawEditor(); });
+    return;
+  }
+  const clean = p => ({ type: 'phase', name: p.name, sec: p.sec, kph: p.kph, grade: p.grade });
+  const out = { id: ed.id, name: ed.name, preset: ed.preset,
+    items: ed.items.map(it => it.type === 'group'
+      ? { type: 'group', name: it.name, rounds: it.rounds, phases: it.phases.map(clean) }
+      : clean(it)) };
+  let res = null;
+  try { res = JSON.parse(Stride.hiitSave(JSON.stringify(out))); } catch (e) {}
+  if (!res || !res.ok) {
+    $('hedMsg').textContent = 'Not saved: ' + ((res && res.error) || 'the console did not answer');
+    return;
+  }
+  hiitChosen = res.id;
+  closeEditor();
+  buildHiitStep();
+});
+
 buildPeople();
 tap($('pickCasual'), () => { planMode = 'casual'; tgtKind = 'standard';
                              drawTarget(); showStep(5); });
 tap($('pickGuided'), () => { planMode = 'shapes'; chosenRoute = null; chosenLoop = false;
                              buildGuidedStep(); showStep(3); });
 tap($('pickRoutes'), () => { planMode = 'routes'; buildGuidedStep(); showStep(3); });
+tap($('pickHiit'), () => { planMode = 'hiit'; buildHiitStep(); showStep(6); });
 tap($('btnBack'), () => {
   // From the age prompt, back to whichever step pushed it — and drop the
   // pending walk, or BACK would arm the belt on the way past.
   if (stepNow === 4) { armPending = null; showStep(ageFrom); return; }
   // The target step sits after Casual, not after the age prompt.
-  if (stepNow === 5) { showStep(2); return; }
+  if (stepNow === 5 || stepNow === 6) { showStep(2); return; }
   showStep(Math.max(1, stepNow - 1));
 });
 /* Tapping the suggestion takes it. Accepting the coach's number used to
@@ -1663,6 +2470,7 @@ tap($('btnBegin'), () => armWalk(() => {
     if (t) Stride.chooseTarget(t.kind, t.value);
     return;
   }
+  if (planMode === 'hiit') { if (hiitChosen) Stride.chooseHiit(hiitChosen); return; }
   // A route carries its own length, so it never takes a duration.
   if (planMode === 'routes') { if (chosenRoute) Stride.chooseRoute(chosenRoute, chosenLoop); }
   else Stride.chooseGuided(chosenShape, chosenMinutes);
@@ -1697,11 +2505,13 @@ tap($('btnStart'), () => {
 
    A cool-down already running is not a thing to start again; the button is
    muted there and this returns. */
+let shownHiit = false;
 tap($('btnStop'),  () => {
   if (shownMode !== 'warmup' && shownMode !== 'running') return;
   closeFan();
   Stride.end();
-  $('confirm').classList.add('show');
+  // HIIT ends outright, so there is no cool-down countdown to show.
+  if (!shownHiit) $('confirm').classList.add('show');
 });
 tap($('btnResume'), () => { $('confirm').classList.remove('show'); Stride.resume(); });
 tap($('btnEnd'),    () => { $('confirm').classList.remove('show'); Stride.end(); });
@@ -2606,8 +3416,9 @@ function renderZoneAuto(s, zoned){
      a control that cannot do anything is better absent than present and
      inert, and Bridge.setZoneTarget refuses the call as well — see there for
      why the page is not the only lock on this door. */
-  $('btnZone').style.display = zoned ? '' : 'none';
-  if (!zoned) { closeZone(); }
+  // A HIIT workout sets its own speeds; Kotlin refuses a zone as well.
+  $('btnZone').style.display = (zoned && !s.hiit) ? '' : 'none';
+  if (!zoned || s.hiit) { closeZone(); }
 
   badge.classList.toggle('on', note.on);
   badge.classList.toggle('manual', note.on && !note.auto);
@@ -2745,6 +3556,10 @@ window.render = function(s){
       displaySpeed(runawayKph, IMPERIAL) + (IMPERIAL ? ' mph' : ' km/h') + '.';
   }
 
+  /* The editor belongs to the welcome screen. A walk started some other way
+     (Home Assistant, a reload into a walk) must not open under it. */
+  if (mode !== 'welcome' && ed) closeEditor();
+  shownHiit = !!s.hiit;
   if (mode === 'summary'){ renderSummary(s); return; }
   if (mode === 'welcome') return;
 
@@ -2759,9 +3574,11 @@ window.render = function(s){
      warm-up — see RunTarget.kt — so the number only moves once the run does. */
   const tk = s.target || '';
   const byTime = tk === 'time' || tk === 'clock';
-  $('elapsedK').textContent  = byTime ? 'Remaining' : 'Elapsed';
+  /* A HIIT workout counts the whole of itself down, as a target does. */
+  const hiitLeft = s.hiit ? Math.max(0, (s.planTotalSec || 0) - (s.planElapsed || 0)) : null;
+  $('elapsedK').textContent  = (byTime || s.hiit) ? 'Remaining' : 'Elapsed';
   $('distanceK').textContent = tk === 'distance' ? 'To go' : 'Distance';
-  $('elapsed').textContent  = mmss(byTime ? s.targetLeft
+  $('elapsed').textContent  = mmss(s.hiit ? hiitLeft : byTime ? s.targetLeft
                                           : (s.elapsed == null ? 0 : s.elapsed));
   $('distance').textContent = displayCovered(tk === 'distance' ? (s.targetLeft || 0)
                                           : (s.distance == null ? 0 : s.distance), imperial);
@@ -2828,6 +3645,8 @@ window.render = function(s){
                   : 'PAUSE';
   btn.classList.toggle('active', mode === 'running');
   $('btnStop').classList.toggle('muted', mode === 'cooldown');
+  // No cool-down on HIIT (owner): the button ends the workout.
+  $('btnStop').textContent = s.hiit ? 'END' : 'COOL DOWN';
   $('btnSpeedUp').classList.toggle('muted', !moving);
   $('btnSpeedDown').classList.toggle('muted', !moving);
 
@@ -2849,7 +3668,9 @@ window.render = function(s){
      for it. Everything else falls back to the path, which needs nothing. */
   const mapping = !timed && guided && !!routeGeom && routeView === 'map' && !!window.L;
   const showStrip = !timed && guided && routeStripShowing();
-  $('path').style.display = (!timed && guided && !mapping) ? 'block' : 'none';
+  const hiitOn = !timed && guided && !!s.hiit;
+  $('hiitHero').classList.toggle('on', hiitOn);
+  $('path').style.display = (!timed && guided && !mapping && !hiitOn) ? 'block' : 'none';
   $('rmap').style.display = mapping ? 'block' : 'none';
   $('stage').style.display = (!timed && !guided) ? 'block' : 'none';
   $('elev').style.display = showStrip ? 'block' : 'none';
@@ -2896,7 +3717,8 @@ window.render = function(s){
     }
   }
 
-  if (!timed && guided) {
+  if (hiitOn) renderHiit(s, imperial);
+  if (!timed && guided && !hiitOn) {
     /* The plan's own axis: metres into the route, or seconds into the
        template. Everything that draws the ground takes this, and nothing
        recomputes it. */
@@ -2966,6 +3788,36 @@ window.render = function(s){
                                  : 'then the pace is yours';
   }
 };
+
+/* The HIIT hero: the phase counting down, the whole workout's time left, the
+   group's rounds, and what comes next. Everything is off the frame except
+   the phase's length, which comes from the plan steps pushed at the start. */
+function renderHiit(s, imperial){
+  const unit = imperial ? 'mph' : 'km/h';
+  const left = s.segmentLeft || 0;
+  const st = planSteps[(s.segment || 1) - 1];
+  const len = st ? (st.end - st.start) : 0;
+  const total = s.planTotalSec || 0;
+  $('hhName').textContent = s.segmentLabel || '';
+  $('hhMeta').textContent = `${s.plan} · phase ${s.segment} of ${s.segments} · ` +
+    `${mmss(Math.max(0, total - (s.planElapsed || 0)))} left of ${mmss(total)}`;
+  $('hhClock').textContent = mmss(left);
+  $('hhNow').textContent = `${displaySpeed(s.phaseKph || 0, imperial)} ${unit} · ` +
+    `${(st ? st.incline : 0).toFixed(1)}%`;
+  /* Only inside a group: the rounds, counting down. */
+  $('hhGroup').textContent = s.rounds > 0
+    ? `${s.groupName} · round ${s.round} of ${s.rounds} · ` +
+      `${s.rounds - s.round === 0 ? 'last round' : (s.rounds - s.round) + ' left'} · ${mmss(s.groupLeft || 0)}`
+    : '';
+  $('hhBar').style.width = len > 0 ? Math.max(0, Math.min(100, (1 - left / len) * 100)) + '%' : '0%';
+  const nx = $('hhNext');
+  nx.innerHTML = s.nextLabel
+    ? `<b>NEXT</b>${hEsc(s.nextLabel)} · ${displaySpeed(s.nextKph || 0, imperial)} ${unit} · ` +
+      `${(s.nextIncline || 0).toFixed(1)}%`
+    : '<b>NEXT</b>finish';
+  // The last five seconds: get ready.
+  nx.classList.toggle('soon', left <= 5);
+}
 
 /* IMPERIAL, not `imperial`: the local const by that name belongs to render()
    and has never been in scope here. Reading it threw a ReferenceError on the

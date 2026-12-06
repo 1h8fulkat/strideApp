@@ -499,6 +499,18 @@ class Coach {
                 "in about ${s.ahead(s.segmentLeft)}"
             else
                 "in about ${s.segmentLeft.toInt()} seconds"
+            // A HIIT phase is a speed first and a grade second, and its name
+            // ("Sprint", "Walk") is what the walker built it to be called.
+            if (s.hiit) {
+                val next = if (s.nextKph > 0.0) "the belt goes to ${s.speedWords(s.nextKph)}" +
+                    (if (Math.abs(s.nextIncline - s.targetIncline) >= 0.5)
+                        " and the incline to ${"%.1f".format(s.nextIncline)}%" else "")
+                    else "the workout ends"
+                return Moment("segment",
+                    "$where the interval changes to \"${s.nextLabel}\", phase " +
+                    "${s.segment + 1} of ${s.segments}: $next. Tell him what is coming, " +
+                    "short and sharp — it is an interval workout")
+            }
             val what = if (s.segmentLeftIsDistance) "the workout reaches a point where"
                        else "the workout moves into \"${s.nextLabel}\", segment " +
                             "${s.segment + 1} of ${s.segments}, where"
@@ -761,6 +773,9 @@ class Coach {
      *
      * `Snapshot.units` is the setting; "mi" is the only imperial value. */
     private fun Snapshot.mi() = units == "mi"
+    private fun Snapshot.speedWords(kph: Double): String =
+        if (mi()) "${"%.1f".format(kph / 1.609344).removeSuffix(".0")} miles an hour"
+        else "${"%.1f".format(kph).removeSuffix(".0")} kilometres an hour"
 
     /** A pace, with its unit. */
     private fun Snapshot.pace(kph: Double): String =
@@ -811,7 +826,10 @@ class Coach {
         // 6.0 reads as "6", 6.5 stays "6.5". A hill is not a measurement.
         fun pct(v: Double) = "%.1f".format(v).removeSuffix(".0")
         return when (kind) {
-            "segment" -> {
+            "segment" -> if (s.hiit) {
+                "${s.nextLabel} in ${s.segmentLeft.toInt()} seconds, " +
+                    "${s.speedWords(s.nextKph)}. Get ready."
+            } else {
                 val where = if (s.segmentLeftIsDistance)
                     "In about ${s.ahead(s.segmentLeft)}"
                 else
