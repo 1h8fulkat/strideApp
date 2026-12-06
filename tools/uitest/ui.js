@@ -1216,7 +1216,7 @@ JSDOM.fromFile(path, {
     check('the list shows every workout, presets first, in miles', () => {
       const r = rows();
       const hs = r[0] && r[0].querySelector('.hs').textContent;
-      return r.length === 2 && /17:00/.test(hs) && /2\.8–5\.0 mph/.test(hs)
+      return r.length === 2 && /17:00/.test(hs) && /2\.75–5\.0 mph/.test(hs)
         ? hs : '!' + r.length + ' rows, ' + hs;
     });
     check('a preset offers RESTORE and a workout of your own DELETE', () => {

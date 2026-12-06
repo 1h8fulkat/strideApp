@@ -1856,7 +1856,10 @@ function hiitLoad(){
 }
 const hUnit = () => hiitMi ? 'mph' : 'km/h';
 const hDisp = kph => hiitMi ? kph / MPH : kph;
-const hSpd = kph => hDisp(kph).toFixed(1);
+/* One decimal, unless the speed sits between tenths: the presets' 3.25 and
+   2.75 mph read as 3.2 and 2.8 at one decimal, which is not what runs. */
+function hFmt(v){ return Math.abs(v * 10 - Math.round(v * 10)) > 0.02 ? v.toFixed(2) : v.toFixed(1); }
+const hSpd = kph => hFmt(hDisp(kph));
 function hEsc(t){ return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
 
 /* Every phase as it will be run, rounds played out — for the bars, the
@@ -2317,7 +2320,7 @@ function openPhase(p, group){
   const lastP = last ? (last.type === 'group' ? last.phases[last.phases.length - 1] : last) : null;
   // A new phase starts as a copy of the last one: intervals repeat.
   const src = p || lastP || { name: '', sec: 60, kph: hiitMi ? 3.0 * MPH : 5.0, grade: 0 };
-  const spd = Math.round(hDisp(src.kph) * 10) / 10;
+  const spd = Math.round(hDisp(src.kph) * 100) / 100;
   ph = { target: p, group: group, name: p ? p.name : '', min: Math.floor(src.sec / 60),
          sec: src.sec % 60, spd: spd, spd0: spd, kph0: src.kph, inc: src.grade || 0 };
   $('hphTitle').textContent = p ? 'Phase ' + phaseNo(p) : 'New phase';
@@ -2330,7 +2333,7 @@ function drawPhase(){
   $('hphName').classList.toggle('blank', !ph.name);
   $('hphMin').textContent = ph.min;
   $('hphSec').textContent = pad2(ph.sec);
-  $('hphSpd').innerHTML = ph.spd.toFixed(1) + `<small>${hUnit()}</small>`;
+  $('hphSpd').innerHTML = hFmt(ph.spd) + `<small>${hUnit()}</small>`;
   $('hphInc').innerHTML = ph.inc.toFixed(1) + '<small>%</small>';
   const chips = $('hphChips');
   if (!chips.firstChild) {
