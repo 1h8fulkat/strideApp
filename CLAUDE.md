@@ -91,7 +91,10 @@ against the stored 0.52, which paces as well or better; `ZoneRouteReplayTest`).
 **Approved, built and deployed 11 Dec 14:20 (`18fd9a6`):** merge a paced walk's hill
 cost on the hill fit's own gate, because a bank fit out of bounds discards the whole walk (5–6 of 16
 simulated Montour runs). Still unbuilt: 4b (target zone in the custom-run
-setup) and a HUD sign while pacing. Capture stopped 11 Dec. See "The route
+setup) and a HUD sign while pacing. Capture stopped 11 Dec. **Deployed 11 Dec
+15:52 (`031bd16`)**: the HUD's state pill is centred on the screen, and the zone
+badge under the speed gauge is 170 px wide (owner's request); backup
+`stride-data-20261211-155156.tar`. See "The route
 runs on pace with the grade" in `HEART_RATE_ZONES.md`.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
