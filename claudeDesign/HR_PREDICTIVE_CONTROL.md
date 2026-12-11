@@ -1216,7 +1216,7 @@ the grade". In short, for this controller:
 - **What a paced walk teaches.** It teaches only the hill cost: walking 9.6
   and running 7.2 were untouched, and walks/runWalks stayed 6/2 by design.
   A flat run is still the only thing that teaches running K.
-- **Fix, approved and built 11 Dec, not yet deployed.** Merge a paced walk's hill cost on the hill fit's own
+- **Fix, approved, built and deployed 11 Dec 14:20.** Merge a paced walk's hill cost on the hill fit's own
   gate. As built, a bank fit out of bounds discards it: 5–6 of 16
   simulated Montour runs.
 

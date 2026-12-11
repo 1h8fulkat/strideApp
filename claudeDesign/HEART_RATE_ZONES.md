@@ -1988,7 +1988,7 @@ in the zone:
 | No false "taken over by hand" after a pace change or a deck move | **Pass.** The trace's `auto` stayed true through 159 pace changes and every deck move. The one takeover (Montour, 1557 s) was the owner's keys, 35 s after a pace change. |
 | Loop's own moves near a flat run's 8 | **Pass.** 7, then 5 in the 25 min before the keys, then 5 in the 21 min of zone 4. |
 | End-of-walk running hill cost | **Pass.** Per run 0.48 (646 s, 24 events), 0.43 (534 s, 18), 0.56 (527 s, 26). |
-| Merges persisted | **Pass for runs 1 and 2; run 3 pending.** Run 2 started from 0.48 (1 run) after a power cycle and the 6 Dec reinstall. Run 3 started from 0.45 (2 runs) after four days of power cycles. Run 3's merge (0.52, 3 runs) is logged, and the next walk's start line or a read of `shared_prefs` will show it. The console was off at analysis time. `stride-logs/read-prefs-when-on.sh` copies `shared_prefs` the next time it is on, until 13 Dec 18:00. |
+| Merges persisted | **Pass, all three** (run 3 read off the console 11 Dec 14:12: hill 0.516, grade_run_walks 3). Run 2 started from 0.48 (1 run) after a power cycle and the 6 Dec reinstall. Run 3 started from 0.45 (2 runs) after four days of power cycles. Run 3's merge (0.52, 3 runs) is logged, and the next walk's start line or a read of `shared_prefs` will show it. The console was off at analysis time. `stride-logs/read-prefs-when-on.sh` copies `shared_prefs` the next time it is on, until 13 Dec 18:00. |
 | gradeRunWalks reached 2, so run 3 used the learned figure | **Pass.** Run 3 logs "hill 0.45 bpm per % per km/h", and its pace lines match 0.45, not 0.35. |
 | Paced runs leave K alone | **Pass, by design.** Walking 9.6 and running 7.2 after all three. The logged `walks` and `runWalks` stay 6 and 2, because those count only walks that taught speed. `gradeWalks` and `gradeRunWalks` counted 1 → 2 → 3. |
 
@@ -2097,7 +2097,7 @@ All three real runs merged (bank rms 0.9–1.5). In simulation, on Montour at
 | Montour, loop to the cool-down | **5 discarded**, 2 more at under half weight | 0 |
 | Montour, keys at 1557 s as walked | **6 discarded**, 1 at under half weight | 0 |
 
-**Approved by the owner and built 11 Dec 2026, not yet deployed** (the
+**Approved by the owner, built and deployed 11 Dec 2026** (the
 rule as proposed):
 
 - A walk paced to the grade (no speed events counted) merges its running
@@ -2125,6 +2125,14 @@ fitted against the stored gains is kept when the bank's fit is refused".
   6 with the keys). The six-run learning figures are unchanged (0.20 / 0.34 /
   0.47 for hearts at 0.2 / 0.35 / 0.5).
 - 183 unit tests and `tools/ui-test.sh all` pass; the debug APK builds.
+- **Deployed 11 Dec 2026 14:20** on the owner's go-ahead.
+  - Backup first: `.stride-build/stride-data-20261211-142012.tar`.
+  - The installed APK's md5 matches the build (e694bf2e…). Clean start,
+    board idle.
+  - After the install Jeff's model reads K 9.6, running 7.24, hill 0.516
+    from 3 runs. That confirms run 3's merge; the same values were read
+    before the install, by the waiter at 14:12. Lauren is intact, with no
+    model.
 
 **Cosmetic, not proposed for its own sake:** `AT LIMIT at 11.1 km/h … (max
 auto 12.1)` logs the belt on the hill, not the flat speed that is at the max.
@@ -2137,7 +2145,6 @@ It is worth fixing in passing if `driveZone` is touched.
   in use and needs no correction. Big Loop was left out by the owner's
   choice.
 - The hill-only merge above is a robustness fix to learning, not to the
-  zone hold. The owner approved it on 11 Dec, and it is built, waiting to be
-  installed.
+  zone hold. The owner approved it on 11 Dec, and it was deployed at 14:20.
 - **Still open: 4b (a target zone in the custom-run setup) and a HUD sign
   while pacing.**
