@@ -2097,8 +2097,8 @@ All three real runs merged (bank rms 0.9–1.5). In simulation, on Montour at
 | Montour, loop to the cool-down | **5 discarded**, 2 more at under half weight | 0 |
 | Montour, keys at 1557 s as walked | **6 discarded**, 1 at under half weight | 0 |
 
-**Proposed** (not built; it touches the model that sizes the pace, so it
-waits for the owner):
+**Approved by the owner and built 11 Dec 2026, not yet deployed** (the
+rule as proposed):
 
 - A walk paced to the grade (no speed events counted) merges its running
   hill cost on the hill fit's own gate: 3 grade changes at running speed,
@@ -2109,7 +2109,22 @@ waits for the owner):
 Over six successive simulated runs the stored figure is identical to the
 built merge's wherever the bank held (0.39 after six). It keeps the runs the
 bank loses. Simulated in `ZoneRouteReplayTest`, "a paced run discarded by the
-bank, and a hill-only merge".
+bank, and a hill-only merge" as proposed; now `ZoneRouteReplayTest`, "a
+paced run is not thrown away by the bank", and `HillPaceTest`, "a hill cost
+fitted against the stored gains is kept when the bank's fit is refused".
+
+**As built** (`HrModel.endOfWalk`, `Estimate.hillFromFit`):
+
+- A running hill cost from the fit against the stored gains merges on its
+  own gate, even when the bank's fit is refused. It counts as a walk with
+  hills (`gradeWalks`, `gradeRunWalks`) and moves nothing else.
+- It is weighted by its own grade events, not by the bank's rms.
+- A hill cost read by the bank (running K not yet learned) is refused with
+  the bank, as before.
+- With this, 0 of 16 simulated Montour runs are discarded (5 of 16 before,
+  6 with the keys). The six-run learning figures are unchanged (0.20 / 0.34 /
+  0.47 for hearts at 0.2 / 0.35 / 0.5).
+- 183 unit tests and `tools/ui-test.sh all` pass; the debug APK builds.
 
 **Cosmetic, not proposed for its own sake:** `AT LIMIT at 11.1 km/h … (max
 auto 12.1)` logs the belt on the hill, not the flat speed that is at the max.
@@ -2122,6 +2137,7 @@ It is worth fixing in passing if `driveZone` is touched.
   in use and needs no correction. Big Loop was left out by the owner's
   choice.
 - The hill-only merge above is a robustness fix to learning, not to the
-  zone hold. It is recommended before Big Loop.
+  zone hold. The owner approved it on 11 Dec, and it is built, waiting to be
+  installed.
 - **Still open: 4b (a target zone in the custom-run setup) and a HUD sign
   while pacing.**

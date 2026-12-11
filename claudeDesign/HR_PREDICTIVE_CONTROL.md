@@ -21,7 +21,7 @@ routes at zone 4 (Adams 5k 5 Dec, Montour 7 Dec, Adams 5k 11 Dec): every gate
 item passes, zone 4 held on the climbs as on the flat, merges persisted,
 and route runs teach the hill cost (stored 0.52 after three; the joint refit
 says 0.40, and pacing by 0.52 is as good or better). Proposed closed, with
-one learning fix proposed (a paced walk can be thrown away whole). See "The
+one learning fix approved and built 11 Dec (a paced walk could be thrown away whole). See "The
 route runs on pace with the grade (December 2026)" below.**
 
 ## Context
@@ -1216,7 +1216,7 @@ the grade". In short, for this controller:
 - **What a paced walk teaches.** It teaches only the hill cost: walking 9.6
   and running 7.2 were untouched, and walks/runWalks stayed 6/2 by design.
   A flat run is still the only thing that teaches running K.
-- **Proposed fix.** Merge a paced walk's hill cost on the hill fit's own
+- **Fix, approved and built 11 Dec, not yet deployed.** Merge a paced walk's hill cost on the hill fit's own
   gate. As built, a bank fit out of bounds discards it: 5–6 of 16
   simulated Montour runs.
 

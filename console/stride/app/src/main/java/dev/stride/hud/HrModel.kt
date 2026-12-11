@@ -241,7 +241,10 @@ class HrModel(
          * Returns the new stored model, or null for "nothing to keep": a
          * guest, whom the console must not remember — tapping GUEST is not
          * agreeing to be modelled — or a walk with fewer than [MIN_EVENTS]
-         * changes of pace behind its estimate.
+         * changes of pace behind its estimate. Except: a running hill cost
+         * fitted against the stored gains ([Estimate.hillFromFit]) is merged
+         * on its own gate even when the rest of the walk is refused, and
+         * weighted by its own events, not the bank's fit (11 Dec 2026).
          *
          * A weighted average. The walk is weighted by its events and by how
          * well it fitted, the stored model by its accumulated confidence, and
@@ -262,10 +265,33 @@ class HrModel(
          */
         fun endOfWalk(stored: Stored, est: Estimate, guest: Boolean): Stored? {
             if (guest) return null
-            if (!est.learned) return null
+            // The running hill cost fitted against the stored gains stands on
+            // its own gate, whatever the bank's fit came to. On a run paced to
+            // the grade the bank still moves its K on the loop's own changes
+            // and its Kg whenever a level stretch lets the pacing lapse, so its
+            // members wander — K −11 to 14 on simulated Montour runs — and an
+            // out-of-bounds best member threw the whole walk away, the hill
+            // lesson with it: 5 of 16 simulated Montour runs, 6 of 16 with the
+            // owner's finishing keys of 7 Dec (`ZoneRouteReplayTest`). That
+            // fit does not wander, and the bank's rms says nothing about it,
+            // so it is weighted by its own events alone.
+            val hillOk = est.hillFromFit && est.gradeRunEvents >= MIN_EVENTS &&
+                est.kgsRunSecs >= MIN_UPDATES && est.kgsRun in 0.0..KGS_MAX
             val speedOk = est.events >= MIN_EVENTS
             val gradeOk = est.gradeEvents >= MIN_EVENTS
-            if (!speedOk && !gradeOk) return null
+            if (!est.learned || (!speedOk && !gradeOk)) {
+                if (!hillOk) return null
+                val c = Math.min(stored.confGradeRun, CONF_CAP)
+                val w = est.gradeRunEvents.toDouble()
+                return stored.copy(
+                    kgsRun = if (stored.kgsRun > 0.0) (stored.kgsRun * c + est.kgsRun * w) / (c + w) else est.kgsRun,
+                    confGradeRun = Math.min(c + w, CONF_CAP),
+                    gradeRunWalks = stored.gradeRunWalks + 1,
+                    // Counted as a walk with hills, as the settings row reads
+                    // it; the bank's Kg is not moved.
+                    gradeWalks = stored.gradeWalks + 1,
+                )
+            }
             val q = quality(est.rms)
             fun mix(old: Double, new: Double, wOld: Double, wNew: Double) =
                 if (wNew <= 0.0) old else (old * wOld + new * wNew) / (wOld + wNew)
@@ -278,8 +304,12 @@ class HrModel(
             val wWalk = if (speedOk && est.walkSecs >= MIN_UPDATES) est.walkEvents * q else 0.0
             val wRun = if (speedOk && est.runSecs >= MIN_UPDATES) est.runEvents * q else 0.0
             val wG = est.gradeEvents * q
-            val wGR = if (est.gradeRunEvents >= MIN_EVENTS && est.kgsRunSecs >= MIN_UPDATES &&
-                est.kgsRun in 0.0..KGS_MAX) est.gradeRunEvents * q else 0.0
+            val wGR = when {
+                hillOk -> est.gradeRunEvents.toDouble()
+                !est.hillFromFit && est.gradeRunEvents >= MIN_EVENTS && est.kgsRunSecs >= MIN_UPDATES &&
+                    est.kgsRun in 0.0..KGS_MAX -> est.gradeRunEvents * q
+                else -> 0.0
+            }
             val cGR = Math.min(stored.confGradeRun, CONF_CAP)
             val cK = Math.min(stored.conf, CONF_CAP)
             val cRun = Math.min(stored.confRun, CONF_CAP)
@@ -414,6 +444,10 @@ class HrModel(
         val kgsRun: Double = 0.0,
         val kgsRunSecs: Int = 0,
         val gradeRunEvents: Int = 0,
+        /** Whether [kgsRun] came from the fit against the stored gains
+         *  (`hillFit`) rather than from the bank, so that it stands whatever
+         *  the bank's own fit came to — see [endOfWalk]. */
+        val hillFromFit: Boolean = false,
     )
 
     /**
@@ -1010,6 +1044,7 @@ class HrModel(
             },
             kgsRunSecs = kgsRunSecs,
             gradeRunEvents = gradeRunEvents,
+            hillFromFit = hillFit && hW > 0.0,
         )
     }
 

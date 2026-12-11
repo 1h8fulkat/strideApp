@@ -146,11 +146,6 @@ class ZoneRouteReplayTest {
                     o.est.gradeRunEvents, o.est.learned, o.est.events, o.est.gradeEvents, o.est.rms, o.est.kg, after?.let { "%.2f (%d runs), walks %d, running %d".format(it.kgsRun, it.gradeRunWalks, it.walks, it.runWalks) } ?: "not merged"))
                 checkBounds("${d.name} seed ${i + 1}", o)
                 assertTrue("${d.name}: in zone ${o.inZone}", o.inZone >= 0.90)
-                // Montour's speed keys at 1557 s hand the belt back to the
-                // owner with the bank's K learning switched back on; in
-                // simulation that sometimes throws the walk away — see
-                // `a hand takeover late in a paced run`. The real run merged.
-                if (d.handTakeSec < Double.MAX_VALUE && after == null) return@forEachIndexed
                 assertNotNull("${d.name}: the run was not merged", after); after!!
                 // A paced run teaches the hill cost only, as on the console:
                 // walking and running K, and the walk counts, stay put.
@@ -209,68 +204,36 @@ class ZoneRouteReplayTest {
     }
 
     /**
-     * How often a paced run is thrown away whole, and what a hill-only merge
-     * would keep. **A proposal, simulated; not in [HrModel].**
+     * A paced run is not thrown away by the bank (built 11 Dec 2026).
      *
      * On a paced run the bank still updates its K on the loop's own moves,
      * and its Kg whenever a level stretch lets the pacing lapse, so its
-     * members wander (on Montour: best member K −11 to 14, Kg up to 19). Its
-     * K is not merged from a paced walk by design, but [HrModel.endOfWalk]
-     * still refuses the walk when the bank's best member is out of bounds,
-     * and weights it by the bank's rms. The hill cost comes from a separate
-     * fit against the stored gains ([HrModel]'s `hillFit`), which does not
-     * wander, and is lost with the walk.
-     *
-     * [hillOnlyMerge] keeps a walk paced to the grade on the hill fit's own
-     * gate — 3 grade changes at running speed, the learning seconds, inside
-     * the bounds — at full weight, whatever the bank says.
+     * members wander (on Montour: best member K −11 to 14, Kg up to 19).
+     * Before, [HrModel.endOfWalk] refused the walk when the bank's best
+     * member was out of bounds, and weighted it by the bank's rms, though a
+     * paced walk merges only the running hill cost and that comes from the
+     * fit against the stored gains, which does not wander: 5 of 16 Montour
+     * runs were discarded (6 with the owner's keys at 1557 s as walked), 2
+     * more merged at under half weight; Adams 0. Now the hill cost stands on
+     * its own gate.
      */
-    @Test fun `a paced run discarded by the bank, and a hill-only merge`() {
+    @Test fun `a paced run is not thrown away by the bank`() {
         for ((rn, d) in listOf("Adams 5k" to days[0], "Montour" to days[1])) for (take in listOf(Double.MAX_VALUE, d.handTakeSec).distinct()) {
-            var lost = 0; var weak = 0; var lostP = 0
+            var lost = 0; var bankOut = 0
             for (seed in 1L..16L) {
                 val day = Day(d.name, d.route, d.c, d.drift, d.stored, d.handSec, d.engageSec, d.coolSec, handTakeSec = take)
                 val o = replay(day, OwnerHeart.routes(d.c, d.drift, seed = seed))
-                val now = HrModel.endOfWalk(d.stored, o.est, guest = false)
-                if (now == null) lost++ else if (HrModel.quality(o.est.rms) < 0.5) weak++
-                if (hillOnlyMerge(d.stored, o.est) == null) lostP++
+                if (!o.est.learned) bankOut++
+                val after = HrModel.endOfWalk(d.stored, o.est, guest = false)
+                if (after == null) { lost++; continue }
+                assertEquals(d.stored.gradeRunWalks + 1, after.gradeRunWalks)
+                assertEquals(d.stored.kRun, after.kRun, 1e-9)
+                assertEquals(d.stored.k, after.k, 1e-9)
             }
-            println("  %-8s %-26s as built: discarded %2d of 16, merged at under half weight %2d | hill-only merge: discarded %d".format(
-                rn, if (take < Double.MAX_VALUE) "keys at 1557 s" else "loop to the cool-down", lost, weak, lostP))
-            assertEquals("$rn: the hill-only merge lost a paced walk", 0, lostP)
+            println("  %-8s %-22s bank's fit refused %2d of 16, walk discarded %d".format(
+                rn, if (take < Double.MAX_VALUE) "keys at 1557 s" else "loop to the cool-down", bankOut, lost))
+            assertEquals("$rn: a paced walk was discarded", 0, lost)
         }
-        // Over successive runs on the same heart, the hill-only merge stores
-        // what the built merge does when the bank holds, and keeps the rest.
-        for (seed0 in listOf(0L, 10L, 20L)) {
-            var a = jeffBefore; var b = jeffBefore
-            val ta = ArrayList<String>(); val tb = ArrayList<String>()
-            for (w in 1..6) {
-                val r = if (w % 2 == 1) ConsoleRoutes.adams5k else ConsoleRoutes.montour
-                val oa = replay(Day("", r, 63.3, 0.62, a, 61.0, 77.0, 3000.0), OwnerHeart.routes(seed = seed0 + w), a)
-                a = HrModel.endOfWalk(a, oa.est, guest = false)?.also { ta += "%.2f".format(it.kgsRun) } ?: a.also { ta += "lost" }
-                val ob = replay(Day("", r, 63.3, 0.62, b, 61.0, 77.0, 3000.0), OwnerHeart.routes(seed = seed0 + w), b)
-                b = hillOnlyMerge(b, ob.est)?.also { tb += "%.2f".format(it.kgsRun) } ?: b.also { tb += "lost" }
-            }
-            println("  seeds from %2d: as built %s | hill-only %s".format(seed0 + 1, ta.joinToString(" "), tb.joinToString(" ")))
-            assertEquals(0.40, b.kgsRun, 0.1)
-            assertEquals(jeffBefore.kRun, b.kRun, 1e-9)
-            assertEquals(jeffBefore.k, b.k, 1e-9)
-        }
-    }
-
-    /** The proposed merge, for simulation only: the built one, except that a
-     *  walk paced to the grade (no speed events counted) merges its running
-     *  hill cost on the hill fit's own gate, at full weight. */
-    private fun hillOnlyMerge(stored: HrModel.Stored, est: HrModel.Estimate): HrModel.Stored? {
-        val built = HrModel.endOfWalk(stored, est, guest = false)
-        val paced = est.events == 0
-        val hillOk = est.gradeRunEvents >= HrModel.MIN_EVENTS && est.kgsRunSecs >= HrModel.MIN_UPDATES && est.kgsRun in 0.0..HrModel.KGS_MAX
-        if (!paced || !hillOk) return built
-        val w = est.gradeRunEvents.toDouble()
-        val c = Math.min(stored.confGradeRun, HrModel.CONF_CAP)
-        val kgs = if (stored.kgsRun > 0.0) (stored.kgsRun * c + est.kgsRun * w) / (c + w) else est.kgsRun
-        return (built ?: stored.copy(gradeWalks = stored.gradeWalks + 1)).copy(
-            kgsRun = kgs, confGradeRun = Math.min(c + w, HrModel.CONF_CAP), gradeRunWalks = stored.gradeRunWalks + 1)
     }
 
     companion object {

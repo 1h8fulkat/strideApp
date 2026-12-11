@@ -100,6 +100,33 @@ class HillPaceTest {
         assertEquals(2, c.gradeRunWalks)
     }
 
+    @Test fun `a hill cost fitted against the stored gains is kept when the bank's fit is refused`() {
+        val stored = HrModel.Stored(k = 9.6, kg = 3.0, walks = 6, conf = 17.0, kRun = 7.2, confRun = 13.0, runWalks = 2,
+            kgsRun = 0.48, confGradeRun = 20.0, gradeRunWalks = 1, gradeWalks = 1)
+        // A paced walk: no speed events counted, 18 hills at running speed.
+        fun est(learned: Boolean, rms: Double, fromFit: Boolean, secs: Int = 500) = HrModel.Estimate(k = 9.6, kg = 3.0,
+            tauUp = 118.0, tauDown = 100.0, theta = 15.0, events = 0, upEvents = 0, downEvents = 0, gradeEvents = 18,
+            rms = rms, learned = learned, kgsRun = 0.43, kgsRunSecs = secs, gradeRunEvents = 18, hillFromFit = fromFit)
+        // The bank's best member out of bounds: the hill cost still merges,
+        // and nothing else moves.
+        val a = HrModel.endOfWalk(stored, est(learned = false, rms = 0.0, fromFit = true), guest = false)!!
+        assertEquals((0.48 * 20 + 0.43 * 18) / 38, a.kgsRun, 1e-9)
+        assertEquals(2, a.gradeRunWalks)
+        assertEquals(2, a.gradeWalks)
+        assertEquals(stored.k, a.k, 1e-9); assertEquals(stored.kRun, a.kRun, 1e-9); assertEquals(stored.kg, a.kg, 1e-9)
+        assertEquals(stored.walks, a.walks); assertEquals(stored.runWalks, a.runWalks)
+        // A bank that fitted badly (rms 6, quality a quarter) no longer
+        // shrinks the hill fit's weight.
+        val b = HrModel.endOfWalk(stored, est(learned = true, rms = 6.0, fromFit = true), guest = false)!!
+        assertEquals(a.kgsRun, b.kgsRun, 1e-9)
+        // Not from the fit against the stored gains (running K not yet
+        // learned, so the bank's Kg read it): refused with the bank, as before.
+        assertEquals(null, HrModel.endOfWalk(stored, est(learned = false, rms = 0.0, fromFit = false), guest = false))
+        // The hill fit's own gate still applies; a guest is never kept.
+        assertEquals(null, HrModel.endOfWalk(stored, est(learned = false, rms = 0.0, fromFit = true, secs = 30), guest = false))
+        assertEquals(null, HrModel.endOfWalk(stored, est(learned = false, rms = 0.0, fromFit = true), guest = true))
+    }
+
     // --- closed loop ---------------------------------------------------------
 
     class Run(

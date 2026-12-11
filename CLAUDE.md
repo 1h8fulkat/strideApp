@@ -88,8 +88,8 @@ zone 4 on Adams 5k (5 Dec), Montour (7 Dec) and Adams 5k (11 Dec, the first
 paced by the learned hill cost): every gate item passes; phase 4c proposed
 closed** (analysis 11 Dec 2026: `OwnerHeart.routes` refit, hill cost 0.40
 against the stored 0.52, which paces as well or better; `ZoneRouteReplayTest`).
-**Proposed, not built:** merge a paced walk's hill cost on the hill fit's own
-gate, because a bank fit out of bounds discards the whole walk (5–6 of 16
+**Approved and built 11 Dec, not yet deployed:** merge a paced walk's hill
+cost on the hill fit's own gate, because a bank fit out of bounds discards the whole walk (5–6 of 16
 simulated Montour runs). Still unbuilt: 4b (target zone in the custom-run
 setup) and a HUD sign while pacing. Capture stopped 11 Dec. See "The route
 runs on pace with the grade" in `HEART_RATE_ZONES.md`.
