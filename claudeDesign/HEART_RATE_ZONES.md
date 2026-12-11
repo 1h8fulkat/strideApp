@@ -186,7 +186,7 @@ What is **not** negotiable and is not part of that decision:
 | Jeff's heart model | Walking K **9.6** bpm per km/h, **running K 7.24 from 2 runs** (30 Nov, 3 Dec), τ 118/100 s, θ 15 s, Kg 3.0 (prior), running hill cost not learned (HillPace uses 0.35), 6 walks. **4 Dec's merge (running K → 7.6, 3 runs) was lost**: written with `apply()` 3.5 s before the console was switched off; fixed in `de2bdbb`. Read from the console's prefs, 4 Dec 19:30 |
 | Lauren's maximum | none set — Tanaka's 179. Ladder 120/131/143/155/167 |
 | Lauren's max auto speed | **7.0 mph (11.3 km/h)**, set 28 Nov 2026 on the owner's instruction |
-| Lauren's heart model | **none, and none possible as she walks now.** Seven walks 29 Nov – 4 Dec 2026, one of them Adams 5k, and **no pulse on any of them** (hr 0 throughout): no watch or strap connected. A route walk teaches Kg only with a pulse, and K needs three changes of speed with one. Zone targeting also needs a reading |
+| Lauren's heart model | **none yet, but she now has a pulse.** No pulse on her seven walks of 29 Nov – 4 Dec 2026. **Since 6 Dec her own Galaxy Watch7 (LK7A) connects on every walk** (Jeff's is 64HA): 110–131 bpm on her HIIT walks of 6–10 Dec. Those teach nothing by design (HIIT is not merged), and her one Casual walk (10 Dec, one pace) had too few changes to merge. Her model is still the textbook prior (K 8.0, τ 45). K needs three changes of speed with a pulse on a Casual or guided walk |
 | Errors in log | none |
 
 The signer has not changed since phase 1, so every deploy so far has been a
@@ -1755,7 +1755,7 @@ s over 167 / highest reading / slowest belt:
    guess). Big Loop only after those runs have taught the coefficient, and
    after the owner has seen the HUD on a steep route.
 
-### Phase 4 — pace with the grade, as built (4 Dec 2026; owner approved the 7.0 km/h floor; not deployed)
+### Phase 4 — pace with the grade, as built (4 Dec 2026; owner approved the 7.0 km/h floor; deployed 4 Dec as `de2bdbb`, run 5, 7 and 11 Dec)
 
 **What runs:**
 
@@ -1863,3 +1863,265 @@ Watch for:
     cost.
 - Each run at zone 4 from the usual 9.7 km/h start, with the watch connected
   before START and the incline left alone.
+
+### The route runs on pace with the grade (owner: 5, 7 and 11 Dec 2026)
+
+Three zone 4 runs, each the usual shape: 4.8 km/h warm-up, 9.7 by hand at
+60–64 s, zone 4 switched on, max auto 12.1 km/h (7.5 mph, off the 0.1 grid).
+The console ran `ecffe0e` (HIIT, deployed 6 Dec) for runs 2 and 3, and
+`85818b9` for run 1. Its zone, pacing and model code is `de2bdbb`'s,
+unchanged. Captured by `stride-logcap.sh`: 1 Hz trace, no gap over 3 s. The
+capture was stopped 11 Dec 10:30, after the last run. Times are seconds from
+"workout chosen". Zone 4 is 156–167, hold band 158–165, aim 161.5 (logged as
+162).
+
+**Run 1, Adams 5k, Sat 5 Dec** (10:47; watch from the first second; zone 4 on
+at 66 s, level 95; paced by the textbook hill cost 0.35):
+
+| t | → flat km/h | belt at | level | move | wait |
+|---|---|---|---|---|---|
+| 219 | 11.6 | 12.1 at −2.0 % | 141 | +1.0 (cap) | first move, 152 s after the hand change |
+| 319 | 12.1 | 12.1 at −1.0 % | 148 | +0.5 (max auto) | 100 s, levelled |
+| 760 | 11.6 | 12.1 at −1.0 % | 165 | −0.5 | 440 s, back out of the band |
+| 860 | 11.0 | 12.0 at −2.0 % | 166 | −0.6 | 100 s, back out of the band |
+| 960 | 10.3 | 9.0 at 3.0 % | 166 | −0.7 | 100 s, back out of the band |
+| 1370 | 10.8 | 10.3 at 1.0 % | 158 | **+0.5** | 410 s, back out of the band (below) |
+| 1652 | 10.3 | 9.4 at 2.0 % | 165 | −0.5 | 282 s, back out of the band |
+
+The cool-down was at 1727 s. The +0.5 at 1370 s is the first upward trim in
+any zone 4 run. It came after the course's long descent (1260–1330 s,
+−3 %), when the level fell to 157.9.
+
+**Run 2, Montour Trail 5k, Mon 7 Dec** (07:14; watch from 46 s; zone 4 on
+at 69 s, level 89; 0.35, because one run had taught 0.48 and two are needed):
+
+| t | → flat km/h | belt at | level | move | wait |
+|---|---|---|---|---|---|
+| 206 | 11.4 | 10.6 at 1.5 % | 130 | +1.0 (cap) | first move, 136 s after the hand change |
+| 306 | 12.1 | 11.8 at 0.5 % | 136 | +0.7 (max auto) | 100 s, levelled |
+| 450 | — | — | 149 | **AT LIMIT** | |
+| 999 | 11.6 | 11.3 at 0.5 % | 165 | −0.5 | 693 s, back out of the band |
+| 1106 | 11.1 | 10.3 at 1.5 % | 165 | −0.5 | 107 s, back out of the band |
+| 1364 | 10.6 | 10.9 at −0.5 % | 165 | −0.5 | 257 s, back out of the band |
+| 1557 | — | — | 163 | **the owner's speed keys**, 10.6 → 11.3 → 12.1 (later 12.9) | |
+
+The keys were pressed 35 s after the last pace change, with no deck move
+near them and about 500 m left: a finishing push, not a false takeover. The
+cool-down came at 1672 s.
+
+**Run 3, Adams 5k, Fri 11 Dec** (07:12; watch from 51 s; zone 4 on at 90 s,
+level 117), **the first run paced by the learned hill cost (0.45, from two
+runs)**:
+
+| t | → flat km/h | belt at | level | move | wait |
+|---|---|---|---|---|---|
+| 214 | 11.9 | 12.1 at −0.5 % | 139 | +1.0 (cap) | first move, 123 s after the hand change |
+| 314 | 12.1 | 12.1 at −1.0 % | 144 | +0.2 (max auto) | 100 s, levelled |
+| 466 | — | — | 158 | **AT LIMIT** | |
+| 841 | 11.6 | 12.1 at −2.0 % | 165 | −0.5 | 526 s, back out of the band |
+| 962 | 11.1 | 9.3 at 3.0 % | 165 | −0.5 | 120 s, back out of the band |
+| 1072 | 10.6 | 11.6 at −2.0 % | 165 | −0.5 | 110 s, back out of the band |
+| 1349 | — | — | 162 | **the owner switched to zone 5** (168–180) | |
+| 1369 | 11.6 | 10.9 at 1.0 % | 162 | +1.0 | first move in zone 5 |
+| 1486 | 12.1 | 12.1 at −1.0 % | 170 | +0.5 | 117 s, levelled |
+
+The cool-down came at 1679 s. The run's 176 and 179 came at the end of zone
+5 and 12 s into the cool-down, as the heart caught up. **Zone 4 ended at
+3.95 km**, so run 3 is a zone 4 run for 21 of its 27 minutes.
+
+**Side by side**, with the flat December runs (figures while zone 4 is
+targeted and the loop has the belt):
+
+| | Adams 5 Dec | Montour 7 Dec | Adams 11 Dec | flat runs 30 Nov / 3 Dec / 4 Dec |
+|---|---|---|---|---|
+| Paced by hill cost | 0.35 (prior) | 0.35 (prior) | **0.45 (learned)** | — |
+| Zone 4 (30 s level ≥ 156), after switch-on | 351 s | **640 s** | 336 s | 456 / 336 / 384 s |
+| Highest 30 s level (ceiling 167) | **166.5** | **165.7** | **170.1** for 43 s; 166.6 otherwise | 166.8 / 168.2 / 167.3 |
+| Highest reading | 167 | 166 | 171 | 167 / 169 / 168 |
+| Mean level once in the zone | 162.8 | 162.7 | 163.0 | 163.1 / 163.7 / 163.1 |
+| In zone 4 once there | 100 % | 100 % | 95 % | — |
+| Loop's own moves | 7 | 5 (to the keys) | 5 (to zone 5) + 2 in zone 5 | 8 / 8 / 8 |
+| Pace changes with the deck | 64 | 38 | 57 (zone 4 and 5) | — |
+| Belt while paced | 9.0–12.1 | 9.7–12.1 | 8.9–12.1 | — |
+| AT LIMIT / NO RESPONSE | none / none | 1 / none | 1 / none | 2 / 0 / 0, no NO RESPONSE |
+
+**Run 3's 170.1 is a transient, not a hill.** On a −2 % stretch at a steady
+11.6 km/h, the pulse went 165 → 170 in about 10 s, then back to 164 within
+30 s on the flat. No belt change explains it. It is the same kind of event
+as 3 Dec's +3 bpm excursion and 28 Nov's zone 5 jump, and the refit heart
+has none of them.
+
+**Montour's slow arrival (640 s) is the heart that morning, not the
+pacing.** Baseline 54.5 bpm in the refit, the lowest of the six runs (the
+others 59–66), and the loop was at the max auto speed from 306 s. Simulated
+on that day's heart, it is 551–566 s.
+
+**How zone 4 held on the climbs.** Mean 30 s level by the deck's grade, once
+in the zone:
+
+| | descent | flat (±0.25 %) | 0.5–1.5 % | ≥ 2 % | highest on a ≥ 2 % climb |
+|---|---|---|---|---|---|
+| Adams 5 Dec (0.35) | 162.8 | 161.5 | 161.7 | 164.5 | 166.5 |
+| Montour 7 Dec (0.35) | 165.2 (47 s) | 161.9 | 163.7 | 161.8 | 165.1 |
+| Adams 11 Dec (0.45) | 163.6 | 164.8 (the transient) | 161.0 | 163.3 | 166.6 |
+
+- **No climb took the level over the ceiling on any run**, and the mean on
+  the climbs (161.8–164.5) sat where the flat runs held the whole zone
+  (163.1–163.7).
+- On 5 Dec, paced by the prior, the ≥ 2 % climbs ran about 3 bpm above the
+  flat. On 11 Dec, paced by the learned 0.45, they ran at or under the flat
+  and the descents (163.3 against 164.8 and 163.6; the flat figure carries
+  the transient). The learned figure slows the climbs a little more, as it
+  should.
+- **The descents ran at the +1.0 cap** (−3 % at 11.6 on a 10.6 flat speed)
+  and held 160–164.
+
+#### Gate items
+
+| Item | Result |
+|---|---|
+| Pace changes logged | **Pass.** `pacing with the grade`, `hill pace -> …` (159 across the three runs), `speed -> F flat, belt B at G%` on every loop move. |
+| Belt never under 7.0 while running | **Pass.** Lowest 8.9 km/h (11 Dec, 3 % at a 10.6 flat speed). |
+| Never more than 1.0 over the flat speed on a descent | **Pass.** At most exactly +1.0, e.g. 11.3 on a 10.3 flat speed at −2 %. |
+| Never over the max auto speed | **Pass.** 12.1 at most. The only faster belt was the owner's own keys on Montour. |
+| Every pace line is `HillPace`'s formula | **Pass.** All 159 match `HillPace.belt(flat, grade, 7.2, kgs, 12.1)` to the log's 0.1 rounding. The five that differ by 0.1 are flat speeds off the 0.1 grid, logged rounded (12.07 as 12.1). |
+| No false "taken over by hand" after a pace change or a deck move | **Pass.** The trace's `auto` stayed true through 159 pace changes and every deck move. The one takeover (Montour, 1557 s) was the owner's keys, 35 s after a pace change. |
+| Loop's own moves near a flat run's 8 | **Pass.** 7, then 5 in the 25 min before the keys, then 5 in the 21 min of zone 4. |
+| End-of-walk running hill cost | **Pass.** Per run 0.48 (646 s, 24 events), 0.43 (534 s, 18), 0.56 (527 s, 26). |
+| Merges persisted | **Pass for runs 1 and 2; run 3 pending.** Run 2 started from 0.48 (1 run) after a power cycle and the 6 Dec reinstall. Run 3 started from 0.45 (2 runs) after four days of power cycles. Run 3's merge (0.52, 3 runs) is logged, and the next walk's start line or a read of `shared_prefs` will show it. The console was off at analysis time. `stride-logs/read-prefs-when-on.sh` copies `shared_prefs` the next time it is on, until 13 Dec 18:00. |
+| gradeRunWalks reached 2, so run 3 used the learned figure | **Pass.** Run 3 logs "hill 0.45 bpm per % per km/h", and its pace lines match 0.45, not 0.35. |
+| Paced runs leave K alone | **Pass, by design.** Walking 9.6 and running 7.2 after all three. The logged `walks` and `runWalks` stay 6 and 2, because those count only walks that taught speed. `gradeWalks` and `gradeRunWalks` counted 1 → 2 → 3. |
+
+**The merges:**
+
+| | walk's K (bank) | running hill cost (s, events) | stored before → after |
+|---|---|---|---|
+| 5 Dec | 7.8, rms 1.5 | 0.48 (646 s, 24) | 9.6/run 7.2, no hill → hill **0.48** (1 run), 6 walks (2 running, 1 with hills) |
+| 7 Dec | 7.7, rms 0.9 | 0.43 (534 s, 18) | → hill **0.45** (2 runs), 2 with hills |
+| 11 Dec | 8.7, rms 1.5 | 0.56 (527 s, 26) | → hill **0.52** (3 runs), 3 with hills |
+
+#### The heart refitted, with a hill cost (`OwnerHeart.routes`)
+
+The six zone 4 runs (the three flat and the three route runs) were fitted
+jointly, open-loop on each day's real belt and deck. Each heart starts
+settled at 4.8 km/h at "workout chosen", as the replays do, and is scored
+on the 1 Hz readings from 90 s. The structure is `OwnerHeart` plus a
+speed-scaled hill term (`kgPerKph`). Walking K is held at 9.4 and the fast τ
+at 25/30. Running K, slow share, slow τ and the hill cost are shared, and
+each day has its own baseline and drift. The dead time was profiled.
+
+- **Hill cost 0.40 bpm per % per km/h**, running K 6.8, θ 23 s, slow share
+  0.67, slow τ 197 s.
+- 1.4–1.9 bpm rms per run (flat runs 1.41 / 1.58 / 1.50; routes 1.54 /
+  1.86 / 1.85).
+- Without a hill term the route runs fit at 2.3 rms.
+
+Profile over the hill cost, rms with everything else refitted:
+
+| hill cost | 0 | 0.2 | 0.3 | 0.35 | **0.40** | 0.45 | 0.52 | 0.6 | 0.7 |
+|---|---|---|---|---|---|---|---|---|---|
+| all six, running K free | 2.09 | 1.79 | 1.68 | 1.65 | **1.64** | 1.66 | 1.71 | 1.83 | 2.02 |
+| all six, running K pinned at 7.2 | 2.26 | 1.86 | 1.72 | 1.68 | **1.66** | 1.67 | 1.73 | 1.84 | 2.03 |
+| routes only, running K free | 2.29 | 1.88 | 1.72 | 1.68 | **1.67** | 1.71 | 1.83 | 2.05 | 2.39 |
+
+- **Learned 0.52 against fitted 0.40.** The profile is flat from 0.35 to
+  0.45, and 0.52 is about 4 % worse. The textbook prior was nearly as good
+  as the fit.
+- On a paced run the belt speeds up exactly as the deck tips down, so K and
+  the hill cost trade off. What sizes the pace is their ratio. With the
+  console's K 7.2 the best hill cost is still 0.40.
+- **Fitted up and down apart**, climbs come back cheaper than descents
+  (0.23 / 0.56). No physiology supports that, and the gain is only 0.06 bpm
+  rms. It stays symmetric.
+- **Running K 6.8 here against `dec()`'s 8.1.** It comes with a shorter slow
+  tail (197 s against 286), the same trade as before. The stored 7.2 sits
+  between them.
+- **The learner reads this heart right.** Run in simulation on it, the
+  console's learner reads 0.34–0.46 per run and stores 0.39 after six runs.
+  The real runs read 0.48, 0.43 and 0.56. **The real heart's climbs cost a
+  little more over a run than any one-term model says**: transients like 11
+  Dec's, and a quicker start up a climb than the fitted lag. The learner sees
+  that; the refit averages it out.
+
+#### Replays (`ZoneRouteReplayTest`)
+
+Each run closed-loop on `OwnerHeart.routes` with that day's baseline and
+drift and the console's stored model of the morning. The real hand step,
+switch-on, deck (1 % per 1.5 s, distance from 60 s), keys and zone 5 are all
+replayed. 4 seeds; seed 1 shown:
+
+| | real moves (s → flat km/h) | replayed | to zone real / sim | highest real / sim |
+|---|---|---|---|---|
+| Adams 5 Dec | 219 ↑11.6, 319 ↑12.1, 760, 860, 960 ↓10.3, 1370 ↑10.8, 1652 ↓10.3 | 246 ↑11.6, 346 ↑12.1, 722, 822, 1014 ↓10.4 | 351 / 356 s | 166.5 / 166.8 |
+| Montour 7 Dec | 206 ↑11.4, 306 ↑12.1, AT LIMIT 450, 999, 1106, 1364 ↓10.6 | 249 ↑11.4, 350 ↑12.1, AT LIMIT 451, 1073, 1173, 1479 ↓10.5 | 640 / 551 s | 165.7 / 165.8 |
+| Adams 11 Dec | 214 ↑11.9, 314 ↑12.1, 841, 962, 1072 ↓10.6; z5 1369 ↑11.6, 1486 ↑12.1 | 263 ↑11.9, 440 ↑12.1, 812, 925, 1025 ↓10.6; z5 1369 ↑11.6, 1469 ↑12.1 | 336 / 371 s | 170.1 (transient) / 166.2 |
+
+Move sizes match to 0.1 km/h, and the trims land within 30–110 s.
+**The controller does on the routes what the simulation said it would.**
+The upward trim at 1370 s on 5 Dec is the one move a replay does not make:
+the real level dipped further after the long descent than the refit's does.
+
+**Pacing by the learned 0.52 against the fitted 0.40**, on the heart with
+0.40 (4 seeds, 11 Dec baseline):
+
+| route | paced 0.35 | 0.40 | **0.52 (stored now)** | 0.65 |
+|---|---|---|---|---|
+| Adams 5k: in zone / highest / lowest belt | 100 % / 166.4 / 8.6 | 100 % / 166.0 / 8.6 | 100 % / 165.9 / 8.4 | 100 % / 166.2 / 8.0 |
+| Montour: in zone / highest / lowest belt | 100 % / 166.9 / 8.8 | 100 % / 166.5 / 8.8 | 100 % / 166.1 / 8.7 | 100 % / 167.1 / 8.6 |
+| Big Loop: in zone / s over 167 / lowest belt | 92 % / 109 s / 7.0 | 95 % / 64 s / 7.0 | **100 % / 0 s / 7.0** | 80 % / 127 s / 7.0 |
+
+- **On the gentle routes the coefficient does not matter**, anywhere from
+  0.35 to 0.65.
+- **On Big Loop the stored 0.52 is the best of the four**: it slows the 7 %
+  climbs a little sooner than the heart's own figure, which pays for the
+  slow tail. **The learned figure needs no correction.**
+
+#### One thing that should change: a paced run can be thrown away whole
+
+On a paced run the bank still updates its K on the loop's own moves. It also
+updates its Kg whenever a level stretch lets the pacing lapse, so its members
+wander. On Montour in simulation the best member's K ran −11 to 14 and its Kg
+up to 19.
+
+By design, none of that is merged from a paced walk. But `endOfWalk` still
+**refuses the whole walk when the bank's best member is out of bounds**, and
+weights it by the bank's rms. The hill cost comes from the separate fit
+against the stored gains, which does not wander. It is lost with the walk.
+
+All three real runs merged (bank rms 0.9–1.5). In simulation, on Montour at
+7 Dec's heart, over 16 seeds:
+
+| | as built | hill-only merge (proposed) |
+|---|---|---|
+| Adams 5k, loop to the cool-down | 0 discarded | 0 |
+| Montour, loop to the cool-down | **5 discarded**, 2 more at under half weight | 0 |
+| Montour, keys at 1557 s as walked | **6 discarded**, 1 at under half weight | 0 |
+
+**Proposed** (not built; it touches the model that sizes the pace, so it
+waits for the owner):
+
+- A walk paced to the grade (no speed events counted) merges its running
+  hill cost on the hill fit's own gate: 3 grade changes at running speed,
+  60 learning seconds, inside 0–1.5.
+- It does so at full weight, whatever the bank's fit says.
+- Everything else merges as now.
+
+Over six successive simulated runs the stored figure is identical to the
+built merge's wherever the bank held (0.39 after six). It keeps the runs the
+bank loses. Simulated in `ZoneRouteReplayTest`, "a paced run discarded by the
+bank, and a hill-only merge".
+
+**Cosmetic, not proposed for its own sake:** `AT LIMIT at 11.1 km/h … (max
+auto 12.1)` logs the belt on the hill, not the flat speed that is at the max.
+It is worth fixing in passing if `driveZone` is touched.
+
+#### Phase 4: where it stands
+
+- **4c, routes, pace with the grade: proposed closed.** Every gate item
+  passes. Zone 4 held on the climbs as on the flat. The learned hill cost is
+  in use and needs no correction. Big Loop was left out by the owner's
+  choice.
+- The hill-only merge above is a robustness fix to learning, not to the
+  zone hold. It is recommended before Big Loop.
+- **Still open: 4b (a target zone in the custom-run setup) and a HUD sign
+  while pacing.**

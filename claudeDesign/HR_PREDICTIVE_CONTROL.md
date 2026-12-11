@@ -16,6 +16,13 @@ max HR stays 180 (owner, 25 Nov). See "Phase 2 — as built".
 gate item that could be exercised passes, no retune needed. Proposed closed,
 with "a route teaches Kg" carried into phase 4's gate because no route has been
 walked with a pulse since. See "The December zone 4 runs".**
+**Phase 4 of `heart-rate-zones`, pace with the grade (`de2bdbb`), run on three
+routes at zone 4 (Adams 5k 5 Dec, Montour 7 Dec, Adams 5k 11 Dec): every gate
+item passes, zone 4 held on the climbs as on the flat, merges persisted,
+and route runs teach the hill cost (stored 0.52 after three; the joint refit
+says 0.40, and pacing by 0.52 is as good or better). Proposed closed, with
+one learning fix proposed (a paced walk can be thrown away whole). See "The
+route runs on pace with the grade (December 2026)" below.**
 
 ## Context
 
@@ -1191,6 +1198,27 @@ to right.**
 **Simulation for phase 4** (zone targeting on routes) is in
 `HEART_RATE_ZONES.md`, "Phase 4 — plan", with its test
 (`ZoneRouteSimTest`).
+
+### The route runs on pace with the grade (December 2026)
+
+The full analysis is in `HEART_RATE_ZONES.md`, "The route runs on pace with
+the grade". In short, for this controller:
+
+- **The level-off loop needed nothing new on routes.** It made 7, 5 and 5
+  moves in zone 4 against the flat runs' 8. The move sizes and waits were
+  those of a flat run, because it steers a flat speed and `HillPace` turns
+  it into the belt.
+- Highest 30 s level 166.5 and 165.7, and 166.6 on 11 Dec apart from a
+  10 s, +5 bpm transient no belt change explains.
+- **The joint refit of six zone 4 runs** (`OwnerHeart.routes`: running K
+  6.8, θ 23, slow share 0.67, τ 197, hill cost 0.40; 1.4–1.9 bpm rms per run)
+  replays the route runs move for move (`ZoneRouteReplayTest`).
+- **What a paced walk teaches.** It teaches only the hill cost: walking 9.6
+  and running 7.2 were untouched, and walks/runWalks stayed 6/2 by design.
+  A flat run is still the only thing that teaches running K.
+- **Proposed fix.** Merge a paced walk's hill cost on the hill fit's own
+  gate. As built, a bank fit out of bounds discards it: 5–6 of 16
+  simulated Montour runs.
 
 ## Critical files
 

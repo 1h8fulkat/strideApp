@@ -83,9 +83,16 @@ changes pace with the deck, sized by a learned speed-scaled hill cost, never
 under 7.0 km/h while running). **Built 4 Dec 2026 (`HillPace.kt`, HrModel
 running hill cost, `driveZone`), 156 unit tests and ui-test.sh pass; **deployed
 4 Dec 2026 19:30 as `de2bdbb`** (with the end-of-walk model now saved
-synchronously — Friday's merge had been lost to the power switch); route runs
-planned 5, 7 and 11 Dec, capture until 13 Dec 18:00** — see "Phase 4 — pace with the grade, as built" in
-`HEART_RATE_ZONES.md`.
+synchronously — Friday's merge had been lost to the power switch). **Run at
+zone 4 on Adams 5k (5 Dec), Montour (7 Dec) and Adams 5k (11 Dec, the first
+paced by the learned hill cost): every gate item passes; phase 4c proposed
+closed** (analysis 11 Dec 2026: `OwnerHeart.routes` refit, hill cost 0.40
+against the stored 0.52, which paces as well or better; `ZoneRouteReplayTest`).
+**Proposed, not built:** merge a paced walk's hill cost on the hill fit's own
+gate, because a bank fit out of bounds discards the whole walk (5–6 of 16
+simulated Montour runs). Still unbuilt: 4b (target zone in the custom-run
+setup) and a HUD sign while pacing. Capture stopped 11 Dec. See "The route
+runs on pace with the grade" in `HEART_RATE_ZONES.md`.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
 Phases 1, 2 and 3 are complete, deployed and owner-walked. **Phase 4 is next:

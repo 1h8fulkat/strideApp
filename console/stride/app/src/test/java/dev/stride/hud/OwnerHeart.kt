@@ -108,6 +108,36 @@ class OwnerHeart(
             driftPerMin = drift, kg = kg, kgPerKph = kgPerKph, seed = seed,
         )
 
+        /**
+         * The owner's heart refitted jointly to six zone 4 runs: the three
+         * flat December runs (30 Nov, 3 Dec, 4 Dec) and the three route runs
+         * paced with the grade (Adams 5k 5 Dec, Montour 7 Dec, Adams 5k 11
+         * Dec). Shared heart, per-day baseline and drift, scored on the 1 Hz
+         * watch readings from 90 s: **1.4–1.9 bpm rms per run**.
+         *
+         * **Hill cost 0.40 bpm per % per km/h** (speed-scaled, the same up and
+         * down), against the console's learned 0.52 and the textbook 0.35.
+         * The rms is flat from 0.35 to 0.45 and 4 % worse at 0.52, whether
+         * the running K is free or pinned at the console's 7.2. Fitted up and
+         * down apart, climbs came back cheaper than descents (0.23 / 0.56),
+         * which no physiology supports; on a paced run the belt speeds up
+         * exactly as the deck tips down, so the two halves are hard to tell
+         * apart, and the split gained only 0.06 bpm rms. Kept symmetric.
+         *
+         * **Running K 6.8**, θ 23 s, slow share 0.67, slow τ 197 s. Lower
+         * than [dec]'s 8.1 with a shorter tail — the same trade as before:
+         * within the loop's wait both deliver about the same bpm per km/h.
+         * Walking K held at 9.4 and the fast τ at 25/30 s, as in [dec].
+         *
+         * Baselines and drift by day: 30 Nov 58.9 / 0.71, 3 Dec 60.1 / 0.82,
+         * 4 Dec 65.0 / 0.57, 5 Dec 66.4 / 0.36, 7 Dec 54.5 / 0.89, 11 Dec
+         * 63.3 / 0.62. [c] and [drift] default to 11 Dec.
+         */
+        fun routes(c: Double = 63.3, drift: Double = 0.62, seed: Long = 1L, kgPerKph: Double = 0.40) = OwnerHeart(
+            c = c, kWalk = 9.4, kRun = 6.8, theta = 23.0, slowShare = 0.67, tauSlow = 197.0,
+            driftPerMin = drift, kgPerKph = kgPerKph, seed = seed,
+        )
+
         /** The FitRec population's running gain (about 5 bpm per km/h)
          *  instead of the fitted 3: the corner where the stored K is least
          *  wrong at running effort. */
