@@ -91,7 +91,16 @@ body::before{
   display:flex;align-items:center;justify-content:space-between;
   padding:0 32px;color:var(--ink-dim);font-size:16px;letter-spacing:.04em;
 }
+/* Centred on the screen, not between its neighbours: as the middle of a
+   space-between row it sat halfway between the clock's and the date's inner
+   edges, and "3:34 PM" is 94 px narrower than "Friday, December 11", so the
+   pill sat 47 px left of centre (measured on the console, 11 Dec 2026). The
+   text-indent gives back the trailing letter-spacing after the last letter,
+   which otherwise nudges the word left inside its own pill. */
 .topbar .state{
+  position:absolute;left:50%;top:50%;
+  -webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);
+  text-indent:.18em;
   color:var(--accent);font-weight:600;text-transform:uppercase;
   letter-spacing:.18em;font-size:15px;
   border:2px solid currentColor;border-radius:16px;padding:5px 20px;
@@ -144,7 +153,12 @@ body::before{
    belt is taking you" rather than "where you are". Hidden entirely unless a
    zone is targeted, which is most walks. */
 .zbadge{
-  position:absolute;left:0;right:0;top:318px;height:30px;
+  /* 170 px, centred under the tick column, rather than the gauge's full 250:
+     full width it ran past the ticks on both sides and read as a bar rather
+     than a label (owner, 11 Dec 2026). The longest text, NO RESPONSE, is
+     107 px. text-indent balances the trailing letter-spacing. */
+  position:absolute;left:40px;right:40px;top:318px;height:30px;
+  text-indent:.14em;
   display:none;
   line-height:26px;
   border:2px solid currentColor;border-radius:15px;
