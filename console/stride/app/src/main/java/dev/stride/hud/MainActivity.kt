@@ -2774,13 +2774,33 @@ class MainActivity : Activity() {
      * read would be a stranger thing than a couple of coasting metres missing
      * from it.
      */
+    /**
+     * The run's own VO2 max estimate, added to its totals for the summary.
+     *
+     * Read from the trace up to the run's end, so the cool-down is left out
+     * as it is everywhere else on the summary (owner, 11 Dec 2026). The lag is
+     * the walker's learned one, the textbook prior when nothing believable is
+     * stored. Zero when the run does not support an estimate — see
+     * [Vo2Estimate] for when that is.
+     */
+    private fun withVo2(run: RunTotals): RunTotals {
+        val m = cfg.person(walker)?.hrModel?.takeIf { it.sane() } ?: HrModel.Stored.PRIOR
+        val est = Vo2Estimate.estimate(walkTrace.samples(), run.elapsed,
+            walkerRhr, walkerHrMax, m.tauUp, m.theta)
+        Log.i(TAG, if (est != null)
+            "vo2: estimate ${"%.1f".format(est.vo2max)} from ${"%.0f".format(est.seconds)} s " +
+                "(rest $walkerRhr, max $walkerHrMax, tau ${"%.0f".format(m.tauUp)})"
+            else "vo2: no estimate (rest $walkerRhr, max $walkerHrMax)")
+        return if (est != null) run.copy(vo2max = est.vo2max) else run
+    }
+
     private fun finishWorkout() {
         // Taken before the clock is banked below: elapsedSec() and avgPace()
         // add the live stretch while the session is still moving, so reading
         // them after the bank would count that stretch twice. Pinned into
         // runTotals so every summary frame shows the same figures.
         val whole = liveTotals()
-        val run = runTotals ?: whole
+        val run = withVo2(runTotals ?: whole)
         runTotals = run
         if (Session.isMoving(session)) {
             accumulatedMs += SystemClock.elapsedRealtime() - activeSince
@@ -4345,7 +4365,7 @@ class MainActivity : Activity() {
             // renderer breaks the line over it, which is the honest picture of
             // a strap that came off mid-walk — drawing straight through it
             // would invent the beats nobody measured.
-            walkTrace.add(elapsedSec(), pulse, speed)
+            walkTrace.add(elapsedSec(), pulse, speed, incline)
 
             // Zero is "no reading", never "no pulse" — see pulseNow.
             if (pulse > 0) {

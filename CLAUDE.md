@@ -100,8 +100,10 @@ runs on pace with the grade" in `HEART_RATE_ZONES.md`.
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
 Phases 1, 2 and 3 are complete, deployed and owner-walked. Phase 4 is done
 (presets dropped 4 Dec 2026; routes pace with the grade; 4b and a HUD pacing
-sign dropped 11 Dec 2026). **Phase 5 is next: post-workout analytics on the
-summary screen.** **Read
+sign dropped 11 Dec 2026). **Phase 5 — post-workout analytics on the
+summary screen — is built, not deployed (11 Dec 2026):** a 10 s carousel of the
+figures and a Heart view, a per-run VO2 max (`Vo2Estimate.kt`), the cool-down
+left out. See "Phase 5" in the plan. **Read
 [claudeDesign/HEART_RATE_ZONES.md](claudeDesign/HEART_RATE_ZONES.md) before
 touching anything on this branch.** It holds the full plan, the decisions the
 owner has already made, the deployment state, and the faults found so far.

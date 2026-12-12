@@ -1347,6 +1347,93 @@ JSDOM.fromFile(path, {
     w.Stride = real;
   }
 
+  /* ---- the summary's heart view (phase 5, 11 Dec 2026) --------------------
+     The summary is two views in a carousel: the figures, and the heart — the
+     run's pulse with the pace over it, its time in each zone with "below zone
+     1" listed, and the run's own VO2 max. All of it leaves the cool-down out.
+     A bridge with zones and a trace that runs on into a cool-down stands in. */
+  {
+    const real = w.Stride;
+    const $ = id => w.document.getElementById(id);
+    // 30 min run, then 5 min of cool-down the summary must not show.
+    const tr = [];
+    for (let t = 0; t <= 2100; t += 10)
+      tr.push([t, t < 60 ? 0 : t <= 1800 ? 150 + Math.round(t / 100) : 120, t <= 1800 ? 11.0 : 4.0]);
+    let resting = 60;
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (k === 'hrZones') return () => JSON.stringify({ floors: [60,120,132,144,156,168], resting: resting });
+      if (k === 'hrTrace') return () => JSON.stringify({ bucket: 10, samples: tr });
+      return real && real[k];
+    }});
+    const run = { elapsed:1800, distance:5021, calories:342, climbM:0, avgSpeed:10.0,
+                  maxSpeed:11.0, avgIncline:0, maxIncline:0, avgPulse:158, maxPulse:168,
+                  zoneSecs:[95, 0, 120, 300, 1225, 0], vo2max:48.4 };
+    const sum = run2 => ({ mode:'summary', units:'km', workout:'workout', who:'Sam',
+                           elapsed:2100, distance:5400, calories:372, avgPulse:150, run: run2 });
+    w.render({ mode:'welcome' });
+    w.render(sum(run));
+    check('a run with a pulse gets the carousel, opening on the figures', () =>
+      $('sumDots').classList.contains('on') && $('sumPageMain').style.visibility === 'visible' &&
+      $('sumPageHeart').style.visibility === 'hidden' ? 'dots on, figures first' : '!');
+    const h = w.renderHeart(run);
+    check('the graph ends where the cool-down began', () =>
+      h.graph && h.graph.span === 1800 && h.graph.pace.drawn > 0 && h.graph.pace.hi < 12
+        ? 'span ' + h.graph.span + ', pace ' + h.graph.pace.lo.toFixed(1) + '–' + h.graph.pace.hi.toFixed(1)
+        : '!' + JSON.stringify(h.graph && { span: h.graph.span, pace: h.graph.pace }));
+    check('time in zone lists below zone 1, in m:ss, and adds up', () => {
+      const rows = Array.prototype.map.call($('hvZones').children, r => r.textContent);
+      return rows.length === 4 && /^Below zone 1.*1:35 · 5%$/.test(rows[0]) &&
+             /^Zone 4Anaerobic20:25 · 70%$/.test(rows[3]) && h.total === 1740
+        ? rows.join(' | ') : '!' + rows.join(' | ') + ' total ' + h.total;
+    });
+    check('the stacked bar has one block per row', () =>
+      $('hvBar').children.length === 4 ? '4 blocks' : '!' + $('hvBar').children.length);
+    check('the run\'s VO2 max, as an estimate', () =>
+      $('hvVo2').textContent === '≈ 48ml/kg/min' && $('hvVo2Note').textContent === 'estimate from this run'
+        ? $('hvVo2').textContent + ' (' + $('hvVo2Note').textContent + ')' : '!' + $('hvVo2').textContent);
+    check('bpm at each zone floor and speed in the console unit', () => {
+      const labs = Array.prototype.map.call($('hvLabels').children, d => d.className + ':' + d.textContent);
+      return labs.indexOf('lab bpm:156') >= 0 && labs.indexOf('lab kph unit:km/h') >= 0 &&
+             labs.indexOf('lab t:0 min') >= 0 ? labs.length + ' labels' : '!' + labs.join(' ');
+    });
+    w.sumGo(-1);
+    check('the next view slides in, and the dots follow', () =>
+      $('sumPageHeart').style.visibility === 'visible' &&
+      $('sumPageHeart').style.transform === 'translateX(0px)' &&
+      $('sumPageMain').style.transform === 'translateX(1280px)' &&
+      $('sumDots').children[1].classList.contains('on') ? 'heart in from the left' : '!' + $('sumPageMain').style.transform);
+    w.sumGo(1);
+    check('and back again the other way', () =>
+      $('sumPageMain').style.transform === 'translateX(0px)' &&
+      $('sumPageHeart').style.transform === 'translateX(-1280px)' ? 'figures in from the right' : '!');
+    check('DONE is outside the carousel', () =>
+      !$('btnDone').closest('.sumpage') ? 'fixed' : '!inside a page');
+    const noVo2 = Object.assign({}, run, { vo2max: 0 });
+    w.renderHeart(noVo2);
+    check('no estimate says what it needs', () =>
+      $('hvVo2').textContent === '—' && /zone 2/.test($('hvVo2Note').textContent)
+        ? $('hvVo2Note').textContent : '!' + $('hvVo2Note').textContent);
+    resting = 0;
+    w.renderHeart(noVo2);
+    check('and without a resting rate says that instead', () =>
+      /resting heart rate/.test($('hvVo2Note').textContent) ? $('hvVo2Note').textContent : '!' + $('hvVo2Note').textContent);
+    resting = 60;
+    w.render({ mode:'welcome' });
+    w.render(sum(Object.assign({}, run, { avgPulse: 0, maxPulse: 0, zoneSecs: [], vo2max: 0 })));
+    w.sumGo(-1);
+    check('no pulse, no carousel: the figures stand alone', () =>
+      !$('sumDots').classList.contains('on') && $('sumPageHeart').style.visibility === 'hidden'
+        ? 'figures only' : '!');
+    check('cluster\'s zone rows are unchanged without the option', () => {
+      const a = w.STRIDE.zoneRows([95, 0, 120, 300, 1225, 0]);
+      const b = w.STRIDE.zoneRows([95, 0, 120, 300, 1225, 0], { zero: true });
+      return a.length === 3 && a[0].zone === 2 && b.length === 4 && b[0].name === 'Resting'
+        ? 'without 3, with 4' : '!' + a.length + '/' + b.length;
+    });
+    w.render({ mode:'welcome' });
+    w.Stride = real;
+  }
+
   if (errors.length) { console.log('\nUNCAUGHT:'); errors.forEach(e=>console.log('  '+e)); }
   console.log(fails.length || errors.length ? '\nFAILURES: ' + (fails.join(', ') || '(uncaught errors)') : '\nall checks passed');
   process.exit(fails.length || errors.length ? 1 : 0);

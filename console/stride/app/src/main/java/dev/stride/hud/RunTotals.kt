@@ -39,6 +39,9 @@ data class RunTotals(
     val maxPulse: Int,
     /** Seconds in each zone, 0-5; empty when the walker has no max HR. */
     val zoneSecs: List<Int>,
+    /** This run's VO2 max estimate, ml/kg/min; 0 for none. Set once, when
+     *  the workout ends — see [Vo2Estimate] and MainActivity.withVo2. */
+    val vo2max: Double = 0.0,
 ) {
     /** The `run` object on the HUD frame. */
     fun toJson(): String = buildString {
@@ -53,7 +56,8 @@ data class RunTotals(
         append("\"maxIncline\":${f1(maxIncline)},")
         append("\"avgPulse\":$avgPulse,")
         append("\"maxPulse\":$maxPulse,")
-        append("\"zoneSecs\":${zoneSecs.joinToString(",", "[", "]")}")
+        append("\"zoneSecs\":${zoneSecs.joinToString(",", "[", "]")},")
+        append("\"vo2max\":${f1(vo2max)}")
         append("}")
     }
 

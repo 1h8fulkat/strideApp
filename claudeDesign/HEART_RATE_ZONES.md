@@ -23,7 +23,7 @@ than the diff. Read it before touching anything.
 | Done | **Phase 3** — the zone-targeting control loop. `ZoneControl.kt` + 25 unit tests, wired into the poll loop, the ZONE ribbon and the state badge in `original.html`, the coach silenced on pace nudges, `SAFETY.md` brought up to date. **Owner-walked 23 September 2026: all eleven gate items passed.** The ramp felt slow both ways, so the step was made proportional to zone distance, and the retune was **re-walked the same day and reported good**. |
 | Done | **Predictive control** (branch `hr-predictive-zones`) — the phase 3 decision replaced by a learned per-walker model and a level-off controller. Deployed 25 Nov 2026, retuned and gate-walked 28 Nov 2026, walking/running K deployed 28 Nov and run three times at zone 4 (30 Nov – 4 Dec 2026). Its phase 3 is proposed closed. See below. |
 | Done | **Phase 4** — presets dropped (4 Dec 2026); routes pace with the grade (4c, deployed `de2bdbb`, run 5, 7 and 11 Dec, proposed closed); 4b and a HUD pacing sign dropped by the owner (11 Dec 2026). |
-| **Next** | **Phase 5** — post-workout analytics on the summary screen. See "Phase 5". |
+| **Next** | **Phase 5** — post-workout analytics on the summary screen. Owner's design taken 11 Dec 2026; built and tested in the container, not deployed. See "Phase 5". |
 | Then | Phase 6 the other four interfaces |
 
 ### Predictive control (branch `hr-predictive-zones`)
@@ -1432,6 +1432,70 @@ All on the summary screen.
 
 **Treadmill gate:** walk, then check the numbers add up — time in zones should
 sum to about the walk length minus the unread gaps.
+
+### Phase 5 — the owner's answers (11 Dec 2026), and as built (not deployed)
+
+Asked four questions before building; answered the same day:
+
+1. **Layout: a carousel.** The summary keeps its eight cards as one view; a
+   second **Heart** view sits beside it. The carousel changes view on its own
+   every **10 s**, sliding the incoming view in from the left ("left to
+   right"), a **swipe** left or right changes it sooner and restarts the 10 s,
+   and **DONE is fixed** on screen outside both views. Dots under the views
+   say which is showing.
+2. **VO2 max: a per-run estimate**, not the Uth formula. On the owner's
+   settings (resting 60, max 180) Uth prints 45.9 after every walk whatever was
+   run, which was put to them before they chose.
+3. **The cool-down is left out** of the graph and the zone times, like the
+   rest of the summary since 4 Dec.
+4. **"Below zone 1" is listed**, in grey, so the rows add up to the run less
+   the seconds the strap did not read — the gate check, readable off the
+   screen.
+
+**As built:**
+
+- `Vo2Estimate.kt` (pure; `Vo2EstimateTest`, 9 tests). ACSM walking/running
+  cost from belt speed and deck grade (split at `HrModel.RUN_KPH`, downhill
+  counted as level), lagged by the walker's learned θ and τ_up, set beside
+  the pulse by %HRR ≈ %VO2R (Swain & Leutholtz):
+  `VO2max = 3.5 + (C − 3.5)·(max − rest)/(HR − rest)` for every moment at
+  or above 60 % of reserve (zone 2's floor) where the lagged cost is within
+  5 % of the belt's. The median is reported, and only from 10 min of such
+  moments; no believable resting rate is no estimate. On the owner's 1 Hz
+  captures it gives **43–51 ml/kg/min** across the eight runs with a pulse
+  (25 Nov – 11 Dec), almost the same for τ 90 or 118 s, and **nothing** for
+  the walks of 6, 8 and 10 Dec. The test fixtures
+  (`src/test/resources/vo2/`) are **made up** by `tools/vo2_fixtures.py` — a
+  zone 4 run on a heart of VO2 max 48, with a late strap, a dropout, noise
+  and drift, and a walk that never reaches zone 2 — and fed through `HrTrace`
+  as the poll loop feeds it. The owner asked on 11 Dec 2026 that their own
+  heart-rate recordings, the first fixtures, be replaced before pushing; keep
+  real traces out of the repository.
+- `HrTrace` keeps the mean **deck grade** per bucket (for the estimate; not
+  drawn). `MainActivity.withVo2` runs the estimate once, in `finishWorkout`,
+  on the trace up to `run.elapsed`, and logs `vo2: estimate …` or
+  `vo2: no estimate`. `RunTotals.vo2max` carries it on the frame's `run`. It
+  is not in History or Home Assistant — not asked for.
+- `stride-core.js`: `zoneRows(zones, {zero, zeroName})` (default unchanged,
+  which `cluster.html` relies on); `hrGraph(..., {pace})` draws belt speed as
+  a cyan line on its own scale, under the pulse, a stopped belt as a gap.
+- `original.html`: `#sumPageMain` / `#sumPageHeart` in the summary screen,
+  `sumGo` / `sumArm` / `sumReset`, `renderHeart`. The Heart view: Avg HR, Peak
+  HR, VO2 max (or what it needs), the graph (zone bands, bpm at each zone floor
+  on the left, speed in the console's unit on the right, minutes along the
+  bottom), a stacked zone bar, and each zone's m:ss and share. No pulse on the
+  run is no Heart view and no carousel. A pulse but no age shows the averages
+  and asks for an age.
+
+**Tested:** 193 unit tests and `tools/ui-test.sh all` (13 new summary checks)
+pass. **Not yet seen on the console's Chromium 51**: the slide, the swipe
+and the layout need a look on the machine, and the gate run below.
+
+**Gate, when deployed:** one zone run with a pulse. The carousel turns every
+10 s and swipes both ways; DONE works from either view. The graph stops at
+the cool-down. The zone rows sum to the run time less dropouts. A VO2 max
+appears, in the 43–51 band, and the log's `vo2:` line matches it. Then a
+short walk: no VO2 max, and the line saying why.
 
 ---
 

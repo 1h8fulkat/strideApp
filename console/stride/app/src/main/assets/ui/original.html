@@ -517,6 +517,21 @@ button.pulse{animation:pulse .9s ease-out 2}
 .welcome .foot{position:absolute;bottom:44px;color:var(--ink-faint);font-size:16px}
 
 /* ---- summary ------------------------------------------------------------ */
+/* Two views, the figures and the heart, in a carousel (phase 5, owner's
+   design, 11 Dec 2026): it changes view every 10 s on its own, a swipe
+   changes it sooner, and DONE sits outside it so it never moves. The pages
+   end 150px above the bottom, which is the band the dots and DONE live in.
+   translateX rather than `left` so the slide is composited; both prefixes,
+   because this is Chromium 51. */
+.sumpage{
+  position:absolute;top:0;left:0;width:1280px;height:650px;
+  -webkit-transition:-webkit-transform .6s ease;transition:transform .6s ease;
+}
+#sumPageHeart{visibility:hidden}
+.sumdots{position:absolute;left:0;right:0;bottom:136px;height:12px;text-align:center;display:none}
+.sumdots.on{display:block}
+.sumdots i{display:inline-block;width:12px;height:12px;margin:0 8px;border-radius:6px;background:var(--track-line)}
+.sumdots i.on{background:var(--accent)}
 .summary{
   position:absolute;top:0;right:0;bottom:0;left:0;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -535,8 +550,36 @@ button.pulse{animation:pulse .9s ease-out 2}
 .card .k{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint)}
 .card .v{margin-top:12px;font-size:40px;font-weight:300;font-variant-numeric:tabular-nums}
 .card .v small{font-size:15px;color:var(--ink-dim);margin-left:3px}
-.summary .done{margin-top:36px}
-.summary .done button{width:280px;max-width:none;height:88px;font-size:19px}
+.sumfoot{position:absolute;left:0;right:0;bottom:36px;text-align:center}
+.sumfoot button{width:280px;max-width:none;height:88px;font-size:19px}
+
+/* The heart view. Laid out for the 650px a page has; every block states its
+   own height so nothing depends on the content to size the page. */
+.heart{position:absolute;top:0;left:0;right:0;bottom:0;padding:40px 60px 0}
+.heart .hvtop{height:84px;display:flex;align-items:flex-end;justify-content:space-between}
+.heart .hvtitle{font-size:20px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-dim);padding-bottom:10px}
+.heart .hvstats{display:flex;align-items:flex-end}
+.heart .hvstat{margin-left:44px;text-align:right}
+.heart .hvstat .k{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint)}
+.heart .hvstat .v{margin-top:6px;font-size:36px;font-weight:300;font-variant-numeric:tabular-nums}
+.heart .hvstat .v small{font-size:14px;color:var(--ink-dim);margin-left:4px}
+.heart .hvstat .n{font-size:12px;color:var(--ink-faint);margin-top:2px}
+.heart .hvplot{position:relative;margin-top:16px;height:318px}
+.heart .hvplot canvas{position:absolute;left:56px;top:0;width:1034px;height:290px}
+.heart .hvplot .lab{position:absolute;font-size:13px;color:var(--ink-dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.heart .hvplot .lab.bpm{left:0;width:48px;text-align:right;margin-top:-8px}
+.heart .hvplot .lab.kph{left:1098px;color:var(--accent);margin-top:-8px}
+.heart .hvplot .lab.t{top:296px;width:60px;margin-left:-30px;text-align:center}
+.heart .hvplot .unit{position:absolute;top:-22px;font-size:11px;letter-spacing:.18em;text-transform:uppercase}
+.heart .hvnone{margin-top:120px;text-align:center;font-size:21px;color:var(--ink-dim)}
+.heart .hvbar{margin:6px 0 0 56px;width:1034px;height:16px;border-radius:8px;overflow:hidden;white-space:nowrap;font-size:0}
+.heart .hvbar i{display:inline-block;height:16px}
+.heart .hvzones{margin:12px 0 0 56px;width:1034px;height:84px}
+.heart .hvz{float:left;width:344px;height:38px;line-height:38px;font-size:17px;white-space:nowrap}
+.heart .hvz i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:10px;vertical-align:-1px}
+.heart .hvz b{font-weight:400;margin-right:8px}
+.heart .hvz span{color:var(--ink-dim)}
+.heart .hvz .mono{margin-left:10px}
 
 /* ---- coach ribbon -------------------------------------------------------
    Docked in its own band between the hero and the control row. It used to
@@ -1308,6 +1351,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 
 <!-- ======================= SUMMARY ==================================== -->
 <div class="screen" id="screenSummary">
+  <div class="sumpage" id="sumPageMain">
   <div class="summary">
     <div class="head" id="sumHead">Nice work</div>
     <!-- Under the kicker, not between it and the headline. "Nice work / WALK
@@ -1325,8 +1369,31 @@ button.pulse{animation:pulse .9s ease-out 2}
       <div class="card"><div class="k">Avg HR</div><div class="v"><span id="sumHr">—</span><small>bpm</small></div></div>
       <div class="card"><div class="k">Climb</div><div class="v"><span id="sumClimb">0</span><small>ft</small></div></div>
     </div>
-    <div class="done"><button class="primary" id="btnDone">DONE</button></div>
   </div>
+  </div>
+  <!-- The heart view: the run's pulse with the pace over it, its time in each
+       zone, and the run's own VO2 max estimate. Filled by renderHeart. -->
+  <div class="sumpage" id="sumPageHeart">
+    <div class="heart">
+      <div class="hvtop">
+        <div class="hvtitle">Heart</div>
+        <div class="hvstats">
+          <div class="hvstat"><div class="k">Avg HR</div><div class="v"><span id="hvAvg">—</span><small>bpm</small></div></div>
+          <div class="hvstat"><div class="k">Peak HR</div><div class="v"><span id="hvPeak">—</span><small>bpm</small></div></div>
+          <div class="hvstat"><div class="k">VO2 max</div><div class="v" id="hvVo2">—</div><div class="n" id="hvVo2Note"></div></div>
+        </div>
+      </div>
+      <div class="hvplot" id="hvPlot">
+        <canvas id="hvCanvas" width="1034" height="290"></canvas>
+        <div id="hvLabels"></div>
+      </div>
+      <div class="hvnone" id="hvNone"></div>
+      <div class="hvbar" id="hvBar"></div>
+      <div class="hvzones" id="hvZones"></div>
+    </div>
+  </div>
+  <div class="sumdots" id="sumDots"><i class="on"></i><i></i></div>
+  <div class="sumfoot"><button class="primary" id="btnDone">DONE</button></div>
 </div>
 
 <!-- ======================= OVERLAYS =================================== -->
@@ -2636,6 +2703,9 @@ function showScreen(mode){
   ['screenWelcome','screenHud','screenSummary']
     .forEach(id => $(id).classList.toggle('on', id === target));
   if (mode === 'welcome' || mode === 'summary') closeFan();
+  // Every summary opens on its figures, with the carousel stopped until
+  // renderSummary has seen whether there is a heart view to rotate to.
+  sumReset();
   /* The ribbon lives in the HUD's own band and belongs to the walk. It is
      outside the screens so a line can land on any of them, which meant a line
      still up when the belt stopped stayed up — over the summary's cards, at
@@ -3863,6 +3933,220 @@ function renderSummary(s){
   $('sumHr').textContent   = r.avgPulse ? r.avgPulse : '—';
   /* Feet, whatever the units setting — asked for that way. */
   $('sumClimb').textContent = displayClimb(num(r.climbM), true);
+
+  /* The summary is redrawn on every frame, five a second, but its figures are
+     frozen once the workout ends, so the heart view is drawn again only when
+     they change. */
+  const key = [num(r.elapsed), num(r.avgPulse), num(r.vo2max),
+               (r.zoneSecs || []).join(','), IMPERIAL].join('|');
+  if (key !== sumKey){
+    sumKey = key;
+    renderHeart(r);
+  }
+}
+
+/* --- the summary's carousel (phase 5, owner's design, 11 Dec 2026) ----------
+   Two views: the figures and the heart. Every SUM_ROTATE_MS the other view
+   slides in from the left; a swipe brings it in from the side the finger came
+   from, and restarts the 10 s. DONE is outside both views. With no pulse read
+   on the run there is no heart view, and so no carousel: the figures stand
+   alone, as they always did. */
+const SUM_PAGES = ['sumPageMain', 'sumPageHeart'];
+const SUM_ROTATE_MS = 10000;
+let sumIdx = 0, sumTimer = 0, sumHideTimer = 0, sumHeartOn = false, sumKey = '';
+
+function sumPlace(el, x, animate){
+  el.style.webkitTransition = el.style.transition = animate ? '' : 'none';
+  el.style.webkitTransform = el.style.transform = 'translateX(' + x + 'px)';
+}
+
+/* -1: the incoming view enters from the left and the row moves right — the
+   way the owner asked the rotation to run. +1 the other way, for a swipe to
+   the left. With two views either way leads to the other one. */
+function sumGo(dir){
+  if (!sumHeartOn) return;
+  const from = $(SUM_PAGES[sumIdx]);
+  sumIdx = 1 - sumIdx;
+  const to = $(SUM_PAGES[sumIdx]);
+  sumPlace(to, dir < 0 ? -1280 : 1280, false);
+  to.style.visibility = 'visible';
+  // Read a layout property so the start position is committed before the
+  // transition is switched back on; otherwise the page appears without sliding.
+  void to.offsetWidth;
+  sumPlace(to, 0, true);
+  sumPlace(from, dir < 0 ? 1280 : -1280, true);
+  const dots = $('sumDots').children;
+  for (let i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === sumIdx);
+  // Hide whatever is not showing once the slide is over — by index at that
+  // moment, so two quick swipes cannot hide the page that ended up in front.
+  clearTimeout(sumHideTimer);
+  sumHideTimer = setTimeout(() => {
+    SUM_PAGES.forEach((id, i) => { if (i !== sumIdx) $(id).style.visibility = 'hidden'; });
+  }, 700);
+}
+
+function sumArm(){
+  clearInterval(sumTimer);
+  sumTimer = sumHeartOn ? setInterval(() => sumGo(-1), SUM_ROTATE_MS) : 0;
+}
+
+function sumReset(){
+  clearInterval(sumTimer); clearTimeout(sumHideTimer);
+  sumTimer = 0; sumIdx = 0; sumHeartOn = false; sumKey = '';
+  sumPlace($('sumPageMain'), 0, false);
+  $('sumPageMain').style.visibility = 'visible';
+  $('sumPageHeart').style.visibility = 'hidden';
+  $('sumDots').classList.remove('on');
+  const dots = $('sumDots').children;
+  for (let i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === 0);
+}
+
+/* A swipe: more than 60px across and more across than down. Mouse as well as
+   touch, so it can be tried in a desktop browser. A touch that starts on DONE
+   is DONE's, not a swipe. */
+(() => {
+  const el = $('screenSummary');
+  let x0 = null, y0 = 0;
+  const down = (x, y, e) => {
+    x0 = e.target && e.target.closest && e.target.closest('button') ? null : x;
+    y0 = y;
+  };
+  const up = (x, y) => {
+    if (x0 == null) return;
+    const dx = x - x0, dy = y - y0;
+    x0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)){
+      sumGo(dx > 0 ? -1 : 1);
+      sumArm();
+    }
+  };
+  el.addEventListener('touchstart', e => down(e.touches[0].clientX, e.touches[0].clientY, e), { passive: true });
+  el.addEventListener('touchend', e => { const t = e.changedTouches[0]; up(t.clientX, t.clientY); });
+  el.addEventListener('mousedown', e => down(e.clientX, e.clientY, e));
+  el.addEventListener('mouseup', e => up(e.clientX, e.clientY));
+})();
+
+/* Nice round steps for an axis: about `n` of them across lo..hi. */
+function niceStep(range, n){
+  const raw = range / n, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+  const f = raw / mag;
+  return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * mag;
+}
+
+/**
+ * The heart view: the run's pulse coloured by zone with the belt speed over
+ * it, the time in each zone, and the run's own VO2 max estimate.
+ *
+ * All of it is the run **without the cool-down**, like the rest of the
+ * summary (owner, 11 Dec 2026): the zone seconds are `run`'s, frozen when the
+ * cool-down began, and the trace is cut at the run's elapsed time — the trace
+ * is timed on the same session clock. Returns what it drew, for the headless
+ * suite.
+ */
+function renderHeart(r){
+  const avg = r.avgPulse || 0, peak = r.maxPulse || 0, end = r.elapsed || 0;
+  const out = { on: false, graph: null, rows: 0, vo2: '' };
+  sumHeartOn = avg > 0;
+  $('sumDots').classList.toggle('on', sumHeartOn);
+  sumArm();
+  if (!sumHeartOn) return out;
+  out.on = true;
+
+  let trace = [], hz = {};
+  try { trace = JSON.parse(Stride.hrTrace() || '{}').samples || []; } catch (e) {}
+  try { hz = JSON.parse(Stride.hrZones() || '{}'); } catch (e) {}
+  trace = trace.filter(p => p[0] <= end + 0.5);
+  const floors = hz.floors || [];
+  const zoned = floors.length > 5;
+
+  $('hvAvg').textContent = avg;
+  $('hvPeak').textContent = peak > 0 ? peak : '—';
+
+  /* VO2 max: a figure only when Kotlin made one (Vo2Estimate), and otherwise
+     a line saying what it needs, because an empty box reads as broken. */
+  const vo2 = r.vo2max || 0;
+  if (vo2 > 0){
+    $('hvVo2').innerHTML = '≈ ' + Math.round(vo2) + '<small>ml/kg/min</small>';
+    $('hvVo2Note').textContent = 'estimate from this run';
+    out.vo2 = String(Math.round(vo2));
+  } else {
+    $('hvVo2').textContent = '—';
+    const resting = hz.resting || 0;
+    $('hvVo2Note').textContent = !zoned ? 'needs your age in Settings'
+      : (resting < 30 || resting > 110) ? 'needs a resting heart rate in Settings'
+      : 'needs 10 min steady in zone 2 or above';
+  }
+
+  const labels = $('hvLabels');
+  labels.innerHTML = '';
+  const hasBeat = trace.some(p => p[1] > 0);
+  $('hvPlot').style.display = zoned && hasBeat ? '' : 'none';
+  $('hvNone').textContent = !zoned
+    ? 'Add your age in Settings to see your zones.'
+    : hasBeat ? '' : 'No heart-rate trace was kept for this workout.';
+
+  if (zoned && hasBeat){
+    const cv = $('hvCanvas');
+    const g = STRIDE.hrGraph(cv, trace, { floors: floors, bands: true, minSpan: 0,
+                                          span: end, head: false, pace: true });
+    out.graph = g;
+    const H = cv.height, P = g.pad;
+    const y = (v, lo, hi) => P + (1 - (v - lo) / (hi - lo)) * (H - 2 * P);
+    const lab = (cls, text, css) => {
+      const d = document.createElement('div');
+      d.className = 'lab ' + cls; d.textContent = text;
+      for (const k in css) d.style[k] = css[k];
+      labels.appendChild(d);
+    };
+    // bpm where each zone starts, on the left, in that zone's colour.
+    for (let z = 1; z < floors.length && z < STRIDE.ZONES.length; z++){
+      if (floors[z] <= g.lo || floors[z] >= g.hi) continue;
+      lab('bpm', floors[z], { top: y(floors[z], g.lo, g.hi) + 'px', color: STRIDE.ZONES[z].colour });
+    }
+    lab('bpm unit', 'bpm', { left: '0px' });
+    // Speed on the right, in the console's unit.
+    if (g.pace.hi > g.pace.lo){
+      const f = IMPERIAL ? 0.621371 : 1, uLo = g.pace.lo * f, uHi = g.pace.hi * f;
+      const st = niceStep(uHi - uLo, 3);
+      for (let v = Math.ceil(uLo / st) * st; v <= uHi; v += st){
+        lab('kph', (st < 1 ? v.toFixed(1) : v.toFixed(0)), { top: y(v, uLo, uHi) + 'px' });
+      }
+      lab('kph unit', IMPERIAL ? 'mph' : 'km/h', { left: '1098px', color: 'var(--accent)' });
+    }
+    // Minutes along the bottom.
+    if (g.span > 0){
+      const st = niceStep(g.span / 60, 6) * 60;
+      for (let t = 0; t <= g.span + 1; t += st){
+        lab('t', Math.round(t / 60) + (t === 0 ? ' min' : ''),
+            { left: (56 + P + t / g.span * (cv.width - 2 * P)) + 'px' });
+      }
+    }
+  }
+
+  /* Time in each zone, "below zone 1" included so the rows add up to the run
+     less what the strap did not read (owner, 11 Dec 2026). */
+  const rows = STRIDE.zoneRows(r.zoneSecs || [], { zero: true, zeroName: 'Below zone 1' });
+  const bar = $('hvBar'), list = $('hvZones');
+  bar.innerHTML = ''; list.innerHTML = '';
+  bar.style.display = rows.length ? '' : 'none';
+  const total = rows.reduce((a, z) => a + z.secs, 0);
+  rows.forEach(z => {
+    const seg = document.createElement('i');
+    seg.style.width = (z.share * 100).toFixed(2) + '%';
+    seg.style.background = z.colour;
+    bar.appendChild(seg);
+    const row = document.createElement('div');
+    row.className = 'hvz';
+    row.innerHTML = '<i></i><b></b><span></span><span class="mono"></span>';
+    row.children[0].style.background = z.colour;
+    row.children[1].textContent = z.zone ? 'Zone ' + z.zone : z.name;
+    row.children[2].textContent = z.zone ? z.name : '';
+    row.children[3].textContent = mmss(z.secs) + ' · ' + Math.round(z.share * 100) + '%';
+    list.appendChild(row);
+  });
+  out.rows = rows.length;
+  out.total = total;
+  return out;
 }
 
 /* --- clock --------------------------------------------------------------- */

@@ -53,8 +53,11 @@ class HrTrace(
     }
 
     /** One drawable point: when, the mean pulse over the bucket (0 when the
-     *  strap said nothing for the whole of it), and the mean belt speed. */
-    class Sample(val at: Double, val bpm: Int, val kph: Double)
+     *  strap said nothing for the whole of it), the mean belt speed, and the
+     *  mean deck grade in percent. The grade is not drawn; the summary's VO2
+     *  estimate needs it, because a climb costs oxygen the speed does not
+     *  show (see [Vo2Estimate]). */
+    class Sample(val at: Double, val bpm: Int, val kph: Double, val grade: Double = 0.0)
 
     /**
      * A bucket under construction, or a finished one.
@@ -68,6 +71,7 @@ class HrTrace(
         var n = 0
         var tSum = 0.0
         var kphSum = 0.0
+        var gradeSum = 0.0
         var hrN = 0
         var hrSum = 0.0
 
@@ -75,11 +79,12 @@ class HrTrace(
             at = if (n > 0) tSum / n else from,
             bpm = if (hrN > 0) Math.round(hrSum / hrN).toInt() else 0,
             kph = if (n > 0) kphSum / n else 0.0,
+            grade = if (n > 0) gradeSum / n else 0.0,
         )
 
         fun absorb(o: Bucket) {
             if (o.from < from) from = o.from
-            n += o.n; tSum += o.tSum; kphSum += o.kphSum
+            n += o.n; tSum += o.tSum; kphSum += o.kphSum; gradeSum += o.gradeSum
             hrN += o.hrN; hrSum += o.hrSum
         }
     }
@@ -101,7 +106,7 @@ class HrTrace(
      * backwards, and a walk that does that has a bigger problem than a missing
      * fifth of a second.
      */
-    @Synchronized fun add(atSec: Double, bpm: Int, kph: Double) {
+    @Synchronized fun add(atSec: Double, bpm: Int, kph: Double, grade: Double = 0.0) {
         val held = open
         if (held != null && atSec < held.from) return
         // One close at most: the replacement bucket is founded on this very
@@ -112,6 +117,7 @@ class HrTrace(
         b.n++
         b.tSum += atSec
         b.kphSum += kph
+        b.gradeSum += grade
         if (bpm > 0) { b.hrN++; b.hrSum += bpm.toDouble() }
     }
 

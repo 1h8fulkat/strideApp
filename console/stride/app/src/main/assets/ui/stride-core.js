@@ -1103,15 +1103,23 @@ function vo2max(age, restingHr, maxOverride) {
  *
  * Returns [] when there is nothing to show, which is the signal to fall back to
  * average and peak — see any theme's renderSummary.
+ *
+ * `opts.zero` keeps zone 0 as a row, named `opts.zeroName` if given. The
+ * owner asked for it on original.html's summary (11 Dec 2026), so the rows add
+ * up to the run less the seconds the strap did not read — which is the phase
+ * 5 check, and is readable straight off the screen that way. Without it the
+ * behaviour is as it always was; cluster.html relies on that.
  */
-function zoneRows(zones) {
+function zoneRows(zones, opts) {
+  opts = opts || {};
   if (!zones || zones.length < 2) return [];
   var rows = [], total = 0, i;
-  for (i = 1; i < zones.length && i < ZONES.length; i++) {
+  for (i = opts.zero ? 0 : 1; i < zones.length && i < ZONES.length; i++) {
     var secs = zones[i] || 0;
     if (secs <= 0) continue;
     total += secs;
-    rows.push({ zone: i, name: ZONES[i].name, colour: ZONES[i].colour, secs: secs });
+    rows.push({ zone: i, secs: secs, colour: ZONES[i].colour,
+                name: i === 0 && opts.zeroName ? opts.zeroName : ZONES[i].name });
   }
   if (!total) return [];
   for (i = 0; i < rows.length; i++) rows[i].share = rows[i].secs / total;
@@ -1145,8 +1153,19 @@ function zoneRows(zones) {
  *
  * @param cv       a <canvas>; its width and height attributes are the pixels
  * @param samples  [[elapsedSec, bpm, kph], ...] — Stride.hrTrace()'s shape
+ * **`pace`** adds the belt speed as a second line, on a scale of its own,
+ * drawn under the heart-rate line so the zone colours stay on top (phase 5,
+ * the summary's plot: the owner's reference image has speed in cyan against a
+ * zone-coloured pulse). The speed scale runs from just under the slowest
+ * moving speed to just over the fastest, because what the overlay is for is
+ * *when* the pace changed, and a scale from zero would flatten a 9.7 → 12.1
+ * km/h run into the top third. A stopped belt is a gap, not a dive to the
+ * floor. `pace` is true, or { colour, width, alpha }.
+ *
+ * @param cv       a <canvas>; its width and height attributes are the pixels
+ * @param samples  [[elapsedSec, bpm, kph], ...] — Stride.hrTrace()'s shape
  * @param opts     { floors, span, minSpan, zero, zeroBand, zeroAlpha, rules,
- *                   ruleAlpha, bands, bandAlpha, width, head, headRadius }
+ *                   ruleAlpha, bands, bandAlpha, width, head, headRadius, pace }
  * @return what was drawn — the bpm range, the time span, how many pieces and
  *         gaps, and the bpm/second of every split. Nothing on the page needs
  *         it; it is how the headless suite sees a canvas that draws nothing.
@@ -1154,7 +1173,8 @@ function zoneRows(zones) {
 function hrGraph(cv, samples, opts) {
   opts = opts || {};
   var out = { lo: 0, hi: 0, span: 0, drawn: 0, gaps: 0, splits: [], zones: [],
-              head: null, zeroPx: 0 };
+              head: null, zeroPx: 0, pad: 0,
+              pace: { lo: 0, hi: 0, drawn: 0 } };
   var z, i;
   for (z = 0; z < ZONES.length; z++) out.zones.push(0);
 
@@ -1212,7 +1232,7 @@ function hrGraph(cv, samples, opts) {
   }
   function yAt(v) { return H - PAD - (v - lo) / (hi - lo) * (H - 2 * PAD); }
 
-  out.lo = lo; out.hi = hi; out.span = span;
+  out.lo = lo; out.hi = hi; out.span = span; out.pad = PAD;
 
   /* Zone 0 — everything under the bottom of zone 1 — as a grey field rather
      than as a sixth hairline.
@@ -1269,9 +1289,46 @@ function hrGraph(cv, samples, opts) {
     }
   }
 
-  c.lineWidth = opts.width || 3;
   c.lineCap = 'round';
   c.lineJoin = 'round';
+
+  if (opts.pace) {
+    var po = opts.pace === true ? {} : opts.pace;
+    var pLo = 0, pHi = 0, seen = false, k0, k1;
+    for (i = 0; i < samples.length; i++) {
+      k0 = samples[i][2] || 0;
+      if (k0 < 0.5) continue;
+      if (!seen) { pLo = pHi = k0; seen = true; }
+      if (k0 < pLo) pLo = k0;
+      if (k0 > pHi) pHi = k0;
+    }
+    if (seen) {
+      // A margin of a tenth of the range, and at least 1 km/h of range, so a
+      // run held at one speed draws a level line in the middle rather than a
+      // line glued to the top edge.
+      var m = Math.max(0.5, (pHi - pLo) * 0.1);
+      pLo -= m; pHi += m;
+      if (pHi - pLo < 1) { pLo -= 0.5; pHi += 0.5; }
+      if (pLo < 0) pLo = 0;
+      out.pace.lo = pLo; out.pace.hi = pHi;
+      var yP = function (v) { return H - PAD - (v - pLo) / (pHi - pLo) * (H - 2 * PAD); };
+      c.globalAlpha = po.alpha == null ? 0.9 : po.alpha;
+      c.strokeStyle = po.colour || '#39e0ff';
+      c.lineWidth = po.width || 2;
+      for (i = 1; i < samples.length; i++) {
+        k0 = samples[i - 1][2] || 0; k1 = samples[i][2] || 0;
+        if (k0 < 0.5 || k1 < 0.5) continue;
+        c.beginPath();
+        c.moveTo(xAt(samples[i - 1][0]), yP(k0));
+        c.lineTo(xAt(samples[i][0]), yP(k1));
+        c.stroke();
+        out.pace.drawn++;
+      }
+      c.globalAlpha = 1;
+    }
+  }
+
+  c.lineWidth = opts.width || 3;
 
   function piece(t0, b0, t1, b1, zone) {
     c.beginPath();

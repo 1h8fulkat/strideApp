@@ -41,6 +41,20 @@ class HrTraceTest {
         assertEquals(120, s[1].bpm)
     }
 
+    @Test fun `the deck grade is the mean over the bucket, and survives a merge`() {
+        // The summary's VO2 estimate prices a climb by it (Vo2Estimate).
+        val t = HrTrace(cap = 4, baseBucketSec = 5.0)
+        for (i in 0 until 25) t.add(i * 0.2, 150, 10.0, 2.0)
+        for (i in 25 until 50) t.add(i * 0.2, 150, 10.0, 4.0)
+        val first = t.samples()
+        assertEquals(2.0, first[0].grade, 1e-9)
+        assertEquals(4.0, first[1].grade, 1e-9)
+        // Fill past the cap so the first two buckets merge into one of 10 s.
+        for (i in 50 until 125) t.add(i * 0.2, 150, 10.0, 0.0)
+        assertEquals(10.0, t.bucketSec, 1e-9)
+        assertEquals(3.0, t.samples()[0].grade, 1e-9)
+    }
+
     @Test fun `the bucket still filling is shown, so the line reaches now`() {
         val t = HrTrace()
         walk(t, 1.0) { 110 }
