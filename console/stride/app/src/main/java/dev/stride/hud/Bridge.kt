@@ -337,6 +337,11 @@ class Bridge(private val a: MainActivity) {
         a.planName = r.name
         a.kind = "route"
         a.routeKey = if (loop) found.id + ":loop" else found.id
+        a.forgetRouteBest()
+        a.routeBest = a.routeBests.best(a.walker, a.routeKey)
+        a.routeBest?.let {
+            Log.i(TAG, "route: racing a best of ${RouteBests.clock(it.finishSec)}")
+        }
         a.stepIndex = -1
         a.baselineKph = 0.0
         a.inclineAuto = true

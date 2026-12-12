@@ -261,6 +261,10 @@ data class Snapshot(
      * nothing to beat and should not be told it set five records.
      */
     val achievements: List<String> = emptyList(),
+    /** Seconds behind this walker's best on this route at the same point of
+     *  the ground, negative when ahead; null when there is no best to race.
+     *  See [RouteBests]. */
+    val routeBestDelta: Double? = null,
     /** Who tapped their name on the welcome screen. */
     val who: String = "",
     /**
@@ -443,6 +447,7 @@ data class Snapshot(
         append("\"zoneNoResponse\":$zoneNoResponse,")
         append("\"zoneWaiting\":$zoneWaiting,")
         append("\"hrPredicted\":$hrPredicted,")
+        append("\"routeBestDelta\":${routeBestDelta?.let { "%.1f".format(java.util.Locale.US, it) } ?: "null"},")
         append("\"achievements\":${
             achievements.joinToString(",", "[", "]") { "\"${esc(it)}\"" }
         },")

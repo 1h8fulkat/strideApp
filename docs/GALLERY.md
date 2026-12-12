@@ -82,7 +82,9 @@ a target zone is switched on.
 ### A route
 The same path-ahead view, with the route's elevation along the bottom and a
 marker for where you are on it. Settings → My routes can switch this to a map
-of the route on OpenStreetMap.
+of the route on OpenStreetMap. Once you have finished a route, later walks of
+it show how far ahead of or behind your best you are at the same point, and
+the summary says whether you beat it.
 
 ![Walking a route, Dark](screenshots/dark-route-path.png)
 

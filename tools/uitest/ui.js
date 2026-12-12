@@ -191,6 +191,27 @@ JSDOM.fromFile(path, {
   check('progress line spans the strip', () => xs[0] < 2 && xs[xs.length-1] > 700);
   check('altitude readout changes', () => new Set(alts).size > 3);
 
+  /* Against the walker's best on this route (12 Dec 2026): a chip on the
+     strip, in both views, signed, and gone with no best to race. */
+  const vs = () => w.document.getElementById('vsBest');
+  check('no best, no readout', () => !vs().classList.contains('on') ? 'hidden' : '!shown');
+  w.render({ ...frame(900, 520), routeBestDelta: -42 });
+  check('ahead of the best reads minus, in the ahead colour', () => {
+    const t = w.document.getElementById('vsBestV').textContent;
+    return vs().classList.contains('on') && vs().classList.contains('ahead') && t === '\u22120:42'
+      ? t + ' vs best' : '!' + t + ' on=' + vs().classList.contains('on');
+  });
+  w.render({ ...frame(950, 560), routeBestDelta: 15.2 });
+  check('behind it reads plus', () => {
+    const t = w.document.getElementById('vsBestV').textContent;
+    return !vs().classList.contains('ahead') && t === '+0:15' ? t : '!' + t;
+  });
+  w.render({ ...frame(1000, 590), routeBestDelta: 0.3 });
+  check('within half a second is level', () =>
+    w.document.getElementById('vsBestV').textContent === 'level' ? 'level' : '!');
+  w.render({ ...frame(1000, 590), routeBestDelta: null });
+  check('and it goes when Kotlin stops sending it', () => !vs().classList.contains('on') ? 'hidden' : '!shown');
+
   if (mapView) {
     check('leaflet map exists', () => w.document.getElementById('rmapView').classList.contains('leaflet-container'));
     check('zoom frames the whole route', () => {

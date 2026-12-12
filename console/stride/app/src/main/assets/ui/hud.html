@@ -320,6 +320,18 @@ body::before{
   font-size:17px;font-weight:300;font-variant-numeric:tabular-nums;
 }
 .ereadout small{font-size:11px;color:var(--ink-dim);margin-left:3px}
+/* Against this walker's best on this route (12 Dec 2026), at the same point
+   of the ground. The same chip as the altitude, centred so the two never
+   meet; green ahead, warm behind, in both themes. Hidden with no best. */
+.evsbest{position:absolute;left:0;right:0;top:4px;text-align:center;pointer-events:none;display:none}
+.evsbest.on{display:block}
+.evsbest span{
+  display:inline-block;padding:3px 12px;border-radius:12px;
+  background:rgba(var(--bg1-rgb),.92);border:1px solid rgba(var(--accent-rgb),.26);
+  font-size:16px;font-variant-numeric:tabular-nums;color:var(--accent-warm);
+}
+.evsbest.ahead span{color:var(--good);border-color:rgba(var(--good-rgb),.4)}
+.evsbest span small{font-size:11px;color:var(--ink-dim);margin-left:5px;letter-spacing:.06em}
 
 /* The strip's own parts. stride-route.js sets no colours at all — it draws
    the shape and names the pieces, and this page says what they look like,
@@ -1398,6 +1410,7 @@ button.pulse{animation:pulse .9s ease-out 2}
   <div class="elev" id="elev">
     <div class="ehost" id="elevHost"></div>
     <div class="ereadout"><span id="elevAlt">—</span><small id="elevUnit">m</small></div>
+    <div class="evsbest" id="vsBest"><span><b id="vsBestV"></b><small>vs best</small></span></div>
   </div>
 
   <!-- The rail, the four lanes and the start/finish tick all have their `d`
@@ -4105,6 +4118,16 @@ window.render = function(s){
       if (routeMap) routeMap.setPosition(along);
     } else {
       drawPath(s, along);
+    }
+
+    /* Seconds behind the walker's best here, from Kotlin; null with no best
+       to race, or once the route is finished. */
+    const vb = s.routeBestDelta;
+    const racing = showStrip && typeof vb === 'number' && isFinite(vb);
+    $('vsBest').classList.toggle('on', racing);
+    if (racing){
+      $('vsBest').classList.toggle('ahead', vb < 0);
+      $('vsBestV').textContent = Math.abs(vb) < 0.5 ? 'level' : (vb < 0 ? '\u2212' : '+') + mmss(Math.abs(vb));
     }
 
     if (showStrip && elevStrip){

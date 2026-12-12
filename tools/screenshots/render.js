@@ -155,7 +155,7 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
       steps: r.segments.map(t => ({ start: t[0], end: t[1], incline: t[2], label: 'Lakeside loop' })) }), r);
     const rf = run({ speed: 9.6, incline: 4, distance: 940, elapsed: 380, planElapsed: 940, control: 'guided', plan: r.name,
       segment: 2, segments: 5, segmentLabel: 'Lakeside loop', segmentLeft: 360, segmentLeftIsDistance: true, targetIncline: 4,
-      pulse: 146, ...zf(3) });
+      pulse: 146, routeBestDelta: -42, ...zf(3) });
     for (let i = 0; i < 4; i++) { await p.evaluate(f => window.render(f), Object.assign({}, rf, { elapsed: rf.elapsed + i, distance: rf.distance + i * 3, planElapsed: rf.planElapsed + i * 3 })); await p.waitForTimeout(400); }
     await p.waitForTimeout(2500);
     await shot(p, `${theme}-route-path`);

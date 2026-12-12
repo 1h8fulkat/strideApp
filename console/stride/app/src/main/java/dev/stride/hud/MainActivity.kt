@@ -641,6 +641,27 @@ class MainActivity : Activity() {
     /** The route walked, `<route id>` or `<route id>:loop`; empty off a route.
      *  What a route best is kept against. */
     @Volatile internal var routeKey = ""
+
+    /** Each walker's fastest completed walk of each route — see [RouteBests]. */
+    internal val routeBests by lazy { RouteBests(java.io.File(filesDir, "route_bests.json")) }
+    /** The best this walk is racing, read when the route is picked; null for
+     *  none (first time round, a guest, or no route). */
+    @Volatile internal var routeBest: RouteBests.Best? = null
+    /** Moving seconds at each [RouteBests.SPLIT_M] of this walk so far. Replaced,
+     *  never mutated: the poll thread adds, the bridge thread resets. */
+    @Volatile internal var routeSplits: List<Double> = emptyList()
+    /** Seconds behind the best right now, negative ahead; null when there is
+     *  nothing to compare. On the snapshot for the HUD's readout. */
+    @Volatile internal var routeBestDelta: Double? = null
+    /** What the finish made of the best, for the summary; null until then. */
+    @Volatile internal var routeBestLine: String? = null
+
+    internal fun forgetRouteBest() {
+        routeBest = null
+        routeSplits = emptyList()
+        routeBestDelta = null
+        routeBestLine = null
+    }
     /**
      * The route being walked, if this is a route rather than a template.
      *
@@ -1288,7 +1309,8 @@ class MainActivity : Activity() {
                 (if (run.avgPulse > 0) ", hr ${run.avgPulse}/${run.maxPulse}" else ""))
         // Recorded before the screen draws, so the summary can show what this
         // walk beat. Guests are summarised and forgotten — see History.record.
-        earned = history.record(History.Walk(
+        // A finished route's line comes first: it is about this walk alone.
+        earned = (listOfNotNull(routeBestLine) + history.record(History.Walk(
             who = walker,
             startedAt = sessionStartWall(),
             elapsed = run.elapsed,
@@ -1304,7 +1326,7 @@ class MainActivity : Activity() {
             kind = kind,
             routeKey = routeKey,
             vo2max = run.vo2max,
-        ))
+        ))).take(History.MAX_SHOWN)
         publishLastRun(run, whole)
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
         // Park the deck and the fan, then put the stop in front of them.
@@ -1365,6 +1387,7 @@ class MainActivity : Activity() {
         planName = ""
         kind = ""
         routeKey = ""
+        forgetRouteBest()
         planSteps = emptyList()
         hiitSteps = emptyList()
         hiitSpeedDue = false
@@ -1420,6 +1443,13 @@ class MainActivity : Activity() {
             if (!planFinished) {
                 planFinished = true
                 Log.i(TAG, "route: ${r.name} complete at ${"%.0f".format(metres)} m")
+                // Only a walk that reached the end is offered as a best, and
+                // at the moment it reached it: the cool-down is not part of
+                // the route.
+                routeBestLine = routeBests.offer(walker, routeKey, routeSplits, elapsedSec(),
+                    r.distanceM, finished = true).line()
+                routeBestDelta = null
+                routeBestLine?.let { Log.i(TAG, "route: $it") }
                 // The route is *not* cleared here, for the same reason a
                 // template is not — see planTick. Clearing it dropped the guided
                 // view, and what the console fell back to was the casual lap
@@ -1436,6 +1466,12 @@ class MainActivity : Activity() {
             }
             return
         }
+
+        // A split at each 100 m crossed, in moving time, and the readout
+        // against the best at the same point of the ground.
+        val now = elapsedSec()
+        while ((routeSplits.size + 1) * RouteBests.SPLIT_M <= metres) routeSplits = routeSplits + now
+        routeBestDelta = routeBest?.let { RouteBests.delta(it, metres, now) }
 
         val idx = r.segments.indexOfFirst { metres < it.endM }.coerceAtLeast(0)
         if (idx != stepIndex) {
@@ -2946,6 +2982,7 @@ class MainActivity : Activity() {
             zoneFrom = bandNow?.first ?: 0,
             zoneTo = bandNow?.last ?: 0,
             achievements = earned,
+            routeBestDelta = if (session == Session.ACTIVE) routeBestDelta else null,
             climbM = climbM,
             run = runOnly(),
             who = walker,
