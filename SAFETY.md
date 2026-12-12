@@ -124,6 +124,10 @@ record.
 hardware cuts the belt, independently of anything STRIDE is doing. STRIDE
 notices and shows a screen, but it isn't what stopped the belt.
 
+**A paused workout ends itself after 30 minutes**, the same way END does from a
+pause: the belt is already stopped and stays stopped, and the walk is saved.
+The screen dims after 10 minutes paused and says when the end is coming.
+
 **The board's limits win.** Incline and speed ranges are read from the machine
 at startup and every plan is clamped to them. Nothing in Settings can raise
 them.

@@ -462,6 +462,13 @@ class MainActivity : Activity() {
     @Volatile internal var pausedKph = 0.0
 
     /**
+     * Uptime the walk went into PAUSED at, 0 when it is not paused. Set by
+     * PAUSE and by a key pull, and cleared whenever the session is anything
+     * else — see [checkLongPause].
+     */
+    @Volatile internal var pausedAt = 0L
+
+    /**
      * The warm-up a pause interrupted, held until RESUME hands it back.
      *
      * A pause in the middle of the warm-up is a pause in the middle of the
@@ -2049,6 +2056,35 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * A pause left alone ends the workout after [SessionRules.PAUSE_END_MS],
+     * the same way END from a pause does: no cool-down, the belt is already
+     * stopped, and the walk is recorded and published. The screen has been
+     * dimmed by the HUD since the 10-minute mark.
+     *
+     * Checked at the top of every poll rather than on a good board frame,
+     * because a paused board can stop answering and the walk must still end.
+     * Anything that is not PAUSED clears the timer, so RESUME, END and a new
+     * walk all start it afresh.
+     */
+    private fun checkLongPause() {
+        if (session != Session.PAUSED) { pausedAt = 0L; return }
+        val now = SystemClock.elapsedRealtime()
+        // PAUSE and a key pull both set it; this covers any way into PAUSED
+        // that does not, so the timer cannot silently never run.
+        if (pausedAt == 0L) pausedAt = now
+        val forMs = SessionRules.pausedForMs(pausedAt, now)
+        if (SessionRules.pauseAction(forMs) != SessionRules.PauseAction.FINISH) return
+        Log.i(TAG, "paused ${forMs / 60_000} min — ended")
+        pausedAt = 0L
+        finishWorkout()
+        repaint()
+    }
+
+    private fun pausedForSec(): Double =
+        if (session != Session.PAUSED) 0.0
+        else SessionRules.pausedForMs(pausedAt, SystemClock.elapsedRealtime()) / 1000.0
+
     private fun phaseLeftSec(): Double {
         if (phaseEndsAt == 0L) return 0.0
         return ((phaseEndsAt - SystemClock.elapsedRealtime()) / 1000.0).coerceAtLeast(0.0)
@@ -2396,6 +2432,7 @@ class MainActivity : Activity() {
         var sinceMqtt = 0L
         var rejects = 0
         while (running) {
+            checkLongPause()
             // enforceStopped comes first and outranks everything, including a
             // queued write: nothing is more important than a belt that should
             // not be moving. A wind-down comes next for the same reason: deck
@@ -2647,6 +2684,7 @@ class MainActivity : Activity() {
             // it. See holdWarmup.
             holdWarmup()
             session = Session.PAUSED
+            pausedAt = SystemClock.elapsedRealtime()
             phaseEndsAt = 0L
             phaseTotalMs = 0L
             targetKph = out.targetKph
@@ -2861,6 +2899,7 @@ class MainActivity : Activity() {
             runawayKph = guard.runawayKph,
             ramping = rampReason,
             phaseLeft = phaseLeftSec(),
+            pausedFor = pausedForSec(),
             phaseTotal = phaseTotalMs / 1000.0,
             boardMode = boardMode ?: -1,
             // Ground covered over time on the belt, not the average of a
@@ -3041,6 +3080,7 @@ class MainActivity : Activity() {
             targetIncline = targetGrade,
             elapsed = elapsedSec(),
             phaseLeft = phaseLeftSec(),
+            pausedFor = pausedForSec(),
             phaseTotal = phaseTotalMs / 1000.0,
             ramping = rampReason,
         ).withTarget())

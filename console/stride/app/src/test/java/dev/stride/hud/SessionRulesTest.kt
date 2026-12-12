@@ -136,6 +136,45 @@ class SessionRulesTest {
         assertEquals(5.4, w.kph, 0.0)
     }
 
+    // ---- A pause left alone -------------------------------------------------
+
+    @Test fun aLongPauseDimsAtTenMinutesExactly() {
+        val dim = SessionRules.PAUSE_DIM_MS
+        assertEquals(10 * 60 * 1000L, dim)
+        assertEquals(SessionRules.PauseAction.NONE, SessionRules.pauseAction(0L))
+        assertEquals(SessionRules.PauseAction.NONE, SessionRules.pauseAction(dim - 1))
+        assertEquals(SessionRules.PauseAction.DIM, SessionRules.pauseAction(dim))
+    }
+
+    @Test fun aLongPauseEndsTheWorkoutAtThirtyMinutesExactly() {
+        val end = SessionRules.PAUSE_END_MS
+        assertEquals(30 * 60 * 1000L, end)
+        assertEquals(SessionRules.PauseAction.DIM, SessionRules.pauseAction(end - 1))
+        assertEquals(SessionRules.PauseAction.FINISH, SessionRules.pauseAction(end))
+        assertEquals(SessionRules.PauseAction.FINISH, SessionRules.pauseAction(end * 3))
+    }
+
+    @Test fun resumeResetsThePauseTimer() {
+        // Paused at 100 s, nearly half an hour goes by.
+        var pausedAt = 100_000L
+        val late = pausedAt + SessionRules.PAUSE_END_MS - 1_000L
+        assertEquals(SessionRules.PauseAction.DIM,
+            SessionRules.pauseAction(SessionRules.pausedForMs(pausedAt, late)))
+        // RESUME clears it, as Bridge.resume does...
+        assertNotNull(SessionRules.onResume(false, Session.PAUSED, false, null, 5.0, 2.0))
+        pausedAt = 0L
+        assertEquals(0L, SessionRules.pausedForMs(pausedAt, late + 60_000L))
+        // ...and a second PAUSE starts it from zero, not from the first one.
+        pausedAt = late + 60_000L
+        assertEquals(SessionRules.PauseAction.NONE,
+            SessionRules.pauseAction(SessionRules.pausedForMs(pausedAt, pausedAt + 2_000L)))
+    }
+
+    @Test fun aPausedForNeverGoesNegative() {
+        assertEquals(0L, SessionRules.pausedForMs(pausedAt = 5_000L, now = 4_000L))
+    }
+
+
     /**
      * 12 Sep 2026: warm-up from 0 s, COOL DOWN at 15 s, RESUME at 18 s, ended
      * at 49 s, summarised as "63 m in 31 s" — the clock restarted at RESUME

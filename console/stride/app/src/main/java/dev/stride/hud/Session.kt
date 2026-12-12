@@ -113,6 +113,10 @@ data class Snapshot(
     val ramping: String,
     /** Seconds left in a timed phase (warm-up / cool-down); 0 otherwise. */
     val phaseLeft: Double,
+    /** Seconds the walk has been paused, 0 when it is not. The HUD dims at
+     *  10 min and says when the walk will end itself — see
+     *  [SessionRules.pauseAction]. */
+    val pausedFor: Double = 0.0,
     /**
      * How long that phase is in total, seconds; 0 when none is running.
      *
@@ -416,6 +420,7 @@ data class Snapshot(
         append("\"runawayKph\":${"%.1f".format(runawayKph)},")
         append("\"ramping\":\"${esc(ramping)}\",")
         append("\"phaseLeft\":${"%.0f".format(phaseLeft)},")
+        append("\"pausedFor\":${"%.0f".format(pausedFor)},")
         append("\"phaseTotal\":${"%.0f".format(phaseTotal)},")
         append("\"boardMode\":$boardMode,")
         append("\"boardOk\":$boardOk,")

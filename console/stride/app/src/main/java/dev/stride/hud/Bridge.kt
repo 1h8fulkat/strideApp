@@ -373,6 +373,7 @@ class Bridge(private val a: MainActivity) {
             // is being remembered — see holdWarmup.
             a.holdWarmup()
             a.session = Session.PAUSED
+            a.pausedAt = SystemClock.elapsedRealtime()
             a.phaseEndsAt = 0L
             a.phaseTotalMs = 0L
         }
@@ -442,6 +443,7 @@ class Bridge(private val a: MainActivity) {
          */
         if (r.bank) a.accumulatedMs += now - a.activeSince
         a.session = r.session
+        a.pausedAt = 0L
         a.activeSince = now
         a.phaseEndsAt = if (toWarmup) now + warmLeftMs else 0L
         a.phaseTotalMs = if (toWarmup) a.pausedWarmupTotalMs else 0L

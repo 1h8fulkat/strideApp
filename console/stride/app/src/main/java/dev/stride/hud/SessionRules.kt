@@ -134,4 +134,31 @@ object SessionRules {
         hiit -> End.FINISH_HIIT
         else -> End.START_COOLDOWN
     }
+
+    /**
+     * A pause left alone (owner, 11 Dec 2026): the screen dims after
+     * [PAUSE_DIM_MS], and the workout ends itself after [PAUSE_END_MS].
+     *
+     * Before this a paused walk never ended and never let the screen sleep,
+     * because sleep only came on the welcome and summary screens. Somebody who
+     * paused to answer the door and never came back left the console lit, and
+     * the walk unrecorded, until the next person pressed END.
+     *
+     * The ending is END from a pause: no cool-down, the belt already stopped,
+     * and the walk recorded and published as usual.
+     */
+    const val PAUSE_DIM_MS = 10 * 60 * 1000L
+    const val PAUSE_END_MS = 30 * 60 * 1000L
+
+    enum class PauseAction { NONE, DIM, FINISH }
+
+    /** How long the walk has been paused; 0 when it is not (pausedAt 0). */
+    fun pausedForMs(pausedAt: Long, now: Long): Long =
+        if (pausedAt == 0L) 0L else (now - pausedAt).coerceAtLeast(0L)
+
+    fun pauseAction(pausedForMs: Long): PauseAction = when {
+        pausedForMs >= PAUSE_END_MS -> PauseAction.FINISH
+        pausedForMs >= PAUSE_DIM_MS -> PauseAction.DIM
+        else -> PauseAction.NONE
+    }
 }

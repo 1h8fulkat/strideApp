@@ -574,6 +574,31 @@ JSDOM.fromFile(path, {
     const t = w.document.getElementById('pausedWhere').textContent;
     return t.indexOf('3 of ' + steps.length) >= 0 ? t : '!overlay reads "' + t + '"';
   });
+  /* A pause left alone ends itself at 30 min (owner, 11 Dec 2026); from the
+     10-minute mark the overlay says when. */
+  check('a short pause does not mention ending', () => {
+    w.render({ ...frame(600, 360), mode: 'paused', segment: 3, pausedFor: 599 });
+    const t = w.document.getElementById('pausedWhere').textContent;
+    return t.indexOf('ends on its own') < 0 ? t : '!overlay reads "' + t + '"';
+  });
+  check('at 10 min paused it says it ends on its own in 20 min', () => {
+    w.render({ ...frame(600, 360), mode: 'paused', segment: 3, pausedFor: 600 });
+    const t = w.document.getElementById('pausedWhere').textContent;
+    return /ends on its own in 20 min$/.test(t) ? t : '!overlay reads "' + t + '"';
+  });
+  check('and counts down, never below a minute', () => {
+    w.render({ ...frame(600, 360), mode: 'paused', segment: 3, pausedFor: 1530 });
+    const a = w.document.getElementById('pausedWhere').textContent;
+    w.render({ ...frame(600, 360), mode: 'paused', segment: 3, pausedFor: 1799 });
+    const b = w.document.getElementById('pausedWhere').textContent;
+    return /in 5 min$/.test(a) && /in 1 min$/.test(b) ? '5 min, then 1 min'
+      : '!reads "' + a + '" / "' + b + '"';
+  });
+  check('a cool-down never carries the pause countdown', () => {
+    w.render({ ...frame(600, 360), mode: 'cooldown', phaseLeft: 62, pausedFor: 900 });
+    const t = w.document.getElementById('pausedWhere').textContent;
+    return t.indexOf('ends on its own') < 0 ? t : '!overlay reads "' + t + '"';
+  });
   /* The same rule, through the shared state the other four interfaces read —
      they guard on segment.started, so it has to tell them apart. */
   check('stride-core marks whether a stretch has started', () => {
