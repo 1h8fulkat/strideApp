@@ -1546,6 +1546,18 @@ screen renders correctly in both on Chromium 51. The welcome footer sits
 left-aligned rather than centred in **both** themes; it did before this change
 too, so it is an existing Chromium 51 quirk, not a phase 6 fault.
 
+**Owner's first look, 11 Dec 2026 ~21:25:** everything fine except four
+things — settings still dark in Light, the Interface cards too small for
+their sketches, the rail highlight not covering some names, and the
+safety-key line not centred. Three were the HUD's `button{}` rule reaching
+the settings screen (no shadow root on Chromium 51). Fixed in `fae92e6`
+(settings palette as variables with a Light set; rail items, Interface cards
+and segmented controls sealed; footer spans the width, untouchable).
+**Deployed 21:33** (backup `stride-data-20261211-213318.tar`, after a 10 s
+guest test walk had ended; APK md5 `2200b3454c42…`); console screencaps of
+the welcome screen, Interface and Heart rate in Light show all four fixed.
+The console is left in Light, the owner's choice.
+
 **Treadmill gate:** switch to Light under Settings → Interface and look at
 every screen on the console (welcome, the oval, a guided path, a route map,
 the summary carousel, HIIT, the overlays); switch back to Dark and check it
