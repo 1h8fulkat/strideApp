@@ -24,7 +24,7 @@ than the diff. Read it before touching anything.
 | Done | **Predictive control** (branch `hr-predictive-zones`) — the phase 3 decision replaced by a learned per-walker model and a level-off controller. Deployed 25 Nov 2026, retuned and gate-walked 28 Nov 2026, walking/running K deployed 28 Nov and run three times at zone 4 (30 Nov – 4 Dec 2026). Its phase 3 is proposed closed. See below. |
 | Done | **Phase 4** — presets dropped (4 Dec 2026); routes pace with the grade (4c, deployed `de2bdbb`, run 5, 7 and 11 Dec, proposed closed); 4b and a HUD pacing sign dropped by the owner (11 Dec 2026). |
 | **Next** | **Phase 5** — post-workout analytics on the summary screen. Owner's design taken 11 Dec 2026; deployed 11 Dec ~21:00, gate run pending. See "Phase 5". |
-| Then | **Phase 6** — re-scoped 11 Dec 2026: the other four interfaces removed; `original.html` is now `hud.html` in a Dark and a Light theme. Built, not deployed. See "Phase 6". |
+| Then | **Phase 6** — re-scoped 11 Dec 2026: the other four interfaces removed; `original.html` is now `hud.html` in a Dark and a Light theme. Deployed 11 Dec 2026 21:20 (`001fff9`), gate look pending. See "Phase 6". |
 
 ### Predictive control (branch `hr-predictive-zones`)
 
@@ -1537,6 +1537,14 @@ Kotlin: `UIS = ["dark", "light"]`, both loading `hud.html`; a saved
 `UI_META` now carries the two themes. The settings screen
 (`stride-settings.js`) keeps its own dark look in both themes.
 `tools/ui-test.sh ui` runs a fourth mode, `light`.
+
+**Deployed 11 Dec 2026 21:20** as `001fff9` (backup
+`stride-data-20261211-212027.tar`; board idle; installed APK md5
+`3b2f9eb37fe8…`). The console came up in Dark — its saved `original` fell back
+as intended. Switched to Light and back with `hud_drive.py ui`: the welcome
+screen renders correctly in both on Chromium 51. The welcome footer sits
+left-aligned rather than centred in **both** themes; it did before this change
+too, so it is an existing Chromium 51 quirk, not a phase 6 fault.
 
 **Treadmill gate:** switch to Light under Settings → Interface and look at
 every screen on the console (welcome, the oval, a guided path, a route map,

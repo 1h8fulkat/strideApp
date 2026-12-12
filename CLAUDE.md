@@ -8,7 +8,8 @@ is now **`assets/ui/hud.html`**, offered as two themes, **Dark** (the old
 Original, pixel-identical) and **Light** (same document, `html.light`). The
 history below and the design documents still say `original.html` — that is
 this file. See "Phase 6" in `claudeDesign/HEART_RATE_ZONES.md`. Built and
-tested headlessly, **not yet deployed**.
+tested headlessly; **deployed 11 Dec 2026 21:20 (`001fff9`)**, owner's look at
+Light on every screen pending.
 
 **Branch `hiit`** (off `hr-predictive-zones` at `b47ea5b`, 6 Dec 2026,
 worktree since removed) — HIIT workouts, a fourth pick

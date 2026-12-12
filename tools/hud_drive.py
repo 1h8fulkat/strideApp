@@ -71,8 +71,17 @@ def connect():
     subprocess.run(["adb", "-s", DEV, "forward", "tcp:9222",
                     f"localabstract:webview_devtools_remote_{pid}"],
                    check=True, capture_output=True)
-    pages = json.loads(urllib.request.urlopen("http://localhost:9222/json/list").read())
-    page = next(p for p in pages if p.get("webSocketDebuggerUrl"))
+    # Right after a theme switch the WebView is mid-reload and lists no page
+    # with a socket for a moment, so ask a few times before giving up.
+    page = None
+    for _ in range(20):
+        pages = json.loads(urllib.request.urlopen("http://localhost:9222/json/list").read())
+        page = next((p for p in pages if p.get("webSocketDebuggerUrl")), None)
+        if page:
+            break
+        time.sleep(0.5)
+    if not page:
+        sys.exit("no inspectable page in the WebView")
     return websocket.create_connection(page["webSocketDebuggerUrl"], timeout=30)
 
 
