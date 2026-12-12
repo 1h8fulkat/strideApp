@@ -22,8 +22,9 @@ than the diff. Read it before touching anything.
 | Done | **Phase 2** — live zone state on the frame, the in-memory HR trace, the shared zone-coloured graph, the zone-coloured BPM box, the grey zone 0, the max-HR override. Owner-walked 21 September 2026 and reported good. |
 | Done | **Phase 3** — the zone-targeting control loop. `ZoneControl.kt` + 25 unit tests, wired into the poll loop, the ZONE ribbon and the state badge in `original.html`, the coach silenced on pace nudges, `SAFETY.md` brought up to date. **Owner-walked 23 September 2026: all eleven gate items passed.** The ramp felt slow both ways, so the step was made proportional to zone distance, and the retune was **re-walked the same day and reported good**. |
 | Done | **Predictive control** (branch `hr-predictive-zones`) — the phase 3 decision replaced by a learned per-walker model and a level-off controller. Deployed 25 Nov 2026, retuned and gate-walked 28 Nov 2026, walking/running K deployed 28 Nov and run three times at zone 4 (30 Nov – 4 Dec 2026). Its phase 3 is proposed closed. See below. |
-| **Next** | **Phase 4** — zone-targeted presets, and zone targeting for custom and route runs, on top of the predictive controller. Planned and the route case simulated (4 Dec 2026); see "Phase 4 — plan". Needs the owner's decisions before building. |
-| Then | Phase 5 summary analytics · Phase 6 the other four interfaces |
+| Done | **Phase 4** — presets dropped (4 Dec 2026); routes pace with the grade (4c, deployed `de2bdbb`, run 5, 7 and 11 Dec, proposed closed); 4b and a HUD pacing sign dropped by the owner (11 Dec 2026). |
+| **Next** | **Phase 5** — post-workout analytics on the summary screen. See "Phase 5". |
+| Then | Phase 6 the other four interfaces |
 
 ### Predictive control (branch `hr-predictive-zones`)
 
@@ -83,6 +84,10 @@ cleared by `resetSession()` — so a walk on which nobody touches the ZONE
 control behaves exactly as it does on `main`.
 
 ### Next steps, in order
+
+**Phase 5** (11 Dec 2026). Phase 4 is done: 4c is proposed closed, and the
+owner dropped 4b and the HUD pacing sign. What follows in this section is
+phase 4's original shape, kept as history.
 
 **Phase 4.** It is planned, and the route case is simulated, in "Phase 4 — plan"
 below (4 Dec 2026). **It waits on five owner decisions listed at the end of that
@@ -1090,7 +1095,11 @@ The original scope:
   ±0.8 km/h, so it would open 1.0 km/h under the prediction. Not proposed
   without the owner asking for a faster arrival.
 
-#### 4b. Custom runs
+#### 4b. Custom runs — dropped by the owner (11 Dec 2026)
+
+**Not to be built.** The owner switches the zone on by hand after the warm-up
+and does not want a target zone in the custom-run setup. Kept below as it was
+written, so the idea is not proposed again as new.
 
 - Already work. Add a **target zone to the custom-run setup**, so the loop
   engages when the warm-up ends.
@@ -1389,7 +1398,7 @@ stops it.
 
 **Phase 4 as it now stands (not built):**
 
-- **4b:** a target zone in custom-run setup.
+- **4b:** a target zone in custom-run setup. *(Dropped by the owner, 11 Dec 2026.)*
 - **4c:** on routes, the loop predicts the hills with the learned Kg, the belt
   steady apart from the climb guard. Both switch on once two route walks with a
   pulse have taught Kg.
@@ -1833,8 +1842,9 @@ s over 167 / highest reading / slowest belt:
 longer says the loop waits "fifteen to thirty seconds" (a leftover from before
 25 Nov).
 
-**Not built:** a target zone in custom-run setup (4b), and any HUD sign of the
-pacing beyond the belt speed itself.
+**Not built, and dropped by the owner on 11 Dec 2026:** a target zone in
+custom-run setup (4b), and any HUD sign of the pacing beyond the belt speed
+itself. Neither is to be built.
 
 **Gate, when deployed:**
 
@@ -2146,5 +2156,7 @@ It is worth fixing in passing if `driveZone` is touched.
   choice.
 - The hill-only merge above is a robustness fix to learning, not to the
   zone hold. The owner approved it on 11 Dec, and it was deployed at 14:20.
-- **Still open: 4b (a target zone in the custom-run setup) and a HUD sign
-  while pacing.**
+- **4b (a target zone in the custom-run setup) and a HUD sign while pacing:
+  dropped by the owner on 11 Dec 2026.** The zone stays switched on by hand
+  after the warm-up, and the belt's own speed is the only sign of the pacing.
+  With 4c proposed closed, **phase 4 is done; phase 5 is next.**

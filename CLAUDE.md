@@ -90,17 +90,18 @@ closed** (analysis 11 Dec 2026: `OwnerHeart.routes` refit, hill cost 0.40
 against the stored 0.52, which paces as well or better; `ZoneRouteReplayTest`).
 **Approved, built and deployed 11 Dec 14:20 (`18fd9a6`):** merge a paced walk's hill
 cost on the hill fit's own gate, because a bank fit out of bounds discards the whole walk (5–6 of 16
-simulated Montour runs). Still unbuilt: 4b (target zone in the custom-run
-setup) and a HUD sign while pacing. Capture stopped 11 Dec. **Deployed 11 Dec
+simulated Montour runs). 4b (target zone in the custom-run setup) and a HUD
+sign while pacing were **dropped by the owner on 11 Dec 2026**; phase 5 is next. Capture stopped 11 Dec. **Deployed 11 Dec
 15:52 (`031bd16`)**: the HUD's state pill is centred on the screen, and the zone
 badge under the speed gauge is 170 px wide (owner's request); backup
 `stride-data-20261211-155156.tar`. See "The route
 runs on pace with the grade" in `HEART_RATE_ZONES.md`.
 
 **Branch `heart-rate-zones`** — dynamic heart-rate zone tracking, 6 phases.
-Phases 1, 2 and 3 are complete, deployed and owner-walked. **Phase 4 is next:
-zone targeting for custom and route runs (presets dropped by the owner, 4 Dec
-2026) — the first phase that reuses `ZoneControl` rather than building it.** **Read
+Phases 1, 2 and 3 are complete, deployed and owner-walked. Phase 4 is done
+(presets dropped 4 Dec 2026; routes pace with the grade; 4b and a HUD pacing
+sign dropped 11 Dec 2026). **Phase 5 is next: post-workout analytics on the
+summary screen.** **Read
 [claudeDesign/HEART_RATE_ZONES.md](claudeDesign/HEART_RATE_ZONES.md) before
 touching anything on this branch.** It holds the full plan, the decisions the
 owner has already made, the deployment state, and the faults found so far.
