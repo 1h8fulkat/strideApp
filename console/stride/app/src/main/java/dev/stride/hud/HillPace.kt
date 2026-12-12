@@ -4,7 +4,7 @@ package dev.stride.hud
  * The belt speed for a hill, while the zone loop is driving a route or a
  * guided plan: pace with the grade.
  *
- * Phase 4 of `claudeDesign/HEART_RATE_ZONES.md`, as the owner chose it on
+ * Phase 4 of the heart-rate zones design notes, as the owner chose it on
  * 4 December 2026. [ZoneControl] steers a *flat* speed — the speed that
  * would hold the target zone on a level road — with all its rules unchanged.
  * This turns that into the belt speed for the grade the deck is on now,
@@ -22,7 +22,7 @@ package dev.stride.hud
  *     v = K · flat / (K + kgs · g)
  *
  * An earlier version charged a hill the same bpm at any speed, and in
- * simulation took the owner to 5.8 km/h on Adams Big Loop's 7 % climbs. The
+ * simulation took the owner to 5.8 km/h on the big loop's 7 % climbs. The
  * owner pointed out that walking that hill would leave them well under zone
  * 4; by ACSM it is about two-thirds of the effort. This form puts the same
  * climb at 7.5–8.3 km/h (`ZoneRouteSimTest`).

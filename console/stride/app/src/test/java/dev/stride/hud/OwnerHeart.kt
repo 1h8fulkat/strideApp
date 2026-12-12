@@ -111,7 +111,7 @@ class OwnerHeart(
         /**
          * The owner's heart refitted jointly to six zone 4 runs: the three
          * flat December runs (30 Nov, 3 Dec, 4 Dec) and the three route runs
-         * paced with the grade (Adams 5k 5 Dec, Montour 7 Dec, Adams 5k 11
+         * paced with the grade (Hilly 5k 5 Dec, Rail trail 7 Dec, Hilly 5k 11
          * Dec). Shared heart, per-day baseline and drift, scored on the 1 Hz
          * watch readings from 90 s: **1.4–1.9 bpm rms per run**.
          *

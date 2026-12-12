@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * Zone loops closed around simulated hearts: the phase 3 loop
  * ([ZoneControlPhase3], the "before") against the level-off controller
- * ([ZoneControl], phase 2 of `claudeDesign/HR_PREDICTIVE_CONTROL.md`).
+ * ([ZoneControl], phase 2 of the predictive-control design notes).
  *
  * `ZoneControlTest` pins the rules with scripted pulses, which cannot answer
  * the belt and so cannot show overshoot. These can. The acceptance criteria

@@ -646,12 +646,10 @@ JSDOM.fromFile(path, {
   });
 
   /* ---- heart-rate zones on the HUD --------------------------------------
-     Jeff's real numbers, off the console as configured: born 1983, resting
-     60, so Tanaka gives a maximum of 178 and Karvonen puts the floors at
-     119/131/143/154/166. Using the live fixture rather than round numbers
-     means a boundary that moves shows up here as well as in the arithmetic
-     tests, and means these assertions can be read against the table in
-     claudeDesign/HEART_RATE_ZONES.md. */
+     A walker aged 43 with a resting rate of 60: Tanaka gives a maximum of
+     178 and Karvonen puts the floors at 119/131/143/154/166. Using a real
+     ladder rather than round numbers means a boundary that moves shows up
+     here as well as in the arithmetic tests (zones.js). */
   const FLOORS = [60, 119, 131, 143, 154, 166];
   const HRMAX = 178;
   const hrFrame = (pulse, zone, secs) => ({
@@ -1052,7 +1050,7 @@ JSDOM.fromFile(path, {
   /* The top of the range is zone 5's *floor*, not the formula maximum. Above
      the last rule there is no boundary to draw — the top of zone 5 is open —
      and reserving 178-to-166 of headroom for it cost a fifth of the plot and
-     squeezed the five rules into the middle. Jeff's ladder is 119..166, so a
+     squeezed the five rules into the middle. The owner's ladder is 119..166, so a
      walk inside it must come out at 115..170 and not 115..182. */
   check('the range stops at the top rule, not at the formula maximum', () => {
     const g = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),

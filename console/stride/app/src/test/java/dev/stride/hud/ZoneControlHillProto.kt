@@ -57,7 +57,7 @@ package dev.stride.hud
  * came out 8.6–10.5 every time. So this steers by K and **waits for the
  * level-off it can measure**, not for a delay it would have to predict. The
  * owner chose this on 24 November 2026; see
- * `claudeDesign/HR_PREDICTIVE_CONTROL.md`, phase 2.
+ * the predictive-control design notes, phase 2.
  *
  * The stored K is mostly a walking-effort number. At running effort the
  * owner's heart answers less per km/h: about a third on the 25 November run,

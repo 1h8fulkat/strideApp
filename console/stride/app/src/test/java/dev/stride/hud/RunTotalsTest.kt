@@ -68,11 +68,11 @@ class RunTotalsTest {
 
     @Test fun lastRunSeparatesTheCooldown() {
         val o = JSONObject(RunTotals.lastRunJson(
-            run = run, session = whole, who = "Jeff \"J\"", haPerson = "person.jeff",
+            run = run, session = whole, who = "Alex \"A\"", haPerson = "person.ownerModel",
             startedAt = "2026-12-05T09:00:00-05:00", endedAt = "2026-12-05T09:35:00-05:00",
             plan = "", workout = "route", units = "mi", zoneTarget = 4, hrMax = 180))
         assertEquals("2026-12-05T09:35:00-05:00", o.getString("ended_at"))
-        assertEquals("Jeff \"J\"", o.getString("who"))
+        assertEquals("Alex \"A\"", o.getString("who"))
         assertEquals("casual", o.getString("plan"))
         assertEquals(1800, o.getInt("elapsed_s"))
         assertEquals(3.11, o.getDouble("distance_mi"), 1e-9)
@@ -89,9 +89,9 @@ class RunTotalsTest {
     @Test fun lastRunWithoutZonesOrCooldown() {
         val flat = run.copy(zoneSecs = emptyList(), avgPulse = 0, maxPulse = 0)
         val o = JSONObject(RunTotals.lastRunJson(
-            run = flat, session = flat, who = "Lauren", haPerson = "",
+            run = flat, session = flat, who = "Sam", haPerson = "",
             startedAt = "", endedAt = "2026-12-05T09:35:00-05:00",
-            plan = "Adams 5k", workout = "route", units = "km", zoneTarget = 0, hrMax = 0))
+            plan = "Hilly 5k", workout = "route", units = "km", zoneTarget = 0, hrMax = 0))
         assertEquals(0, o.getInt("zone4_s"))
         assertEquals(0, o.getInt("cooldown_s"))
         assertEquals(0, o.getInt("avg_hr"))

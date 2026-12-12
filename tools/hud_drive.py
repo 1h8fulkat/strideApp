@@ -3,8 +3,8 @@
 Drive the STRIDE HUD from a laptop and photograph it, with the belt cold.
 
 Every screen and overlay can be checked against fabricated state without
-arming the treadmill, which is how the design screenshots in `claudeDesign/`
-were made and how any new UI should be reviewed before it is trusted.
+arming the treadmill, which is how any new UI should be reviewed before it
+is trusted.
 
     python3 tools/hud_drive.py screens            # the full set, whichever UI is up
     python3 tools/hud_drive.py screens light      # switch to Light first, then capture
@@ -13,7 +13,9 @@ were made and how any new UI should be reviewed before it is trusted.
     python3 tools/hud_drive.py ui light           # just switch, and leave it there
     python3 tools/hud_drive.py release            # hand the screen back to Kotlin
 
-Shots land in `claudeDesign/` for Dark and `claudeDesign/light/` for Light.
+Shots land in `hud-shots/` for Dark and `hud-shots/light/` for Light
+(gitignored: they show whatever is on the console). Set STRIDE_SHOTS to put
+them elsewhere.
 
 Three things that will otherwise waste your afternoon:
 
@@ -42,7 +44,7 @@ DEV = os.environ.get("STRIDE_DEVICE") or subprocess.run(
     ["adb", "devices"], capture_output=True, text=True
 ).stdout.splitlines()[1].split()[0]
 PKG = "dev.stride.hud"
-OUT = "claudeDesign"
+OUT = os.environ.get("STRIDE_SHOTS", "hud-shots")
 
 # Where to tap to walk the pre-workout flow: profile, walk, guided. Both
 # themes are one layout, so one set. Measured from the CSS, not from a
@@ -123,8 +125,8 @@ class Hud:
         return steps
 
     def push(self, **over):
-        # Jeff's real zones, off the console as configured: born 1983, resting
-        # 60, so Tanaka gives 178 and Karvonen puts the floors at
+        # A walker aged 43 with a resting rate of 60: Tanaka gives 178 and
+        # Karvonen puts the floors at
         # 119/131/143/154/166. A pulse of 148 lands in zone 3, which is the
         # frame worth screenshotting — a zone with a band on both sides of it.
         # `pulse` used to be 0 here, which drew the HUD in its no-reading state

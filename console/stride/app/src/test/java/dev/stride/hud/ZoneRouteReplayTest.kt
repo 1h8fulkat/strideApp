@@ -11,14 +11,14 @@ import org.junit.Test
  * to them ([OwnerHeart.routes]), beside the simulations in [ZoneRouteSimTest]
  * that came before any route had been run:
  *
- * - Adams 5k, Sat 5 Dec 2026, paced by the textbook hill cost 0.35;
- * - Montour Trail 5k, Mon 7 Dec, still 0.35 (one run had taught 0.48);
- * - Adams 5k, Fri 11 Dec, the first paced by the learned 0.45 (two runs).
+ * - Hilly 5k, Sat 5 Dec 2026, paced by the textbook hill cost 0.35;
+ * - Rail trail 5k, Mon 7 Dec, still 0.35 (one run had taught 0.48);
+ * - Hilly 5k, Fri 11 Dec, the first paced by the learned 0.45 (two runs).
  *
  * Each replay copies the day: 4.8 km/h from "workout chosen", 9.7 by hand,
  * zone 4 on, the route's deck from 60 s with its distance counted from there
  * (the console logged segment 1 at 0 m at 60 s), max auto 12.1, and that
- * day's own events — Montour's speed keys at 1557 s, 11 Dec's switch to zone
+ * day's own events — Rail trail's speed keys at 1557 s, 11 Dec's switch to zone
  * 5 at 1349 s. The stored model is the one the console started each run from.
  * Figures are counted while zone 4 is targeted and the loop has the belt.
  */
@@ -167,7 +167,7 @@ class ZoneRouteReplayTest {
     @Test fun `pacing by the learned hill cost against the fitted one`() {
         println("  Zone 4 route runs on OwnerHeart.routes (hill cost 0.40), paced by each stored hill cost; 4 seeds, 11 Dec baseline")
         for ((rn, r) in ConsoleRoutes.all) for (kgs in listOf(0.35, 0.40, 0.52, 0.65)) {
-            val stored = jeffAfter3.copy(kgsRun = kgs)
+            val stored = ownerAfter3.copy(kgsRun = kgs)
             val d = Day(rn, r, 63.3, 0.62, stored, 61.0, 77.0, 3000.0)
             val rs = (1L..4L).map { replay(d, OwnerHeart.routes(seed = it)) }
             println("  %-17s paced %.2f: in zone %3.0f%% (min %3.0f%%)  highest 30 s %5.1f  >167 %4.0f s  level climb/flat/descent %5.1f/%5.1f/%5.1f  belt %4.1f..%4.1f  loop moves %4.1f".format(
@@ -183,23 +183,23 @@ class ZoneRouteReplayTest {
     /**
      * Does the console's learner read this heart's 0.40 back? The three real
      * runs read 0.48, 0.43 and 0.56 one at a time. Six successive runs from
-     * the model of 5 Dec, Adams 5k and Montour alternately, each paced by
+     * the model of 5 Dec, Hilly 5k and Rail trail alternately, each paced by
      * what the runs before it stored.
      */
     @Test fun `the learned hill cost over successive runs on the refit heart`() {
         println("  Hill cost read and stored over successive zone 4 route runs on OwnerHeart.routes (0.40)")
         for (seed0 in listOf(0L, 10L, 20L)) {
-            var s = jeffBefore
+            var s = ownerBefore
             val trail = ArrayList<String>()
             for (w in 1..6) {
-                val r = if (w % 2 == 1) ConsoleRoutes.adams5k else ConsoleRoutes.montour
+                val r = if (w % 2 == 1) ConsoleRoutes.hilly5k else ConsoleRoutes.railTrail
                 val o = replay(Day("", r, 63.3, 0.62, s, 61.0, 77.0, 3000.0), OwnerHeart.routes(seed = seed0 + w), s)
                 s = HrModel.endOfWalk(s, o.est, guest = false) ?: s
                 trail += "%.2f→%.2f".format(o.est.kgsRun, s.kgsRun)
             }
             println("  seeds from %2d: read→stored %s".format(seed0 + 1, trail.joinToString("  ")))
             assertEquals("settled near the heart's", 0.40, s.kgsRun, 0.2)
-            assertEquals(jeffBefore.kRun, s.kRun, 1e-9)
+            assertEquals(ownerBefore.kRun, s.kRun, 1e-9)
         }
     }
 
@@ -208,17 +208,17 @@ class ZoneRouteReplayTest {
      *
      * On a paced run the bank still updates its K on the loop's own moves,
      * and its Kg whenever a level stretch lets the pacing lapse, so its
-     * members wander (on Montour: best member K −11 to 14, Kg up to 19).
+     * members wander (on Rail trail: best member K −11 to 14, Kg up to 19).
      * Before, [HrModel.endOfWalk] refused the walk when the bank's best
      * member was out of bounds, and weighted it by the bank's rms, though a
      * paced walk merges only the running hill cost and that comes from the
-     * fit against the stored gains, which does not wander: 5 of 16 Montour
+     * fit against the stored gains, which does not wander: 5 of 16 Rail trail
      * runs were discarded (6 with the owner's keys at 1557 s as walked), 2
-     * more merged at under half weight; Adams 0. Now the hill cost stands on
+     * more merged at under half weight; Hilly 5k 0. Now the hill cost stands on
      * its own gate.
      */
     @Test fun `a paced run is not thrown away by the bank`() {
-        for ((rn, d) in listOf("Adams 5k" to days[0], "Montour" to days[1])) for (take in listOf(Double.MAX_VALUE, d.handTakeSec).distinct()) {
+        for ((rn, d) in listOf("Hilly 5k" to days[0], "Rail trail" to days[1])) for (take in listOf(Double.MAX_VALUE, d.handTakeSec).distinct()) {
             var lost = 0; var bankOut = 0
             for (seed in 1L..16L) {
                 val day = Day(d.name, d.route, d.c, d.drift, d.stored, d.handSec, d.engageSec, d.coolSec, handTakeSec = take)
@@ -239,23 +239,23 @@ class ZoneRouteReplayTest {
     companion object {
         val T0 = HrModelTest.T0
 
-        /** Jeff's stored model on the console from 4 Dec (Friday's merge
+        /** The owner's stored model on the console from 4 Dec (Friday's merge
          *  lost): walking K 9.6, running K 7.2 from two runs, no hill cost. */
-        val jeffBefore = HrModel.Stored(k = 9.6, kg = 3.0, tauUp = 118.0, tauDown = 100.0, theta = 15.0,
+        val ownerBefore = HrModel.Stored(k = 9.6, kg = 3.0, tauUp = 118.0, tauDown = 100.0, theta = 15.0,
             walks = 6, conf = 17.0, confUp = 9.0, confDown = 11.0, kRun = 7.2, confRun = 13.0, runWalks = 2)
 
         /** After each route run, as the console logged its merges. */
-        val jeffAfter1 = jeffBefore.copy(kgsRun = 0.48, confGradeRun = 20.0, gradeRunWalks = 1, gradeWalks = 1)
-        val jeffAfter2 = jeffBefore.copy(kgsRun = 0.45, confGradeRun = 20.0, gradeRunWalks = 2, gradeWalks = 2)
-        val jeffAfter3 = jeffBefore.copy(kgsRun = 0.52, confGradeRun = 20.0, gradeRunWalks = 3, gradeWalks = 3)
+        val ownerAfter1 = ownerBefore.copy(kgsRun = 0.48, confGradeRun = 20.0, gradeRunWalks = 1, gradeWalks = 1)
+        val ownerAfter2 = ownerBefore.copy(kgsRun = 0.45, confGradeRun = 20.0, gradeRunWalks = 2, gradeWalks = 2)
+        val ownerAfter3 = ownerBefore.copy(kgsRun = 0.52, confGradeRun = 20.0, gradeRunWalks = 3, gradeWalks = 3)
 
         /** Seconds from "workout chosen", from logcat. */
         val days = listOf(
-            Day("Adams 5k, 5 Dec", ConsoleRoutes.adams5k, 66.4, 0.36, jeffBefore, 61.9, 66.3, 1727.4,
+            Day("Hilly 5k, 5 Dec", ConsoleRoutes.hilly5k, 66.4, 0.36, ownerBefore, 61.9, 66.3, 1727.4,
                 real = "219 ↑11.6, 319 ↑12.1, 760 ↓11.6, 860 ↓11.0, 960 ↓10.3, 1370 ↑10.8, 1652 ↓10.3; to zone 351 s, highest 166.5, 0 s over; learned 0.48"),
-            Day("Montour, 7 Dec", ConsoleRoutes.montour, 54.5, 0.89, jeffAfter1, 59.7, 68.9, 1672.0, handTakeSec = 1557.4,
+            Day("Rail trail, 7 Dec", ConsoleRoutes.railTrail, 54.5, 0.89, ownerAfter1, 59.7, 68.9, 1672.0, handTakeSec = 1557.4,
                 real = "206 ↑11.4, 306 ↑12.1, AT LIMIT 450, 999 ↓11.6, 1106 ↓11.1, 1364 ↓10.6; keys 1557; to zone 640 s, highest 165.7, 0 s over; learned 0.43"),
-            Day("Adams 5k, 11 Dec", ConsoleRoutes.adams5k, 63.3, 0.62, jeffAfter2, 64.2, 90.1, 1678.8, zone5Sec = 1348.5,
+            Day("Hilly 5k, 11 Dec", ConsoleRoutes.hilly5k, 63.3, 0.62, ownerAfter2, 64.2, 90.1, 1678.8, zone5Sec = 1348.5,
                 real = "214 ↑11.9, 314 ↑12.1, AT LIMIT 466, 841 ↓11.6, 962 ↓11.1, 1072 ↓10.6; zone 5 1349: 1369 ↑11.6, 1486 ↑12.1; to zone 336 s, highest 170.1 (a 10 s transient), 43 s over; learned 0.56"),
         )
     }

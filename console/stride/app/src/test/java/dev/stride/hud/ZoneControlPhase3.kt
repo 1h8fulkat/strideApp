@@ -4,7 +4,7 @@ package dev.stride.hud
  * The phase 3 zone loop, kept verbatim as the "before" controller.
  *
  * Replaced in the app by the level-off controller in [ZoneControl] (phase 2
- * of `claudeDesign/HR_PREDICTIVE_CONTROL.md`, 25 November 2026). Kept here,
+ * of the predictive-control design notes, 25 November 2026). Kept here,
  * in test sources only, so [ZoneControlPlantTest] can print old against new
  * on the same simulated hearts. Its KDoc lives in git history at aa0ad30;
  * nothing in the app may call it.

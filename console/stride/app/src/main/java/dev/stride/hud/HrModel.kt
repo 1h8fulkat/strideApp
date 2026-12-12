@@ -3,7 +3,7 @@ package dev.stride.hud
 /**
  * A model of one walker's heart, learned on the console while they walk.
  *
- * Phase 1 of `claudeDesign/HR_PREDICTIVE_CONTROL.md`. Nothing in here moves
+ * Phase 1 of the predictive-control design notes. Nothing in here moves
  * the belt: the model is fed on every walk with a pulse and watched in the
  * log, and phase 2 is where [ZoneControl] starts asking it questions. It is
  * pure — no Android, no clock, no Settings — so every claim below is reachable
@@ -269,9 +269,9 @@ class HrModel(
             // its own gate, whatever the bank's fit came to. On a run paced to
             // the grade the bank still moves its K on the loop's own changes
             // and its Kg whenever a level stretch lets the pacing lapse, so its
-            // members wander — K −11 to 14 on simulated Montour runs — and an
+            // members wander — K −11 to 14 on simulated Rail trail runs — and an
             // out-of-bounds best member threw the whole walk away, the hill
-            // lesson with it: 5 of 16 simulated Montour runs, 6 of 16 with the
+            // lesson with it: 5 of 16 simulated Rail trail runs, 6 of 16 with the
             // owner's finishing keys of 7 Dec (`ZoneRouteReplayTest`). That
             // fit does not wander, and the bank's rms says nothing about it,
             // so it is weighted by its own events alone.
@@ -760,7 +760,7 @@ class HrModel(
         // the time. The pace cancels most of the hill by design, so what the
         // bank could learn about Kg is mostly noise against whatever K it
         // holds that second: on simulated zone 4 route runs it learned a hill
-        // cost of 0.06–0.35 against a true 0.2, and on one Montour run drove
+        // cost of 0.06–0.35 against a true 0.2, and on one Rail trail run drove
         // Kg under zero, which threw the whole walk away — K and all. The
         // hill is learned instead by the fit against the stored gains below.
         val kgFrozen = sec < pacedUntil

@@ -587,7 +587,7 @@ class Coach {
         // touch more pace is at best redundant and at worst an instruction to
         // fight it. The owner chose to have the coach stay quiet on pace
         // nudges rather than narrate the adjustments — see the phase 3
-        // section of claudeDesign/HEART_RATE_ZONES.md.
+        // section of the heart-rate zones design notes.
         //
         // Only these two. Everything else the coach says — milestones,
         // check-ins, hr_climb, hr_settled, the closing line — carries on

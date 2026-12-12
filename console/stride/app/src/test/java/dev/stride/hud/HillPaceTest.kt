@@ -63,10 +63,10 @@ class HillPaceTest {
     }
 
     @Test fun `the gain carries the textbook hill cost until two running route walks teach one`() {
-        val jeff = HrModel.Stored(k = 9.6, walks = 7, conf = 17.0, kRun = 7.6, confRun = 20.0, runWalks = 3)
-        assertEquals(HrModel.PRIOR_KGS_RUN, ZoneControl.gainFor(jeff).kgsRun, 1e-9)
-        assertEquals(HrModel.PRIOR_KGS_RUN, ZoneControl.gainFor(jeff.copy(kgsRun = 0.5, gradeRunWalks = 1)).kgsRun, 1e-9)
-        assertEquals(0.5, ZoneControl.gainFor(jeff.copy(kgsRun = 0.5, gradeRunWalks = 2)).kgsRun, 1e-9)
+        val ownerModel = HrModel.Stored(k = 9.6, walks = 7, conf = 17.0, kRun = 7.6, confRun = 20.0, runWalks = 3)
+        assertEquals(HrModel.PRIOR_KGS_RUN, ZoneControl.gainFor(ownerModel).kgsRun, 1e-9)
+        assertEquals(HrModel.PRIOR_KGS_RUN, ZoneControl.gainFor(ownerModel.copy(kgsRun = 0.5, gradeRunWalks = 1)).kgsRun, 1e-9)
+        assertEquals(0.5, ZoneControl.gainFor(ownerModel.copy(kgsRun = 0.5, gradeRunWalks = 2)).kgsRun, 1e-9)
         // A guest, or a walker with no model: the prior.
         assertEquals(HrModel.PRIOR_KGS_RUN, ZoneControl.gainFor(null).kgsRun, 1e-9)
     }
@@ -203,15 +203,15 @@ class HillPaceTest {
             minBelt, maxBelt, maxDescentOver, loopMoves, paceChanges)
     }
 
-    /** Jeff on the console after 4 Dec 2026: walking K 9.6, running K 7.6
+    /** The owner on the console after 4 Dec 2026: walking K 9.6, running K 7.6
      *  from 3 runs, no hill cost learned. */
-    private val jeff = HrModel.Stored(k = 9.6, kg = 3.0, tauUp = 122.0, tauDown = 88.0, theta = 14.0,
+    private val ownerModel = HrModel.Stored(k = 9.6, kg = 3.0, tauUp = 122.0, tauDown = 88.0, theta = 14.0,
         walks = 7, conf = 17.0, confUp = 9.0, confDown = 11.0, kRun = 7.6, confRun = 20.0, runWalks = 3)
 
     @Test fun `zone 4 on a route, paced with the grade, holds the zone and never walks`() {
-        println("  Zone 4 run paced with the grade; heart = December refit with a speed-scaled hill cost; Jeff's stored model, hill cost on the prior 0.35")
+        println("  Zone 4 run paced with the grade; heart = December refit with a speed-scaled hill cost; The owner's stored model, hill cost on the prior 0.35")
         for ((rn, r) in ConsoleRoutes.all) for (hs in listOf(0.2, 0.35, 0.5)) {
-            val rs = (1L..4L).map { run(r, OwnerHeart.dec(kgPerKph = hs, seed = it), jeff) }
+            val rs = (1L..4L).map { run(r, OwnerHeart.dec(kgPerKph = hs, seed = it), ownerModel) }
             println("  %-17s heart %.2f  in zone %3.0f%% (min %3.0f%%)  >167 %4.0f s  max read %d  belt %4.1f..%4.1f  loop moves %4.1f  pace changes %4.1f".format(
                 rn, hs, rs.map { it.inZone }.average() * 100, rs.minOf { it.inZone } * 100, rs.map { it.overSec.toDouble() }.average(),
                 rs.maxOf { it.maxRead }, rs.minOf { it.minBelt }, rs.maxOf { it.maxBelt },
@@ -234,10 +234,10 @@ class HillPaceTest {
 
     @Test fun `a route run paced with the grade teaches the running hill cost, and leaves K alone`() {
         println("  Learning the running hill cost on zone 4 route runs (one run each, 4 seeds)")
-        for ((rn, r) in listOf("Adams 5k" to ConsoleRoutes.adams5k, "Montour" to ConsoleRoutes.montour)) {
+        for ((rn, r) in listOf("Hilly 5k" to ConsoleRoutes.hilly5k, "Rail trail" to ConsoleRoutes.railTrail)) {
             for (hs in listOf(0.2, 0.35, 0.5)) {
-                val good = (1L..4L).map { run(r, OwnerHeart.dec(kgPerKph = hs, seed = it), jeff).est }
-                val naive = (1L..4L).map { run(r, OwnerHeart.dec(kgPerKph = hs, seed = it), jeff, eventsOnBelt = true).est }
+                val good = (1L..4L).map { run(r, OwnerHeart.dec(kgPerKph = hs, seed = it), ownerModel).est }
+                val naive = (1L..4L).map { run(r, OwnerHeart.dec(kgPerKph = hs, seed = it), ownerModel, eventsOnBelt = true).est }
                 println("  %-9s heart %.2f  learned %.2f..%.2f (%d s, %d hill events)  running K %.1f..%.1f | events judged on the belt: hill %.2f..%.2f, running K %.1f..%.1f".format(
                     rn, hs, good.minOf { it.kgsRun }, good.maxOf { it.kgsRun }, good.minOf { it.kgsRunSecs }, good.minOf { it.gradeRunEvents },
                     good.minOf { it.kAvgRun }, good.maxOf { it.kAvgRun },
@@ -245,12 +245,12 @@ class HillPaceTest {
                 good.forEachIndexed { i, x -> println("    seed %d: hill %.3f over %d s (%d events), Kg %.2f K %.2f kAvgRun %.2f (%d s, %d events) rms %.2f".format(
                     i + 1, x.kgsRun, x.kgsRunSecs, x.gradeRunEvents, x.kg, x.k, x.kAvgRun, x.runSecs, x.runEvents, x.rms)) }
                 for (x in good) {
-                    val after = HrModel.endOfWalk(jeff, x, guest = false)
+                    val after = HrModel.endOfWalk(ownerModel, x, guest = false)
                     assertNotNull("$rn $hs: not merged — learned ${x.learned} events ${x.events} grade ${x.gradeEvents} " +
                         "K ${x.k} Kg ${x.kg} rms ${x.rms}", after); after!!
-                    assertEquals("$rn $hs: walking K moved", jeff.k, after.k, 1e-9)
-                    assertEquals("$rn $hs: running K moved", jeff.kRun, after.kRun, 1e-9)
-                    assertEquals("$rn $hs: a paced run counted as one that taught K", jeff.walks, after.walks)
+                    assertEquals("$rn $hs: walking K moved", ownerModel.k, after.k, 1e-9)
+                    assertEquals("$rn $hs: running K moved", ownerModel.kRun, after.kRun, 1e-9)
+                    assertEquals("$rn $hs: a paced run counted as one that taught K", ownerModel.walks, after.walks)
                     assertEquals("$rn $hs: one walk taught the hill cost", 1, after.gradeRunWalks)
                     // One run, paced by the prior 0.35, reads the heart's
                     // distance from the prior about 1.6 times over (the
@@ -266,19 +266,19 @@ class HillPaceTest {
     }
 
     @Test fun `over several route runs the stored hill cost settles on the heart's`() {
-        println("  Stored running hill cost over successive zone 4 runs, Adams 5k then Montour alternately")
+        println("  Stored running hill cost over successive zone 4 runs, Hilly 5k then Rail trail alternately")
         for (hs in listOf(0.2, 0.35, 0.5)) {
-            var s = jeff
+            var s = ownerModel
             val trail = ArrayList<String>()
             for (w in 1..6) {
-                val r = if (w % 2 == 1) ConsoleRoutes.adams5k else ConsoleRoutes.montour
+                val r = if (w % 2 == 1) ConsoleRoutes.hilly5k else ConsoleRoutes.railTrail
                 val x = run(r, OwnerHeart.dec(kgPerKph = hs, seed = w.toLong()), s)
                 s = HrModel.endOfWalk(s, x.est, guest = false) ?: s
                 trail += "%.2f(%.0f%%)".format(s.kgsRun, x.inZone * 100)
             }
             println("  heart %.2f: stored after each run %s, used from run 3".format(hs, trail.joinToString(" ")))
             assertEquals("heart $hs: settled", hs, s.kgsRun, 0.12)
-            assertEquals("heart $hs: running K moved", jeff.kRun, s.kRun, 1e-9)
+            assertEquals("heart $hs: running K moved", ownerModel.kRun, s.kRun, 1e-9)
         }
     }
 

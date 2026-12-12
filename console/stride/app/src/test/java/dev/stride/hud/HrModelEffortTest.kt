@@ -19,8 +19,8 @@ class HrModelEffortTest {
 
     private val T0 = HrModelTest.T0
 
-    /** Jeff's stored model on the console, 28 Nov 2026 17:10. */
-    private val jeff = HrModel.Stored(k = 9.6025, kg = 3.0, tauUp = 103.3, tauDown = 99.6, theta = 5.9,
+    /** The owner's stored model on the console, 28 Nov 2026 17:10. */
+    private val ownerModel = HrModel.Stored(k = 9.6025, kg = 3.0, tauUp = 103.3, tauDown = 99.6, theta = 5.9,
         walks = 4, conf = 17.0, confUp = 9.0, confDown = 11.0, confGrade = 0.0)
 
     /** The single-K merge this replaced (b785b23), for comparison. */
@@ -67,8 +67,8 @@ class HrModelEffortTest {
 
     @Test fun `runs leave the walking K alone, and teach a running K of their own`() {
         val plan = listOf("run", "walk", "run", "run", "walk", "run", "run", "walk")
-        var old = jeff
-        var split = jeff
+        var old = ownerModel
+        var split = ownerModel
         println("  (a) owner heart nov28: walking K 9.5 below 7 km/h, running K 5 above")
         println("  %-5s %-4s %7s %7s %7s %7s %4s %4s | %8s | %8s %8s".format(
             "walk", "kind", "kAvg", "kWalk", "kRun", "evW/R", "", "", "old K", "split K", "split Kr"))
@@ -91,7 +91,7 @@ class HrModelEffortTest {
         // stored walking K. High is the safe side — moves come out smaller.
         assertTrue("running K ${split.kRun}", split.kRun in 5.0..7.5)
         assertEquals(5, split.runWalks)
-        assertEquals(jeff.walks + 8, split.walks)
+        assertEquals(ownerModel.walks + 8, split.walks)
     }
 
     @Test fun `each walk's K lands in its own regime`() {
@@ -114,9 +114,9 @@ class HrModelEffortTest {
 
     // --- (b) routes -------------------------------------------------------------
 
-    /** "Adams Big Loop 3x" from the console's routes.json, first 15
+    /** "Big loop 3x" from the console's routes.json, first 15
      *  segments: [startM, endM, incline %]. */
-    private val adams = listOf(
+    private val bigLoopStart = listOf(
         0.0 to 2.0, 150.0 to -0.5, 450.0 to -2.0, 600.0 to 1.5, 750.0 to 3.0, 900.0 to 0.5,
         1050.0 to -1.5, 1200.0 to 2.5, 1350.0 to 4.0, 1500.0 to 7.0, 1650.0 to 3.0, 1800.0 to 0.0,
         1950.0 to -2.0, 2100.0 to 1.0, 2250.0 to -1.0,
@@ -132,7 +132,7 @@ class HrModelEffortTest {
             if (t != lastT) {
                 lastT = t
                 val m = Math.max(0.0, t - 60.0) * kph / 3.6
-                val goal = adams.last { it.first <= m }.second
+                val goal = bigLoopStart.last { it.first <= m }.second
                 if (Math.abs(g - goal) > 0.05 && t - lastMove >= 3.0) {
                     g = if (g < goal) Math.min(g + 1.0, goal) else Math.max(g - 1.0, goal)
                     lastMove = t
@@ -144,7 +144,7 @@ class HrModelEffortTest {
 
     @Test fun `a route walked at one pace teaches Kg, and only Kg`() {
         val stored = HrModel.Stored(k = 8.5, kg = 3.0, conf = 12.0, walks = 3)
-        println("  (b) 5.0 km/h, Adams Big Loop grades, 32 min; stored K 8.5, Kg 3.0 (prior)")
+        println("  (b) 5.0 km/h, the big loop grades, 32 min; stored K 8.5, Kg 3.0 (prior)")
         for ((name, plant) in HrPlant.presets()) {
             val e = drive(HrModel(stored, fromRest = true), plant, 1920.0, grade = routeGrade(5.0)) { 5.0 }
             val after = HrModel.endOfWalk(stored, e, guest = false)
@@ -188,7 +188,7 @@ class HrModelEffortTest {
     }
 
     @Test fun `K is right on a route walk with the walker's own changes of speed`() {
-        // Jeff's Adams 5k runs had speed changes on top of the grades: both
+        // The owner's Hilly 5k runs had speed changes on top of the grades: both
         // gains at once.
         val plant = HrPlant.nominal()
         val e = drive(HrModel(fromRest = true), plant, 1920.0, grade = routeGrade(5.5), kph = { t ->

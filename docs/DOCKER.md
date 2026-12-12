@@ -175,8 +175,9 @@ tools/docker-deploy.sh --replace      # uninstall first; restores the backup aft
 tools/docker-deploy.sh --shell        # an adb shell on the console
 ```
 
-The device address defaults to `192.168.10.10:5555`; set `STRIDE_DEVICE` to
-yours. Backups land in `.backups/` in the repo, which is gitignored.
+Set `STRIDE_DEVICE` to the console's address (for example
+`192.168.1.50:5555`, from [INSTALL.md § 1.4](INSTALL.md#14-enable-adb-over-wi-fi));
+there is no default. Backups land in `.backups/` in the repo, which is gitignored.
 
 The container runs with `--network host` so it can reach the treadmill on your
 LAN, and mounts `~/.android` so adb presents the key the console has already

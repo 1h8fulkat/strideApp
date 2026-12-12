@@ -12,7 +12,7 @@ import org.junit.Test
  * This is the test that matters most on this branch, because it is the only
  * place the belt-commanding logic can be wrung out without somebody standing
  * on a moving treadmill. The treadmill gate is still mandatory — see the phase
- * 3 section of `claudeDesign/HEART_RATE_ZONES.md` — but the gate confirms a
+ * 3 section of the heart-rate zones design notes — but the gate confirms a
  * feel, and these confirm the arithmetic that produces it.
  *
  * Three groups, in descending order of how much they would cost to get wrong:

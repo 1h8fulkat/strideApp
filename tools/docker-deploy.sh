@@ -8,8 +8,8 @@
 #                                           the backed-up data back
 #   tools/docker-deploy.sh --shell          an adb shell on the console
 #
-# The console's address comes from STRIDE_DEVICE and defaults to the one the
-# install guide sets up:
+# The console's address comes from STRIDE_DEVICE, which is required: there is
+# no default, because a default would be somebody else's treadmill.
 #
 #   STRIDE_DEVICE=192.168.1.50:5555 tools/docker-deploy.sh
 #
@@ -25,7 +25,11 @@ REPO="$(cd "$HERE/.." && pwd)"
 
 IMAGE="${STRIDE_IMAGE:-stride-build:latest}"
 ANDROID_USER_HOME="${ANDROID_USER_HOME:-$HOME/.android}"
-DEV="${STRIDE_DEVICE:-192.168.10.10:5555}"
+DEV="${STRIDE_DEVICE:-}"
+if [ -z "$DEV" ]; then
+  echo "Set STRIDE_DEVICE to the console's address, e.g. STRIDE_DEVICE=192.168.1.50:5555 $0" >&2
+  exit 2
+fi
 PKG="dev.stride.hud"
 APK="${STRIDE_APK:-$REPO/console/stride/app/build/outputs/apk/debug/app-debug.apk}"
 BACKUPS="${STRIDE_BACKUPS:-$REPO/.backups}"

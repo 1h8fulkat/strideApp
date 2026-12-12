@@ -404,9 +404,9 @@ class ZoneRouteSimTest {
         }
     }
 
-    @Test fun `zone 4 on Adams 5k, move by move`() {
+    @Test fun `zone 4 on Hilly 5k, move by move`() {
         for (mode in listOf(Mode.AS_BUILT, Mode.NOW, Mode.NOW_GUARD)) {
-            println("  == Adams 5k, Kg 3, $mode")
+            println("  == Hilly 5k, Kg 3, $mode")
             println("  " + ride(routes[0].second, OwnerHeart.dec(kg = 3.0), deployed, mode, trace = true))
         }
     }

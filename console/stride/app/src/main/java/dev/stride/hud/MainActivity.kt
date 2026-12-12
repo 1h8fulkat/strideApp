@@ -959,7 +959,7 @@ class MainActivity : Activity() {
      * emphatically they cancel.
      *
      * So the question this answers is "how steep were the hills", which a
-     * descent has no part in. The same walk now reads 1.6%, and Adams Big Loop
+     * descent has no part in. The same walk now reads 1.6%, and the big loop
      * — 96 m of climbing in 5 km — reads 4.2% rather than 0.8%.
      *
      * Zero when the deck never climbed, which is honest: a flat walk had no
@@ -3284,7 +3284,7 @@ class MainActivity : Activity() {
      * Teach this walk's heart model, and merge it into the walker's stored one
      * when the walk ends.
      *
-     * Phase 1 of `claudeDesign/HR_PREDICTIVE_CONTROL.md`: shadow only. The
+     * Phase 1 of the predictive-control design notes: shadow only. The
      * model is fed and logged and its prediction put on the frame, and
      * [driveZone] carries on deciding exactly as it did. The point of the
      * phase is to watch the model converge on real walks before anything is

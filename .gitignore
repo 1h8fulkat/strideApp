@@ -62,3 +62,10 @@ __pycache__/
 
 # Notes for Claude on this machine; kept local, not published.
 CLAUDE.md
+
+# Design notes and plans written with Claude. Kept locally, out of git: they
+# name the household, quote heart data and describe one specific house.
+claudeDesign/
+
+# Photographs of the live console taken by tools/hud_drive.py.
+hud-shots/
