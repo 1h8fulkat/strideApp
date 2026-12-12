@@ -3,18 +3,11 @@
    ---------------------------------------------------------------------------
    One document, injected into whichever UI is up.
 
-   **Why this is not five settings screens.** The five interfaces each own their
-   whole DOM and CSS and are meant to look nothing like each other, and the
-   Interface picker already lived in all five — five copies of one list, which
-   was survivable. Nine sections of real configuration is not: the copy nobody
-   opens is the copy that silently stops matching the store.
-
-   **Why it brings its own look rather than inheriting.** The five UIs do not
-   share a palette or even variable names — Original is `--bg-0` navy, Ember is
-   `--bg` near-black, Daylight is a *light* theme on `--bg:#eae6dc`. There is no
-   set of tokens to inherit. So this is self-contained and every selector is
-   prefixed `sx-`, which also means it cannot collide with a host document's
-   styles. Settings looking the same everywhere is the same call an OS makes.
+   **Why it brings its own look rather than inheriting.** It was written when
+   the console had several interfaces with no palette in common, so it is
+   self-contained and every selector is prefixed `sx-`, which also means it
+   cannot collide with the host document's styles. It looks the same in the
+   Dark and the Light theme, the same call an OS makes for its settings.
 
    Everything is read from and written to the Kotlin bridge immediately — there
    is no Save button and nothing is held here. A console that loses a setting
@@ -1562,12 +1555,11 @@
   // --- interface ---
   function paneUi(pane) {
     var sc = head(pane, 'Interface',
-      'Five ways to walk. The treadmill behaves identically in all of them — these ' +
-      'change what the screen is made of, not just its colours.');
+      'The same screen in two palettes. The treadmill behaves identically in both.');
     var wrap = el('div', 'sx-uis');
     sc.appendChild(wrap);
 
-    var built = [], here = 'original';
+    var built = [], here = 'dark';
     try { built = global.STRIDE.uiList(); } catch (e) {}
     try { here = global.STRIDE.currentUi(); } catch (e) {}
     var meta = (global.STRIDE && global.STRIDE.UI_META) || [];
@@ -1865,13 +1857,13 @@
    * Built inside a shadow root, which is the only thing that actually works.
    *
    * The first device build rendered as a 160px column of shrink-wrapped pills.
-   * `original.html` carries a bare `button { flex:1; max-width:160px;
+   * `hud.html` carries a bare `button { flex:1; max-width:160px;
    * height:76px; border-radius:38px }` for its own big touch targets, and a
    * bare element selector reaches anything in the document — including a
    * settings screen injected into it. Prefixing every class `sx-` prevented
    * *collisions*; it does nothing about inheritance from element selectors.
    *
-   * And it would have been a different wrong shape in each of the five UIs,
+   * And it would have been a different wrong shape in each interface of the day,
    * one of which is a light theme, so there was no set of overrides to write.
    *
    * A shadow root is a real boundary: page rules do not cross it. Only

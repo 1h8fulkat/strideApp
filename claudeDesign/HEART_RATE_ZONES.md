@@ -24,7 +24,7 @@ than the diff. Read it before touching anything.
 | Done | **Predictive control** (branch `hr-predictive-zones`) — the phase 3 decision replaced by a learned per-walker model and a level-off controller. Deployed 25 Nov 2026, retuned and gate-walked 28 Nov 2026, walking/running K deployed 28 Nov and run three times at zone 4 (30 Nov – 4 Dec 2026). Its phase 3 is proposed closed. See below. |
 | Done | **Phase 4** — presets dropped (4 Dec 2026); routes pace with the grade (4c, deployed `de2bdbb`, run 5, 7 and 11 Dec, proposed closed); 4b and a HUD pacing sign dropped by the owner (11 Dec 2026). |
 | **Next** | **Phase 5** — post-workout analytics on the summary screen. Owner's design taken 11 Dec 2026; deployed 11 Dec ~21:00, gate run pending. See "Phase 5". |
-| Then | Phase 6 the other four interfaces |
+| Then | **Phase 6** — re-scoped 11 Dec 2026: the other four interfaces removed; `original.html` is now `hud.html` in a Dark and a Light theme. Built, not deployed. See "Phase 6". |
 
 ### Predictive control (branch `hr-predictive-zones`)
 
@@ -267,8 +267,8 @@ profile cards at y≈492 (`x` 404 / 640 / 876), BACK `120 730`, settings CLOSE
    (88), `aspect-ratio` (88), `clamp()`/`min()`/`max()` (79), `inset` (87),
    `backdrop-filter` (76). Now enforced by the same `es` pass, which audits
    `<style>` blocks and the stylesheet `stride-settings.js` carries as a string
-   array. `cluster.html` has three pre-existing `gap` uses grandfathered in
-   `CSS_KNOWN`; they are cosmetic but real and deserve a pass of their own.
+   array. (`cluster.html` had three grandfathered `gap` uses; it was removed
+   in phase 6 and `CSS_KNOWN` is empty.)
 3. **`button{}` in `original.html` sets `height:76px` on every button in the
    document.** Anything taller must state its own height, or its content
    renders outside its own border. This caused the one visible bug of phase 1.
@@ -284,7 +284,7 @@ Asked and answered by the owner. Treat as settled.
 | Question | Answer |
 |---|---|
 | How should zone targeting drive the machine? | **Auto speed, unconditional.** See the warning at the top. |
-| How wide should the UI work go? | **`original.html` first, treadmill-test it, then port to the other four** as a separate phase. Shared drawing code goes in `stride-core.js` so the ports stay thin. |
+| How wide should the UI work go? | **`original.html` first, treadmill-test it, then port to the other four** as a separate phase. *(Superseded 11 Dec 2026: the four were removed instead; see Phase 6.)* Shared drawing code goes in `stride-core.js` so the ports stay thin. |
 | Where does the post-workout HR trace live? | **In memory, summary only.** Kotlin buffers HR+pace for the current walk and hands it to the summary. Lost when the walk ends. Not persisted to `History`. |
 | Karvonen/Tanaka vs the existing `220 − age`? | **Replace globally.** One code path. Coach and History use the new numbers. |
 | Karvonen or percent-of-max for the boundaries? | **Karvonen.** Asked and answered twice. On 21 September 2026 a request to move zone 1 down to 87 was misread as a request for percent-of-max and implemented; the owner corrected it and it was reverted. **They want Karvonen.** What they had actually asked for was the grey zone 0 below zone 1, plus a max-HR override for tuning the ladder to their own body. Do not re-derive the boundaries from a plain share of maximum. |
@@ -324,9 +324,9 @@ console/stride/app/src/main/
   assets/ui/
     stride-core.js    2400+ lines. Shared helpers. ZONES, the page's zone math,
                       and hrGraph() — the shared zone-coloured trace renderer.
-    stride-settings.js  The settings screen, shared by all five interfaces.
-    original.html     The default interface, 2500+ lines. Build here first.
-    cluster.html / ember.html / pacer.html / daylight.html   Port targets.
+    stride-settings.js  The settings screen.
+    hud.html          The interface, Dark and Light themes (was original.html;
+                      the other four interfaces were removed in phase 6).
 console/stride/app/src/test/java/dev/stride/hud/HrZonesTest.kt   NEW — 22 tests
 console/stride/app/src/test/java/dev/stride/hud/HrTraceTest.kt   NEW — 13 tests
 console/stride/app/src/test/java/dev/stride/hud/ZoneControlTest.kt NEW — 25 tests
@@ -1510,23 +1510,38 @@ short walk: no VO2 max, and the line saying why.
 
 ---
 
-## Phase 6 — port to the other four interfaces
+## Phase 6 — two themes instead of five interfaces
 
-`cluster.html`, `ember.html`, `pacer.html`, `daylight.html`. The five share no
-palette or variable names by design — Daylight is a *light* theme — so each
-port is a real piece of work even with the drawing code shared. Anything
-generic belongs in `stride-core.js`, not copied five times.
+**Re-scoped by the owner, 11 Dec 2026.** Not porting the zone work to the
+other four interfaces: they are **removed**, with every reference to them.
+The interface that was `original.html` is now **`hud.html`**, offered as two
+themes:
 
-Note the other four use `STRIDE.flow()` for the welcome sequence, which already
-has the `age` step, `needsAge()`, `setAge()` and `skipAge()` wired in.
-`original.html` has its own step machine (`showStep`, `STEPS`, `armWalk`) and
-does **not** use `flow()`. The Phase 1 age prompt was implemented twice for
-this reason — once in `flow()` for the four, once in `original.html`.
+* **Dark** — exactly the old Original. Its literal colours moved behind CSS
+  variables (`--accent-rgb` and friends) and a `PAL` object for the canvases,
+  with the same values, so it renders **pixel-identical** to before (headless
+  Chromium, welcome / oval / path / paused / summary, diffed against `HEAD`).
+* **Light** — the same document with `html.light` set: white and light-grey
+  fields, navy ink, the accents darkened until they read as text on white
+  (cyan `#0791bd`, amber `#e2760a`, green `#119a52`, red `#d6304f`). Zone
+  colours are shared with Dark. The sleep screen stays black in both.
 
-While in `cluster.html`, fix its three grandfathered `gap` declarations and
-drop the `CSS_KNOWN` entry in `tools/uitest/es.js`.
+One document rather than a copy on purpose: every later layout change lands in
+both themes, and the two can never drift. The page picks its palette from
+`Stride.currentUi()` in a script at the top of `<head>`, before the first
+paint; `?theme=light` does the same without a bridge (desktop, tests).
 
-**Treadmill gate:** spot-check each interface.
+Kotlin: `UIS = ["dark", "light"]`, both loading `hud.html`; a saved
+`original`, `ember`, … falls back to Dark. `stride-core.js` lost `flow()`,
+`screenFor()` and the desktop `demo()`, which only the four called, and
+`UI_META` now carries the two themes. The settings screen
+(`stride-settings.js`) keeps its own dark look in both themes.
+`tools/ui-test.sh ui` runs a fourth mode, `light`.
+
+**Treadmill gate:** switch to Light under Settings → Interface and look at
+every screen on the console (welcome, the oval, a guided path, a route map,
+the summary carousel, HIIT, the overlays); switch back to Dark and check it
+is unchanged. `python3 tools/hud_drive.py screens light` photographs the set.
 
 ---
 

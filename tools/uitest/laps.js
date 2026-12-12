@@ -1,7 +1,7 @@
 /* ===========================================================================
    The oval's lap counter, walked against the distance banner.
 
-   Loads original.html in jsdom, pushes the frames Kotlin would push for a
+   Loads hud.html in jsdom, pushes the frames Kotlin would push for a
    casual walk — no plan, so the oval is the hero — and records two things at
    every frame: the lap number on the ring, and the distance in the banner at
    the top of the screen. A walker reads those two side by side, so they must
@@ -12,7 +12,7 @@
    to miles, where a lap is labelled 0.25 MI and is 402.336 m. 963d5dc fixed
    that in stride-core by making lapMetres() follow the unit setting — but it
    follows stride-core's own copy of the setting, which only adapt() updates,
-   and original.html never calls adapt(): it reads the raw frame. So on this
+   and hud.html never calls adapt(): it reads the raw frame. So on this
    interface the ring stayed metric while the banner was imperial, 2.34 m
    early every lap, and the walker saw lap 12 at a banner of 2.98 MI.
 
@@ -39,8 +39,8 @@ function fakeCtx() {
 
 function load() {
   const errors = [];
-  return JSDOM.fromFile(UI + 'original.html', {
-    url: 'file://' + UI + 'original.html',
+  return JSDOM.fromFile(UI + 'hud.html', {
+    url: 'file://' + UI + 'hud.html',
     runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true,
     beforeParse(w) {
       w.HTMLCanvasElement.prototype.getContext = fakeCtx;

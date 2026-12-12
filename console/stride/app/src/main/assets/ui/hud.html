@@ -4,13 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1280,height=800,initial-scale=1">
 <title>STRIDE</title>
+<!-- Which palette, decided before the first paint so Light never flashes Dark.
+     The bridge answers synchronously; with no bridge (a desktop browser, the
+     jsdom tests) ?theme=light asks for it instead. -->
+<script>
+(function () {
+  var ui = '';
+  try { ui = window.Stride.currentUi(); } catch (e) {}
+  if (!ui && /[?&]theme=light\b/.test(location.search)) ui = 'light';
+  if (ui === 'light') document.documentElement.className += ' light';
+})();
+</script>
 <!-- Leaflet, vendored into the APK. Loaded before this page's own styles so
      that anything here overrides it rather than the other way round: the map
      is a panel in an interface, not a web page with a map on it. -->
 <link rel="stylesheet" href="vendor/leaflet.css">
 <style>
 /* ---------------------------------------------------------------------------
-   STRIDE HUD — "Original", the interface the treadmill is actually walked on.
+   STRIDE HUD — the interface the treadmill is walked on, in two palettes:
+   Dark (the default) and Light. See `html.light` below.
    Target viewport is exactly 1280x800 (the console panel). Everything is
    absolutely positioned against that, so no reflow and no scrolling.
    Structure follows inspiration-UI/Nice.webp: oval track hero, speed and
@@ -59,7 +71,69 @@
   --good:#5dff9b;
   --alert:#ff5c7a;
   --track-line:#1e3068;
+  /* The same colours as triplets, for the translucent fills and washes —
+     rgba(var(--x-rgb),.16) — so a theme states each colour once rather than
+     once per alpha. */
+  --accent-rgb:57,224,255;
+  --warm-rgb:255,157,60;
+  --good-rgb:93,255,155;
+  --alert-rgb:255,92,122;
+  --dim-rgb:127,146,196;
+  --bg0-rgb:5,11,31;       /* scrims and chips over the page */
+  --bg1-rgb:10,21,51;      /* menus, the coach ribbon, the elevation readout */
+  --well-rgb:8,17,44;      /* the heart-rate band and the strip over the path */
+  --panel-rgb:22,37,90;    /* buttons, cards, rows */
+  --glow-rgb:28,58,140;    /* the lift behind the hero */
+  --danger-rgb:45,6,6;     /* the runaway overlay */
+  --shade-rgb:4,9,26;
+  --shadow-rgb:0,0,0;
+  --strong:#fff;           /* the runaway's speed, the loudest text there is */
+  --dot:#eaf0ff;           /* the walker on the oval */
+  --dot-edge:#04091c;
+  --kb-bg:#081127;
 }
+/* ---- Light ---------------------------------------------------------------
+   The same interface on white and light grey (owner, 11 Dec 2026): one
+   document, two palettes, so Dark and Light can never drift apart — every
+   layout change lands in both. `html.light` is set by the first script in
+   <head>, from Stride.currentUi(), before anything paints.
+
+   The accents are Dark's, taken down in lightness until they hold up as text
+   on white: a cyan that glows on navy disappears on paper. The ink is the
+   navy itself, so the two themes are visibly one family. */
+html.light{
+  --bg-0:#eef1f6;
+  --bg-1:#ffffff;
+  --ink:#0e1a36;
+  --ink-dim:#4f5f85;
+  --ink-faint:#8693b2;
+  --accent:#0791bd;
+  --accent-warm:#e2760a;
+  --good:#119a52;
+  --alert:#d6304f;
+  --track-line:#c7d0e2;
+  --accent-rgb:7,145,189;
+  --warm-rgb:226,118,10;
+  --good-rgb:17,154,82;
+  --alert-rgb:214,48,79;
+  --dim-rgb:79,95,133;
+  --bg0-rgb:238,241,246;
+  --bg1-rgb:255,255,255;
+  --well-rgb:255,255,255;
+  --panel-rgb:255,255,255;
+  --glow-rgb:190,218,250;
+  --danger-rgb:255,231,234;
+  --shade-rgb:30,45,80;
+  --shadow-rgb:60,75,110;
+  --strong:#7a0f22;
+  --dot:#0e1a36;
+  --dot-edge:#ffffff;
+  --kb-bg:#e3e8f1;
+}
+/* A cyan halo round a light numeral is a glow; round a dark one it is a smudge. */
+html.light .lap .n,html.light .phase .pclock,html.light .hiithero .hc{text-shadow:none}
+/* White buttons on a white panel need their edge: Dark gets it from the fill. */
+html.light button{box-shadow:0 1px 2px rgba(var(--shadow-rgb),.12)}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{
   width:1280px;height:800px;overflow:hidden;
@@ -78,7 +152,7 @@ body::before{
   content:"";position:absolute;top:0;right:0;bottom:0;left:0;
   /* Centred on the hero, which now sits at y=374 rather than y=264. */
   background:radial-gradient(ellipse 900px 520px at 50% 47%,
-    rgba(28,58,140,.55) 0%, rgba(10,21,51,.25) 45%, transparent 72%);
+    rgba(var(--glow-rgb),.55) 0%, rgba(var(--bg1-rgb),.25) 45%, transparent 72%);
   pointer-events:none;
 }
 
@@ -107,7 +181,7 @@ body::before{
   transition:color .2s,border-color .2s,background .2s;
 }
 .topbar .state[data-mode="running"]{
-  background:rgba(93,255,155,.12);color:var(--good);
+  background:rgba(var(--good-rgb),.12);color:var(--good);
 }
 .topbar .state[data-mode="ready"]{color:var(--ink-faint)}
 .topbar .state[data-mode="paused"]{color:var(--accent-warm)}
@@ -208,7 +282,7 @@ body::before{
    arrived is a flashbulb on a dark screen at six in the morning. */
 .rmapview .leaflet-container{background:var(--bg-1);font-family:inherit}
 .rmapview .leaflet-control-attribution{
-  background:rgba(5,11,31,.72);color:var(--ink-faint);
+  background:rgba(var(--bg0-rgb),.72);color:var(--ink-faint);
   font-size:11px;padding:1px 6px;box-shadow:none;
 }
 .rmapview .leaflet-control-attribution a{color:var(--ink-dim);text-decoration:none}
@@ -218,7 +292,7 @@ body::before{
   position:absolute;right:12px;top:12px;z-index:1;
   flex:none;width:auto;max-width:none;height:36px;margin:0;padding:0 16px;
   font-size:12px;letter-spacing:.18em;border-radius:18px;
-  background:rgba(5,11,31,.78);
+  background:rgba(var(--bg0-rgb),.78);
 }
 .rmapbtn.on{border-color:var(--accent);color:var(--accent)}
 
@@ -230,8 +304,8 @@ body::before{
 /* Over the path rather than beside it. The path view has no 104px to give up,
    and what the strip covers there is foreground the scene can spare. */
 .elev.over{
-  background:rgba(8,17,44,.80);
-  border-top:1px solid rgba(57,224,255,.16);
+  background:rgba(var(--well-rgb),.80);
+  border-top:1px solid rgba(var(--accent-rgb),.16);
   border-radius:0 0 14px 14px;
 }
 /* A chip, like the mode pill and the coach band, rather than a number lying
@@ -240,33 +314,32 @@ body::before{
 .ereadout{
   position:absolute;right:8px;top:4px;
   padding:3px 11px;border-radius:12px;
-  background:rgba(10,21,51,.92);border:1px solid rgba(57,224,255,.26);
+  background:rgba(var(--bg1-rgb),.92);border:1px solid rgba(var(--accent-rgb),.26);
   font-size:17px;font-weight:300;font-variant-numeric:tabular-nums;
 }
 .ereadout small{font-size:11px;color:var(--ink-dim);margin-left:3px}
 
 /* The strip's own parts. stride-route.js sets no colours at all — it draws
-   the shape and names the pieces, and each interface says what they look
-   like, because five interfaces that deliberately share no palette cannot
-   share a stylesheet. */
-.elev .el-fill{fill:rgba(57,224,255,.16)}
-.elev .el-line{stroke:rgba(127,146,196,.5);stroke-width:2}
+   the shape and names the pieces, and this page says what they look like,
+   so the strip follows the theme like everything else here. */
+.elev .el-fill{fill:rgba(var(--accent-rgb),.16)}
+.elev .el-line{stroke:rgba(var(--dim-rgb),.5);stroke-width:2}
 .elev .el-done{stroke:var(--accent);stroke-width:2.5}
-.elev .el-grid{stroke:rgba(127,146,196,.16);stroke-width:1}
+.elev .el-grid{stroke:rgba(var(--dim-rgb),.16);stroke-width:1}
 .elev .el-lbl,.elev .el-ax{
   fill:var(--ink-faint);font-size:11px;letter-spacing:.1em;
   /* Drawn with a halo, because both sets of labels sit inside the plot — 732px
      of width is all hero and none of it is going to an axis gutter — and the
      low one lands on the line on any route that starts near its lowest point. */
-  paint-order:stroke;stroke:rgba(5,11,31,.8);stroke-width:3px;
+  paint-order:stroke;stroke:rgba(var(--bg0-rgb),.8);stroke-width:3px;
   stroke-linejoin:round;
 }
-.elev .el-pins circle{fill:rgba(127,146,196,.55)}
+.elev .el-pins circle{fill:rgba(var(--dim-rgb),.55)}
 /* The line is the answer to "how far through am I", read from three feet away
    mid-stride, so it runs the full height. The dot on the curve is the answer
    to "how high up", which is a question you ask deliberately. */
 .elev .el-now{stroke:var(--accent);stroke-width:2;opacity:.5}
-.elev .el-dot{fill:var(--ink);stroke:#04091c;stroke-width:2}
+.elev .el-dot{fill:var(--ink);stroke:var(--dot-edge);stroke-width:2}
 .lap{
   position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;
   align-items:center;justify-content:center;pointer-events:none;
@@ -274,7 +347,7 @@ body::before{
 .lap .n{
   font-size:156px;font-weight:200;line-height:.9;
   font-variant-numeric:tabular-nums;
-  text-shadow:0 0 44px rgba(57,224,255,.45);
+  text-shadow:0 0 44px rgba(var(--accent-rgb),.45);
 }
 .lap .cap{
   font-size:15px;letter-spacing:.28em;text-transform:uppercase;
@@ -292,7 +365,7 @@ body::before{
 .phase .pclock{
   margin-top:24px;font-size:164px;font-weight:200;line-height:.9;
   font-variant-numeric:tabular-nums;
-  text-shadow:0 0 44px rgba(57,224,255,.35);
+  text-shadow:0 0 44px rgba(var(--accent-rgb),.35);
 }
 .phase .pnote{margin-top:20px;font-size:17px;color:var(--ink-dim)}
 /* What is coming, stated as a preview. Never live plan state: a warm-up that
@@ -386,26 +459,26 @@ button{
   flex:1;max-width:160px;height:76px;margin:0 8px;
   /* Without this the WebView waits ~300ms disambiguating a double-tap. */
   touch-action:manipulation;
-  background:rgba(22,37,90,.55);
+  background:rgba(var(--panel-rgb),.55);
   border:2px solid var(--track-line);
   border-radius:30px;
   color:var(--ink);font-size:16px;letter-spacing:.08em;
   font-family:inherit;
   transition:background .15s,border-color .15s,transform .06s;
 }
-button:active,button.down{transform:scale(.96);background:rgba(57,224,255,.28)}
+button:active,button.down{transform:scale(.96);background:rgba(var(--accent-rgb),.28)}
 button.primary{border-color:var(--accent);color:var(--accent)}
 button.stop{border-color:var(--alert);color:var(--alert)}
 /* Dim what isn't useful in the current state, so START/STOP read clearly. */
 button.muted{opacity:.4}
 button.active{
   border-color:var(--good);color:var(--good);
-  background:rgba(93,255,155,.14);opacity:1;
+  background:rgba(var(--good-rgb),.14);opacity:1;
 }
 button.pulse{animation:pulse .9s ease-out 2}
 @keyframes pulse{
-  0%{box-shadow:0 0 0 0 rgba(57,224,255,.55)}
-  100%{box-shadow:0 0 0 22px rgba(57,224,255,0)}
+  0%{box-shadow:0 0 0 0 rgba(var(--accent-rgb),.55)}
+  100%{box-shadow:0 0 0 22px rgba(var(--accent-rgb),0)}
 }
 
 /* ---- fan menu -----------------------------------------------------------
@@ -421,9 +494,9 @@ button.pulse{animation:pulse .9s ease-out 2}
    choosing a fan speed. */
 .fanmenu{
   position:absolute;left:350px;bottom:134px;width:580px;
-  background:rgba(10,21,51,.97);border:2px solid var(--track-line);
+  background:rgba(var(--bg1-rgb),.97);border:2px solid var(--track-line);
   border-radius:22px;padding:10px;display:none;z-index:45;
-  box-shadow:0 18px 50px rgba(0,0,0,.55);
+  box-shadow:0 18px 50px rgba(var(--shadow-rgb),.55);
 }
 .fanmenu.show{display:flex}
 .fanmenu button{
@@ -448,9 +521,9 @@ button.pulse{animation:pulse .9s ease-out 2}
    has already been paid for once. */
 .zonemenu{
   position:absolute;left:404px;bottom:134px;width:676px;
-  background:rgba(10,21,51,.97);border:2px solid var(--track-line);
+  background:rgba(var(--bg1-rgb),.97);border:2px solid var(--track-line);
   border-radius:22px;padding:10px;display:none;z-index:45;
-  box-shadow:0 18px 50px rgba(0,0,0,.55);
+  box-shadow:0 18px 50px rgba(var(--shadow-rgb),.55);
 }
 .zonemenu.show{display:flex}
 .zonemenu button{
@@ -471,7 +544,7 @@ button.pulse{animation:pulse .9s ease-out 2}
    the one thing a paused screen cannot afford. Not fully opaque either: the
    workout has not gone anywhere, and a faint ghost of it says so. */
 .overlay{
-  position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(5,11,31,.98);
+  position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(var(--bg0-rgb),.98);
   display:none;align-items:center;justify-content:center;flex-direction:column;
   z-index:50;
 }
@@ -490,9 +563,9 @@ button.pulse{animation:pulse .9s ease-out 2}
 #dmk h1{color:var(--alert)}
 /* Louder than the safety-key overlay on purpose: that one reports something
    already safe, this one reports a moving belt. */
-#runaway{background:rgba(45,6,6,.98)}
+#runaway{background:rgba(var(--danger-rgb),.98)}
 #runaway h1{color:var(--alert)}
-#runaway #runawaySpeed{color:#fff;font-size:26px;margin-top:18px}
+#runaway #runawaySpeed{color:var(--strong);font-size:26px;margin-top:18px}
 
 /* ---- welcome ------------------------------------------------------------ */
 .welcome{
@@ -504,13 +577,13 @@ button.pulse{animation:pulse .9s ease-out 2}
 .picks{margin-top:66px;display:flex;justify-content:center}
 .pick{
   flex:none;width:288px;height:224px;margin:0 20px;
-  background:rgba(22,37,90,.5);border:2px solid var(--track-line);
+  background:rgba(var(--panel-rgb),.5);border:2px solid var(--track-line);
   border-radius:38px;color:var(--ink);font-family:inherit;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   max-width:none;
   transition:background .15s,border-color .15s,transform .08s;
 }
-.pick:active,.pick.down{transform:scale(.97);background:rgba(57,224,255,.2)}
+.pick:active,.pick.down{transform:scale(.97);background:rgba(var(--accent-rgb),.2)}
 .pick .glyph{font-size:66px;line-height:1}
 .pick .name{margin-top:18px;font-size:26px;letter-spacing:.22em;text-transform:uppercase}
 .pick .hint{margin-top:8px;font-size:15px;color:var(--ink-faint)}
@@ -544,7 +617,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 .cards{margin-top:36px;display:flex;flex-wrap:wrap;justify-content:center;width:840px}
 .card{
   flex:none;width:178px;margin:8px;padding:22px 0;
-  background:rgba(22,37,90,.4);border:2px solid var(--track-line);border-radius:26px;
+  background:rgba(var(--panel-rgb),.4);border:2px solid var(--track-line);border-radius:26px;
   display:flex;flex-direction:column;align-items:center;
 }
 .card .k{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint)}
@@ -597,8 +670,8 @@ button.pulse{animation:pulse .9s ease-out 2}
    Chromium 83: no `inset`, no flexbox `gap` — explicit edges and margins only. */
 .coach{
   position:absolute;left:34px;right:34px;top:588px;height:80px;
-  background:rgba(10,21,51,.96);
-  border:2px solid rgba(57,224,255,.34);
+  background:rgba(var(--bg1-rgb),.96);
+  border:2px solid rgba(var(--accent-rgb),.34);
   border-left:3px solid var(--accent);
   border-radius:18px;
   z-index:40;                       /* over the fan menu, under the overlays */
@@ -610,7 +683,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 /* Tappable only while it is up, so it can never swallow a press aimed at the
    HUD underneath it. */
 .coach.show{opacity:1;transform:translateY(0);pointer-events:auto}
-.coach.down{background:rgba(22,37,90,.96)}
+.coach.down{background:rgba(var(--panel-rgb),.96)}
 .coach .who{
   position:absolute;left:26px;top:31px;
   font-size:12px;letter-spacing:.28em;text-transform:uppercase;
@@ -675,8 +748,11 @@ button.pulse{animation:pulse .9s ease-out 2}
    the legend takes 238 and the canvas the remaining 972. */
 .hrg{
   position:absolute;left:34px;right:34px;top:582px;height:94px;
-  background:rgba(8,17,44,.72);
-  border:1px solid rgba(57,224,255,.16);
+  background:rgba(var(--well-rgb),.72);
+  /* Longhands: jsdom drops a `border` shorthand with a var() in it, and
+     tools/uitest measures this box's border. Chromium takes either. */
+  border-width:1px;border-style:solid;
+  border-color:rgba(var(--accent-rgb),.16);
   border-radius:18px;
   overflow:hidden;
   display:none;
@@ -741,13 +817,13 @@ button.pulse{animation:pulse .9s ease-out 2}
 .agepick{display:flex;align-items:center;justify-content:center;margin-top:28px}
 .agebtn{flex:none;width:88px;height:96px;max-width:none;margin:0 9px;
         border-radius:18px;border:2px solid var(--track-line);
-        background:rgba(22,37,90,.55);color:var(--fg);font-size:38px;font-weight:300}
+        background:rgba(var(--panel-rgb),.55);color:var(--fg);font-size:38px;font-weight:300}
 /* One box, two lines, and a height that fits both: 64px of number on a 1.0
    line-height, then a 17px caption. Stated rather than left to the content,
    so a longer word in the caption can never push the border down again. */
 .ageval{flex:none;width:250px;height:96px;max-width:none;margin:0 9px;padding:0;
         border-radius:18px;border:2px solid var(--track-line);
-        background:rgba(22,37,90,.55);color:var(--fg);overflow:hidden}
+        background:rgba(var(--panel-rgb),.55);color:var(--fg);overflow:hidden}
 .ageval b{display:block;height:64px;line-height:64px;
           font-size:56px;font-weight:200;letter-spacing:-1px}
 .ageval i{display:block;height:20px;line-height:20px;font-style:normal;
@@ -764,7 +840,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 .agechips button{flex:none;width:104px;height:64px;max-width:none;margin:4px;
                  border-radius:20px;font-size:21px}
 .agechips button.on{border-color:var(--accent);color:var(--accent);
-                    background:rgba(57,224,255,.14)}
+                    background:rgba(var(--accent-rgb),.14)}
 .ageskip{display:block;width:160px;height:64px;max-width:none;
          margin:30px auto 0;border-radius:20px;
          background:transparent;border:2px solid var(--track-line);color:var(--dim)}
@@ -773,16 +849,16 @@ button.pulse{animation:pulse .9s ease-out 2}
   flex:none;width:112px;height:64px;margin:0 7px;max-width:none;
   border-radius:20px;font-size:19px;
 }
-.chip.on{border-color:var(--accent);color:var(--accent);background:rgba(57,224,255,.14)}
+.chip.on{border-color:var(--accent);color:var(--accent);background:rgba(var(--accent-rgb),.14)}
 .plans{margin-top:30px;display:flex;justify-content:center}
 .plan{
   position:relative;
   flex:none;width:250px;margin:0 11px;padding:22px 16px 18px;max-width:none;height:auto;
-  background:rgba(22,37,90,.5);border:2px solid var(--track-line);border-radius:30px;
+  background:rgba(var(--panel-rgb),.5);border:2px solid var(--track-line);border-radius:30px;
   color:var(--ink);font-family:inherit;display:block;text-align:center;
 }
-.plan:active,.plan.down{transform:scale(.97);background:rgba(57,224,255,.2)}
-.plan.on{border-color:var(--accent);background:rgba(57,224,255,.14)}
+.plan:active,.plan.down{transform:scale(.97);background:rgba(var(--accent-rgb),.2)}
+.plan.on{border-color:var(--accent);background:rgba(var(--accent-rgb),.14)}
 .plan .pn{font-size:22px;letter-spacing:.14em;text-transform:uppercase}
 .plan .pb{margin-top:7px;font-size:14px;color:var(--ink-faint);min-height:34px}
 .plan canvas{display:block;margin:6px auto 0}
@@ -794,11 +870,11 @@ button.pulse{animation:pulse .9s ease-out 2}
   border:2px solid var(--track-line);border-radius:26px;
 }
 .plan .loop svg{position:absolute;left:12px;top:12px;width:28px;height:28px;fill:var(--ink-faint)}
-.plan .loop.on{border-color:var(--accent);background:rgba(57,224,255,.16)}
+.plan .loop.on{border-color:var(--accent);background:rgba(var(--accent-rgb),.16)}
 .plan .loop.on svg{fill:var(--accent)}
 /* The name gets out from under it rather than running beneath it. This card is
-   ordinary flow, unlike the other four interfaces, so a second line pushes the
-   rest down instead of landing on it — the padding is all it needs. */
+   ordinary flow, so a second line pushes the rest down instead of landing on
+   it — the padding is all it needs. */
 .plan.route .pn{padding:0 50px;font-size:18px;letter-spacing:.06em;line-height:1.25}
 .tgtkinds{margin-top:34px;display:flex;justify-content:center}
 .tgtkinds .chip{width:170px;height:72px;font-size:20px;letter-spacing:.12em;text-transform:uppercase}
@@ -808,12 +884,12 @@ button.pulse{animation:pulse .9s ease-out 2}
 .tgtedit{display:flex;align-items:center;justify-content:center;margin-top:40px;height:110px}
 .tgtval{flex:none;width:300px;height:104px;max-width:none;margin:0 9px;padding:0;
         border-radius:18px;border:2px solid var(--track-line);
-        background:rgba(22,37,90,.55);color:var(--fg);
+        background:rgba(var(--panel-rgb),.55);color:var(--fg);
         font-size:72px;font-weight:200;line-height:100px;text-align:center;
         font-variant-numeric:tabular-nums;letter-spacing:-1px}
 .tgtunit{flex:none;width:120px;height:104px;max-width:none;margin:0 9px;
          border-radius:18px;border:2px solid var(--accent);color:var(--accent);
-         background:rgba(57,224,255,.10);font-size:28px;letter-spacing:.12em}
+         background:rgba(var(--accent-rgb),.10);font-size:28px;letter-spacing:.12em}
 .tgtnote{margin-top:22px;height:28px;font-size:19px;font-weight:300;color:var(--dim)}
 .back{
   position:absolute;left:38px;bottom:40px;width:150px;height:60px;max-width:none;
@@ -828,25 +904,9 @@ button.pulse{animation:pulse .9s ease-out 2}
 .gear{
   position:absolute;right:38px;bottom:40px;width:150px;height:60px;max-width:none;
   font-size:14px;letter-spacing:.16em;color:var(--ink-faint);
-  border-color:rgba(22,37,90,.8);background:rgba(22,37,90,.3);
+  border-color:rgba(var(--panel-rgb),.8);background:rgba(var(--panel-rgb),.3);
 }
 
-#settings{justify-content:flex-start;padding-top:78px}
-#settings h1{font-size:42px}
-#settings p{margin-top:10px}
-.uis{margin-top:44px;display:flex;justify-content:center}
-.uicard{
-  flex:none;width:206px;margin:0 9px;padding:14px 14px 20px;max-width:none;height:auto;
-  background:rgba(22,37,90,.4);border:2px solid var(--track-line);border-radius:24px;
-  color:var(--ink);font-family:inherit;display:block;text-align:center;
-}
-.uicard:active,.uicard.down{transform:scale(.97);background:rgba(57,224,255,.2)}
-/* The one you are looking at. Not a hover state — this panel has no pointer. */
-.uicard.on{border-color:var(--accent);background:rgba(57,224,255,.14)}
-.uicard.soon{opacity:.34}
-.uicard svg{display:block;width:178px;height:111px;border-radius:10px}
-.uicard .un{margin-top:14px;font-size:18px;letter-spacing:.18em;text-transform:uppercase}
-.uicard .ub{margin-top:6px;font-size:13px;color:var(--ink-faint);line-height:1.35;min-height:36px}
 
 .pick.who{width:212px;height:210px;margin:0 12px}
 .pick.who .initial{
@@ -897,9 +957,9 @@ button.pulse{animation:pulse .9s ease-out 2}
        -webkit-overflow-scrolling:touch;text-align:left}
 .hrow{position:relative;display:flex;align-items:center;height:92px;margin:0 0 10px;
       padding:0 18px 0 26px;border-radius:24px;border:2px solid var(--track-line);
-      background:rgba(22,37,90,.5)}
-.hrow.on{border-color:var(--accent);background:rgba(57,224,255,.14)}
-.hrow.down{background:rgba(57,224,255,.2)}
+      background:rgba(var(--panel-rgb),.5)}
+.hrow.on{border-color:var(--accent);background:rgba(var(--accent-rgb),.14)}
+.hrow.down{background:rgba(var(--accent-rgb),.2)}
 .hrow.new{justify-content:center;color:var(--accent);font-size:20px;letter-spacing:.18em;
           border-style:dashed}
 .hrow .hinfo{flex:1;min-width:0}
@@ -911,9 +971,9 @@ button.pulse{animation:pulse .9s ease-out 2}
 .hpill{flex:none;width:118px;height:56px;max-width:none;margin:0 0 0 10px;padding:0;
        border-radius:18px;font-size:14px;letter-spacing:.12em;position:relative;overflow:hidden}
 .hpill.wide{width:160px}
-.hpill .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,92,122,.35)}
+.hpill .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(var(--alert-rgb),.35)}
 .hpill span{position:relative}
-.hpill.del{border-color:rgba(255,92,122,.5);color:var(--alert)}
+.hpill.del{border-color:rgba(var(--alert-rgb),.5);color:var(--alert)}
 
 .hed{position:absolute;top:0;right:0;bottom:0;left:0;z-index:60;display:none;
      background:var(--bg-0)}
@@ -934,11 +994,11 @@ button.pulse{animation:pulse .9s ease-out 2}
 .hedfoot{position:absolute;left:30px;right:30px;bottom:18px;height:76px;display:flex;justify-content:center}
 .hedfoot button{flex:none;width:200px;height:72px;max-width:none;margin:0 8px;border-radius:24px;
                 font-size:16px;letter-spacing:.14em}
-.hedfoot button.go{border-color:var(--accent);color:var(--accent);background:rgba(57,224,255,.12)}
+.hedfoot button.go{border-color:var(--accent);color:var(--accent);background:rgba(var(--accent-rgb),.12)}
 .hrw{position:relative;display:flex;align-items:center;height:68px;margin:0 0 8px;padding:0 8px;
-     border-radius:18px;border:2px solid var(--track-line);background:rgba(22,37,90,.55)}
-.hrw.sel{border-color:var(--accent);background:rgba(57,224,255,.16)}
-.hrw.lift,.hgrp.lift{z-index:5;opacity:.88;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+     border-radius:18px;border:2px solid var(--track-line);background:rgba(var(--panel-rgb),.55)}
+.hrw.sel{border-color:var(--accent);background:rgba(var(--accent-rgb),.16)}
+.hrw.lift,.hgrp.lift{z-index:5;opacity:.88;box-shadow:0 10px 30px rgba(var(--shadow-rgb),.6)}
 .hgrp .hrw{margin-left:40px}
 .hgrip{flex:none;width:56px;height:60px;line-height:60px;text-align:center;font-size:28px;
        color:var(--ink-dim);touch-action:none}
@@ -951,10 +1011,10 @@ button.pulse{animation:pulse .9s ease-out 2}
 .hsm{flex:none;width:58px;height:52px;max-width:none;margin:0 0 0 8px;padding:0;border-radius:14px;font-size:20px}
 .hsm.txt{width:96px;font-size:13px;letter-spacing:.12em}
 .hgrp{position:relative;margin:0 0 8px;padding:8px 8px 4px;border-radius:22px;
-      border:2px solid rgba(255,157,60,.45);background:rgba(255,157,60,.05)}
+      border:2px solid rgba(var(--warm-rgb),.45);background:rgba(var(--warm-rgb),.05)}
 .hgh{display:flex;align-items:center;height:64px;margin-bottom:8px}
 .hgh .gname{flex:1;max-width:none;height:56px;margin:0 8px 0 0;border-radius:16px;font-size:20px;
-            text-align:left;padding:0 18px;color:var(--accent-warm);border-color:rgba(255,157,60,.4);
+            text-align:left;padding:0 18px;color:var(--accent-warm);border-color:rgba(var(--warm-rgb),.4);
             white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hgh .gk{flex:none;font-size:13px;letter-spacing:.2em;color:var(--ink-dim);margin:0 10px 0 6px}
 .hgh .gr{flex:none;width:54px;text-align:center;font-size:30px;font-weight:300;font-variant-numeric:tabular-nums}
@@ -963,7 +1023,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 .hdrop{position:absolute;left:30px;right:30px;height:4px;border-radius:2px;background:var(--accent);
        z-index:8;display:none;pointer-events:none;box-shadow:0 0 12px var(--accent)}
 
-.hph{position:absolute;top:0;right:0;bottom:0;left:0;z-index:70;display:none;background:rgba(5,11,31,.94)}
+.hph{position:absolute;top:0;right:0;bottom:0;left:0;z-index:70;display:none;background:rgba(var(--bg0-rgb),.94)}
 .hph.on{display:block}
 .hphbox{position:absolute;left:110px;right:110px;top:40px;height:690px;border-radius:30px;
         border:2px solid var(--track-line);background:var(--bg-1);padding:26px 40px}
@@ -979,19 +1039,19 @@ button.pulse{animation:pulse .9s ease-out 2}
 .hphcell .row{display:flex;align-items:center;justify-content:center;margin-top:10px;height:104px}
 .hphcell .v{flex:none;width:230px;height:96px;line-height:96px;font-size:58px;font-weight:200;
             font-variant-numeric:tabular-nums;border-radius:18px;border:2px solid var(--track-line);
-            background:rgba(22,37,90,.55)}
+            background:rgba(var(--panel-rgb),.55)}
 .hphcell .v small{font-size:20px;color:var(--ink-dim);margin-left:6px}
 .hphbtns{position:absolute;left:40px;right:40px;bottom:24px;height:76px;display:flex;justify-content:center}
 .hphbtns button{flex:none;width:210px;height:72px;max-width:none;margin:0 10px;border-radius:24px;
                 font-size:16px;letter-spacing:.14em}
-.hphbtns button.go{border-color:var(--accent);color:var(--accent);background:rgba(57,224,255,.12)}
-.hphbtns button.del{border-color:rgba(255,92,122,.5);color:var(--alert)}
+.hphbtns button.go{border-color:var(--accent);color:var(--accent);background:rgba(var(--accent-rgb),.12)}
+.hphbtns button.del{border-color:rgba(var(--alert-rgb),.5);color:var(--alert)}
 
 .hkb{position:absolute;left:0;right:0;bottom:0;z-index:90;display:none;
-     background:#081127;border-top:2px solid var(--track-line);padding:16px 20px 20px}
+     background:var(--kb-bg);border-top:2px solid var(--track-line);padding:16px 20px 20px}
 .hkb.on{display:block}
 .hkb .peek{display:flex;align-items:center;margin:0 6px 14px;height:58px;padding:0 18px;
-           border-radius:14px;background:rgba(5,11,31,.8);border:2px solid var(--accent);overflow:hidden}
+           border-radius:14px;background:rgba(var(--bg0-rgb),.8);border:2px solid var(--accent);overflow:hidden}
 .hkb .peek .l{flex:none;margin-right:14px;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint)}
 .hkb .peek .v{font-size:24px;font-weight:300;white-space:nowrap;overflow:hidden}
 .hkb .peek .v i{font-style:normal;color:var(--accent)}
@@ -1000,7 +1060,7 @@ button.pulse{animation:pulse .9s ease-out 2}
                font-size:22px;font-weight:300}
 .hkb .r button.w{min-width:150px;font-size:15px;letter-spacing:.1em}
 .hkb .r button.sp{min-width:330px}
-.hkb .r button.go{border-color:var(--accent);color:var(--accent);background:rgba(57,224,255,.16)}
+.hkb .r button.go{border-color:var(--accent);color:var(--accent);background:rgba(var(--accent-rgb),.16)}
 
 /* The HUD's HIIT hero: the phase counting down, what it is, what is next. */
 .hiithero{position:absolute;left:274px;top:172px;width:732px;height:404px;display:none;
@@ -1010,17 +1070,17 @@ button.pulse{animation:pulse .9s ease-out 2}
               color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hiithero .hm{height:22px;font-size:15px;letter-spacing:.08em;color:var(--ink-dim)}
 .hiithero .hc{margin-top:4px;height:150px;font-size:150px;font-weight:200;line-height:150px;
-              font-variant-numeric:tabular-nums;text-shadow:0 0 44px rgba(57,224,255,.35)}
+              font-variant-numeric:tabular-nums;text-shadow:0 0 44px rgba(var(--accent-rgb),.35)}
 .hiithero .hw{height:32px;font-size:24px;font-weight:300}
 .hiithero .hg{height:28px;margin-top:2px;font-size:19px;color:var(--accent-warm)}
 .hiithero .hb{width:520px;height:6px;margin:10px auto 0;border-radius:3px;background:var(--track-line);overflow:hidden}
 .hiithero .hb i{display:block;height:6px;width:0;background:var(--accent);border-radius:3px}
 .hiithero .hx{width:640px;height:62px;margin:14px auto 0;border-radius:20px;
-              border:2px solid var(--track-line);background:rgba(22,37,90,.55);
+              border:2px solid var(--track-line);background:rgba(var(--panel-rgb),.55);
               font-size:23px;line-height:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
               padding:0 20px}
 .hiithero .hx b{font-size:14px;letter-spacing:.24em;color:var(--ink-dim);font-weight:400;margin-right:12px}
-.hiithero .hx.soon{border-color:var(--accent-warm);color:var(--accent-warm);background:rgba(255,157,60,.14)}
+.hiithero .hx.soon{border-color:var(--accent-warm);color:var(--accent-warm);background:rgba(var(--warm-rgb),.14)}
 /* The coach's closing line on the summary. */
 .sumcoach{margin-top:14px;max-width:820px;font-size:21px;font-weight:300;line-height:1.45;color:var(--accent);opacity:.92}
 </style>
@@ -1265,9 +1325,9 @@ button.pulse{animation:pulse .9s ease-out 2}
     <svg viewBox="0 0 732 404" width="732" height="404">
       <defs>
         <linearGradient id="prog" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%"  stop-color="#5dff9b"/>
-          <stop offset="55%" stop-color="#39e0ff"/>
-          <stop offset="100%" stop-color="#ff9d3c"/>
+          <stop offset="0%"  style="stop-color:var(--good)"/>
+          <stop offset="55%" style="stop-color:var(--accent)"/>
+          <stop offset="100%" style="stop-color:var(--accent-warm)"/>
         </linearGradient>
         <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
           <feGaussianBlur stdDeviation="7" result="b"/>
@@ -1279,7 +1339,7 @@ button.pulse{animation:pulse .9s ease-out 2}
       <!-- The lap just finished, being erased from behind by the new one, so
            the ring stays whole and the dot never stops to wait for a redraw. -->
       <path id="tail"
-            fill="none" stroke="rgba(57,224,255,.22)" stroke-width="6"
+            fill="none" style="stroke:rgba(var(--accent-rgb),.22)" stroke-width="6"
             stroke-linecap="round"
             pathLength="1000" stroke-dasharray="0 1000"/>
       <!-- lap progress -->
@@ -1288,7 +1348,7 @@ button.pulse{animation:pulse .9s ease-out 2}
             stroke-linecap="round" filter="url(#glow)"
             pathLength="1000" stroke-dasharray="0 1000"/>
       <line id="startTick" stroke="var(--ink-dim)" stroke-width="2"/>
-      <circle id="dot" cx="0" cy="0" r="9" fill="#eaf0ff" filter="url(#glow)"/>
+      <circle id="dot" cx="0" cy="0" r="9" style="fill:var(--dot)" filter="url(#glow)"/>
     </svg>
     <div class="lap">
       <div class="n" id="lap">0</div>
@@ -1298,8 +1358,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 
   <!-- The walk's heart rate so far, coloured by zone, in the band the coach
        and the fan menu both overlay. Drawn by STRIDE.hrGraph from the trace
-       Kotlin keeps — see Bridge.hrTrace — so the four other interfaces get
-       the same line for the price of a canvas. Hidden outright when the
+       Kotlin keeps — see Bridge.hrTrace. Hidden outright when the
        walker has no age: no zones, no graph, and the numbers above it still
        say everything they always did. -->
   <div class="hrg" id="hrg">
@@ -1417,15 +1476,6 @@ button.pulse{animation:pulse .9s ease-out 2}
   </div>
 </div>
 
-<!-- Settings > UI. Five documents, one narrow contract; Kotlin picks the asset
-     and reloads. Only the ones actually in this build are offered. -->
-<div class="overlay" id="settings">
-  <h1>Interface</h1>
-  <p>Five ways to walk. The treadmill behaves identically in all of them.</p>
-  <div class="uis" id="uis"></div>
-  <div class="row"><button class="primary" id="btnUiClose">CLOSE</button></div>
-</div>
-
 <!-- Sits above every screen. The hardware has already cut the belt by the time
      this appears; the overlay exists to explain why nothing is responding. -->
 <div class="overlay" id="dmk">
@@ -1470,6 +1520,35 @@ button.pulse{animation:pulse .9s ease-out 2}
 
    Touch handling, the track maths and the formatters all live in the core —
    see the header there for why. This file owns the look and nothing else. */
+/* The colours the canvases draw with, per theme. Canvas cannot read a CSS
+   variable, so the Dark set here is the literal values this file drew with
+   before Light existed, and the Light set is the same scene by day: far
+   ridges paler than near ones, the earth a cool grey, the walker a navy dot
+   in a cyan halo rather than a white one. Keep the two in step with the
+   `:root` / `html.light` blocks at the top. */
+const LIGHT = /(^| )light( |$)/.test(document.documentElement.className);
+const PAL = LIGHT ? {
+  accent: '#0791bd', accentRgb: '7,145,189', warmRgb: '226,118,10',
+  sparkFill: 'rgba(7,145,189,.20)',
+  barHot: 'rgba(226,118,10,.85)', barCool: 'rgba(7,145,189,.55)',
+  mapAhead: '#d6304f',
+  ridgeFar: ['#d3dae8', '#e0e6f0'], ridgeNear: ['#c5cfe2', '#d6deeb', '#e6ebf4'],
+  pines: 'rgba(140,160,198,.6)',
+  soil: ['rgba(168,184,214,.85)', 'rgba(196,208,230,.6)', 'rgba(220,228,242,0)'],
+  lip: 'rgba(79,95,150,.40)', level: 'rgba(79,95,133,.35)',
+  contact: 'rgba(30,45,80,.22)', haloRgb: '7,145,189', dot: '#0e1a36'
+} : {
+  accent: '#39e0ff', accentRgb: '57,224,255', warmRgb: '255,157,60',
+  sparkFill: 'rgba(57,224,255,.22)',
+  barHot: 'rgba(255,157,60,.85)', barCool: 'rgba(57,224,255,.55)',
+  mapAhead: '#e2564a',
+  ridgeFar: ['#0d1836', '#121f45'], ridgeNear: ['#111f45', '#16285a', '#1c3269'],
+  pines: 'rgba(22,40,92,.6)',
+  soil: ['rgba(23,42,96,.92)', 'rgba(17,32,74,.62)', 'rgba(12,24,56,0)'],
+  lip: 'rgba(90,120,200,.34)', level: 'rgba(127,146,196,.30)',
+  contact: 'rgba(4,9,26,.55)', haloRgb: '234,240,255', dot: '#eaf0ff'
+};
+
 const standalone = STRIDE.stub();
 
 /* The coach's suggested pace, so tapping it can take it. */
@@ -1534,29 +1613,6 @@ function buildPeople(){
     tap(s, () => STRIDE_SETTINGS.open());
     box.appendChild(s);
   }
-}
-
-/* --- Settings > UI -------------------------------------------------------
-   Kotlin owns the choice and reloads the WebView; this screen just shows the
-   five and taps `setUi`. Anything in the list but not in the APK is drawn
-   greyed and does nothing, so the shape of what is coming is visible without
-   offering a blank page. */
-function buildUis(){
-  const box = $('uis');
-  const here = STRIDE.currentUi();
-  const built = STRIDE.uiList();
-  box.innerHTML = '';
-  STRIDE.UI_META.forEach(u => {
-    const ready = built.indexOf(u.id) >= 0;
-    const b = document.createElement('button');
-    b.className = 'uicard' + (u.id === here ? ' on' : '') + (ready ? '' : ' soon');
-    b.innerHTML =
-      '<svg viewBox="0 0 160 100">' + u.sketch + '</svg>' +
-      '<div class="un">' + u.name + '</div>' +
-      '<div class="ub">' + (ready ? u.blurb : 'not in this build yet') + '</div>';
-    if (ready && u.id !== here) tap(b, () => Stride.setUi(u.id));
-    box.appendChild(b);
-  });
 }
 
 const TEMPLATES = [
@@ -1626,14 +1682,14 @@ function sparkline(cv, pts){
   pts.forEach((v,i) => c.lineTo(i/(pts.length-1)*w, y(v)));
   c.lineTo(w, h);
   c.closePath();
-  c.fillStyle = 'rgba(57,224,255,.22)';
+  c.fillStyle = PAL.sparkFill;
   c.fill();
   c.beginPath();
   pts.forEach((v,i) => {
     const px = i/(pts.length-1)*w, py = y(v);
     i ? c.lineTo(px,py) : c.moveTo(px,py);
   });
-  c.strokeStyle = '#39e0ff'; c.lineWidth = 2; c.stroke();
+  c.strokeStyle = PAL.accent; c.lineWidth = 2; c.stroke();
 }
 
 function buildGuidedStep(){
@@ -1972,7 +2028,7 @@ function hiitBars(cv, w){
   let x = 0;
   flat.forEach(p => {
     const bw = p.sec / total * W, bh = Math.max(3, p.kph / top * (H - 4));
-    c.fillStyle = p.kph >= top * 0.75 ? 'rgba(255,157,60,.85)' : 'rgba(57,224,255,.55)';
+    c.fillStyle = p.kph >= top * 0.75 ? PAL.barHot : PAL.barCool;
     c.fillRect(x, H - bh, Math.max(1, bw - 1), bh);
     x += bw;
   });
@@ -2562,16 +2618,13 @@ tap($('btnBegin'), () => armWalk(() => {
   if (planMode === 'routes') { if (chosenRoute) Stride.chooseRoute(chosenRoute, chosenLoop); }
   else Stride.chooseGuided(chosenShape, chosenMinutes);
 }));
-/* The settings screen is shared by all five interfaces — see
-   stride-settings.js. This document keeps the button and nothing else;
-   eight sections of real configuration maintained in five places is how
-   the copy nobody opens stops matching the store. */
+/* The settings screen lives in stride-settings.js, which brings its own
+   look. This document keeps the button and nothing else. */
 tap($('btnSettings'), () => STRIDE_SETTINGS.open());
 /* Somebody may have just added themselves. The picker is cheap to rebuild and
    stale is the one thing it must not be — a name it shows that Settings does
    not have is a walker with no coaching and no history. */
 document.addEventListener('stride-settings-closed', buildPeople);
-if ($('btnUiClose')) tap($('btnUiClose'), () => STRIDE_SETTINGS.close());
 
 /* The leftmost button changes job with the phase. Choosing a workout is what
    starts it now, so there is no START — this slot is skip / pause / resume. */
@@ -2712,8 +2765,7 @@ function showScreen(mode){
   /* The ribbon lives in the HUD's own band and belongs to the walk. It is
      outside the screens so a line can land on any of them, which meant a line
      still up when the belt stopped stayed up — over the summary's cards, at
-     y=588, where nothing had made room for it. The other four interfaces
-     already dropped it on the way out of the live screen; this one did not. */
+     y=588, where nothing had made room for it. */
   if (target !== 'screenHud'){
     clearTimeout(coachTimer);
     $('coach').classList.remove('show');
@@ -3020,7 +3072,7 @@ function ensureMap(){
     tileUrl: tileUrl || undefined,
     attribution: tileAttribution,
     followZoom: 16,
-    colours: { ahead: '#e2564a', done: '#39e0ff' }
+    colours: { ahead: PAL.mapAhead, done: PAL.accent }
   });
   if (!routeMap) return;
   routeMap.setRoute(routeGeom);
@@ -3199,9 +3251,9 @@ function drawPath(s, along){
 
   /* Background, furthest and slowest first. Kept dim: this is scenery, and the
      numbers around it are what someone is actually reading. */
-  ridge(done * 1.1, PH * 0.40, 122, 118, '#0d1836', '#121f45', null, vanishX, 210);
-  ridge(done * 2.2, PH * 0.50, 96,  92, '#111f45', '#16285a', '#1c3269', vanishX, 170);
-  pines(done * 5.5, PH * 0.60, 34, 150, 'rgba(22,40,92,.6)', pts);
+  ridge(done * 1.1, PH * 0.40, 122, 118, PAL.ridgeFar[0], PAL.ridgeFar[1], null, vanishX, 210);
+  ridge(done * 2.2, PH * 0.50, 96,  92, PAL.ridgeNear[0], PAL.ridgeNear[1], PAL.ridgeNear[2], vanishX, 170);
+  pines(done * 5.5, PH * 0.60, 34, 150, PAL.pines, pts);
 
   /* Erase the scenery back towards the canvas edges, so it dissolves into the
      page instead of ending on the hard rectangle of the canvas bounds. Done as
@@ -3262,9 +3314,9 @@ function drawPath(s, along){
   }
   pctx.closePath();
   const soil = pctx.createLinearGradient(X0, Y0 + 30, X0 + SPAN * CT, Y0 - SPAN * ST);
-  soil.addColorStop(0,    'rgba(23,42,96,.92)');
-  soil.addColorStop(0.45, 'rgba(17,32,74,.62)');
-  soil.addColorStop(1,    'rgba(12,24,56,0)');
+  soil.addColorStop(0,    PAL.soil[0]);
+  soil.addColorStop(0.45, PAL.soil[1]);
+  soil.addColorStop(1,    PAL.soil[2]);
   pctx.fillStyle = soil;
   pctx.fill();
 
@@ -3275,7 +3327,7 @@ function drawPath(s, along){
   pctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < n; i++) pctx.lineTo(pts[i].x, pts[i].y);
   pctx.lineWidth = 1.5;
-  pctx.strokeStyle = 'rgba(90,120,200,.34)';
+  pctx.strokeStyle = PAL.lip;
   pctx.stroke();
 
   pctx.beginPath();
@@ -3283,7 +3335,7 @@ function drawPath(s, along){
   for (let i = 1; i < flatPts.length; i++) pctx.lineTo(flatPts[i].x, flatPts[i].y);
   pctx.setLineDash([5, 9]);
   pctx.lineWidth = 1.5;
-  pctx.strokeStyle = 'rgba(127,146,196,.30)';
+  pctx.strokeStyle = PAL.level;
   pctx.stroke();
   pctx.setLineDash([]);
 
@@ -3295,8 +3347,8 @@ function drawPath(s, along){
   for (let i = n - 1; i >= 0; i--) pctx.lineTo(pts[i].x + pts[i].hw * ST, pts[i].y + pts[i].hw * CT);
   pctx.closePath();
   const wash = pctx.createLinearGradient(X0, Y0, X0 + SPAN * CT, Y0 - SPAN * ST);
-  wash.addColorStop(0, 'rgba(57,224,255,.18)');
-  wash.addColorStop(1, 'rgba(57,224,255,0)');
+  wash.addColorStop(0, 'rgba(' + PAL.accentRgb + ',.18)');
+  wash.addColorStop(1, 'rgba(' + PAL.accentRgb + ',0)');
   pctx.fillStyle = wash;
   pctx.fill();
 
@@ -3314,7 +3366,7 @@ function drawPath(s, along){
       pctx.moveTo(pts[i - 1].x, pts[i - 1].y);
       pctx.lineTo(pts[i].x, pts[i].y);
       pctx.lineWidth = w * mult;
-      pctx.strokeStyle = 'rgba(57,224,255,' + (alpha * fade).toFixed(3) + ')';
+      pctx.strokeStyle = 'rgba(' + PAL.accentRgb + ',' + (alpha * fade).toFixed(3) + ')';
       pctx.stroke();
     }
   }
@@ -3331,7 +3383,7 @@ function drawPath(s, along){
       const fade = Math.max(0, 1 - Math.pow(u / SEE_AHEAD, 0.75));
       pctx.beginPath();
       pctx.arc(g.x, g.y, Math.max(3, 9 * g.p), 0, Math.PI * 2);
-      pctx.fillStyle = 'rgba(255,157,60,' + (0.7 * fade).toFixed(3) + ')';
+      pctx.fillStyle = 'rgba(' + PAL.warmRgb + ',' + (0.7 * fade).toFixed(3) + ')';
       pctx.fill();
     }
   }
@@ -3345,7 +3397,7 @@ function drawPath(s, along){
   pctx.scale(1, 0.34);
   pctx.beginPath();
   pctx.arc(0, 0, 20, 0, Math.PI * 2);
-  pctx.fillStyle = 'rgba(4,9,26,.55)';
+  pctx.fillStyle = PAL.contact;
   pctx.fill();
   pctx.restore();
 
@@ -3353,12 +3405,12 @@ function drawPath(s, along){
   for (let i = 0; i < HALO.length; i++){
     pctx.beginPath();
     pctx.arc(me.x, me.y, HALO[i][0], 0, Math.PI * 2);
-    pctx.fillStyle = 'rgba(234,240,255,' + HALO[i][1] + ')';
+    pctx.fillStyle = 'rgba(' + PAL.haloRgb + ',' + HALO[i][1] + ')';
     pctx.fill();
   }
   pctx.beginPath();
   pctx.arc(me.x, me.y, 8, 0, Math.PI * 2);
-  pctx.fillStyle = '#eaf0ff';
+  pctx.fillStyle = PAL.dot;
   pctx.fill();
 }
 
@@ -3494,9 +3546,8 @@ let hrDrawnAt = -1, hrAssumed = false;
    wasted work, and this is three text nodes and a class. Whether the
    treadmill is steering itself is not a thing to show a second late.
 
-   Nothing here decides anything. The words come from STRIDE.zoneAutoNote so
-   that the four interfaces ported in Phase 6 say the same ones, and the
-   state comes off the frame so the page and Kotlin cannot disagree about who
+   Nothing here decides anything. The words come from STRIDE.zoneAutoNote, and
+   the state comes off the frame so the page and Kotlin cannot disagree about who
    has the belt. */
 function renderZoneAuto(s, zoned){
   const note = STRIDE.zoneAutoNote(s);
@@ -4092,7 +4143,7 @@ function renderHeart(r){
   if (zoned && hasBeat){
     const cv = $('hvCanvas');
     const g = STRIDE.hrGraph(cv, trace, { floors: floors, bands: true, minSpan: 0,
-                                          span: end, head: false, pace: true });
+                                          span: end, head: false, pace: { colour: PAL.accent } });
     out.graph = g;
     const H = cv.height, P = g.pad;
     const y = (v, lo, hi) => P + (1 - (v - lo) / (hi - lo)) * (H - 2 * P);

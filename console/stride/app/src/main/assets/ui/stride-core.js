@@ -1,11 +1,9 @@
 /* ===========================================================================
    STRIDE core — the part every UI shares.
 
-   The console runs one HTML document at a time (see MainActivity: the chosen
-   UI is loaded into the WebView by asset name). Each document owns its whole
-   look — its own DOM, its own CSS, no shared stylesheet, because a shared
-   stylesheet is how five deliberately different interfaces start leaking into
-   each other. What they *do* share is everything that is not a look:
+   The console runs one HTML document, hud.html, in a Dark or a Light palette
+   (see MainActivity). The page owns its whole look — its DOM and its CSS.
+   What lives here is everything that is not a look:
 
      * the 400 m track maths, which is fiddly and easy to get subtly wrong;
      * the state contract, so one Kotlin snapshot reads the same everywhere;
@@ -735,8 +733,8 @@ function adapt(raw) {
                 secondsLeft: raw.segmentLeft || 0,
                 leftIsDistance: !!raw.segmentLeftIsDistance,
                 /* Preformatted, because a route measures the stretch you are on
-                   in metres and a template measures it in seconds, and five UIs
-                   each writing that conditional is five places to get it wrong.
+                   in metres and a template measures it in seconds, and that
+                   conditional belongs in one place.
                    The first route walked rendered a 275 m opening stretch as
                    "4:35 left" — the number was the distance, read as a clock. */
                 leftLabel: raw.segmentLeftIsDistance
@@ -818,9 +816,8 @@ function adapt(raw) {
        them the one thing that always works: the physical stop. */
     runaway:  { active: (raw.runawayKph || 0) > 0,
                 kph: raw.runawayKph || 0,
-                /* Preformatted, in whichever unit is set. Five interfaces each
-                   converting a speed is five places to get it wrong, and this
-                   is not the message to get wrong. */
+                /* Preformatted, in whichever unit is set. Converted once, here,
+                   because this is not the message to get wrong. */
                 label: spd(raw.runawayKph || 0) + ' ' + spdUnit() },
     fan:       raw.fan || 0,
 
@@ -983,12 +980,6 @@ function zoneColour(bpm, floors) {
 
 /* What the belt is doing about the target zone, in words the HUD can print.
 
-   Shared rather than written five times, because the four other interfaces
-   port this in Phase 6 and the one thing they must not disagree about is
-   whether the treadmill is steering itself. A walker who reads "holding zone
-   3" on Cluster and "you have the belt" on Ember at the same moment has been
-   told nothing.
-
    Returns { on, auto, badge, text, colour }:
 
      on      a zone is targeted at all
@@ -1102,13 +1093,13 @@ function vo2max(age, restingHr, maxOverride) {
  * render four stubs.
  *
  * Returns [] when there is nothing to show, which is the signal to fall back to
- * average and peak — see any theme's renderSummary.
+ * average and peak — see renderSummary in hud.html.
  *
  * `opts.zero` keeps zone 0 as a row, named `opts.zeroName` if given. The
- * owner asked for it on original.html's summary (11 Dec 2026), so the rows add
+ * owner asked for it on the HUD's summary (11 Dec 2026), so the rows add
  * up to the run less the seconds the strap did not read — which is the phase
  * 5 check, and is readable straight off the screen that way. Without it the
- * behaviour is as it always was; cluster.html relies on that.
+ * zone 0 is left out.
  */
 function zoneRows(zones, opts) {
   opts = opts || {};
@@ -1129,8 +1120,7 @@ function zoneRows(zones, opts) {
 /**
  * Draw a heart-rate trace, coloured by the zone it is in.
  *
- * Shared because five interfaces want the same line and the four ports in
- * Phase 6 should be thin. Canvas rather than SVG: profile() and the shape
+ * Canvas rather than SVG: profile() and the shape
  * sparklines in this project already draw to canvas, a trace is a few hundred
  * segments that change once a second, and building that many SVG nodes five
  * times a second on Chromium 51 is not a thing to find out about on a
@@ -1146,8 +1136,8 @@ function zoneRows(zones, opts) {
  * it. Drawing through a dropout invents the beats nobody measured, and the
  * shape it invents is a smooth one.
  *
- * Colours come from ZONES, which every theme shares — a glance at a zone means
- * the same thing on all five. Everything else about the look is the caller's:
+ * Colours come from ZONES, which both themes share — a glance at a zone means
+ * the same thing in either. Everything else about the look is the caller's:
  * pass `bands:false` for a bare line, `width` for the stroke, `head:false` to
  * drop the dot on the end.
  *
@@ -1444,26 +1434,6 @@ function setPlan(p) {
   return planSteps;
 }
 
-/**
- * Which of the eleven screens the live side is showing.
- *
- * Only the live screens — 01-04 are the setup flow, which the page owns before
- * Kotlin knows a walk exists, and 07/10 are overlays rather than screens.
- * Returns 'welcome' when the setup flow should be driving.
- */
-function screenFor(state) {
-  switch (state.phase) {
-    case 'warmup':   return 'warmup';                     // 08
-    case 'cooldown': return 'cooldown';
-    case 'paused':   return 'paused';                     // 09
-    case 'summary':  return 'summary';                    // 11
-    case 'active':   return state.control === 'guided'
-                            ? 'live-guided'               // 06
-                            : 'live-casual';              // 05
-    default:         return 'welcome';                    // 01-04
-  }
-}
-
 /* ===========================================================================
    3. THE SETUP FLOW — who / what / how / which
    ---------------------------------------------------------------------------
@@ -1475,9 +1445,8 @@ function screenFor(state) {
 /**
  * Who the setup flow offers, read from Settings on every call.
  *
- * This was a literal of four names — one household, in the file that all five
- * interfaces share, so fixing `original.html` alone fixed one screen out of
- * five and left Ember, Cluster, Daylight and Pacer still offering strangers.
+ * This was once a literal of four names — one household, in a file that ships
+ * to anybody.
  *
  * It matters more than it looks now that coaching and recording are per person:
  * a name offered here that Settings does not have is a walker who silently gets
@@ -1524,190 +1493,17 @@ var SHAPES = [
     points: [0, 3, 5.5, 4.5, 7.5, 11, 6, 2.5, 0] }
 ];
 
-/**
- * @param onStep  called with (stepId, flow) whenever the step changes, so the
- *                UI can show the right card. Steps: profile | control | plan.
- *
- * There is no walk-or-run step, and deliberately no walk-or-run *anything*.
- * It cost a tap on every session to set a noun, and it sold itself on a speed
- * ceiling — "up to 6.5 km/h" against "6.5 and up" — that nothing enforced:
- * speed has always clamped to the board's own MIN_KPH/MAX_KPH whichever card
- * was tapped. Deriving the noun from pace instead was considered and dropped,
- * because 7-8 km/h is honestly ambiguous — the same person walks and jogs at
- * that speed — and a console that guessed would be captioning a number it
- * cannot know. It is a workout. See Snapshot.workout in Session.kt.
- */
-function flow(onStep) {
-  var f = {
-    step: 'profile',
-    profile: defaultWalker() || profiles()[0],
-    control: 'guided',   // the accented, recommended card on screen 03
-    minutes: 30,
-    shape: 'rolling',
-    /** A recorded route's id, or null for one of the four templates. */
-    route: null,
-    /** Walk the chosen route out and then home again — see loopMark(). Belongs
-     *  to this walk, not to the route, so it is never stored anywhere. */
-    loop: false,
-
-    go: function (step) {
-      f.step = step;
-      if (onStep) onStep(step, f);
-      return f;
-    },
-
-    reset: function () { return f.go('profile'); },
-
-    setProfile: function (name) {
-      f.profile = name;
-      global.Stride.setWalker(name);
-      return f.go('control');
-    },
-
-    /**
-     * Does this walker need asking how old they are before the belt starts?
-     *
-     * True only when there is nothing to build zones on: no stored birthday,
-     * and nothing typed at this screen already. Somebody with a birthday in
-     * Settings is never asked, and somebody who has already answered — or
-     * already skipped — is never asked twice in one visit to the welcome
-     * screen.
-     *
-     * Deliberately not gated on the walk being zone-targeted. The live graph,
-     * the coloured BPM box and the time-in-zone summary all want zones, and
-     * they are on every walk; asking only when a zone workout is picked would
-     * mean the casual walk that is 90% of the use never gets any of it.
-     */
-    needsAge: function () {
-      if (f.ageAsked) return false;
-      var z = {};
-      try { z = JSON.parse(global.Stride.hrZones() || '{}'); } catch (e) {}
-      return !(z.floors && z.floors.length);
-    },
-
-    /** Set once this walk's prompt has been answered or skipped, either way. */
-    ageAsked: false,
-
-    /**
-     * An age typed at the prompt. Held for this walk only — a guest has not
-     * agreed to be remembered, and a named walker with no birthday should set
-     * one in Settings rather than have the welcome screen quietly write it.
-     */
-    setAge: function (years) {
-      f.ageAsked = true;
-      try { global.Stride.setGuestAge(years, false); } catch (e) {}
-      return f;
-    },
-
-    /**
-     * SKIP: proceed on the console's assumption rather than on an answer.
-     *
-     * The walk is never blocked on this. Forty is the population middle and
-     * the age at which the old 220-minus-age and Tanaka happen to agree, and
-     * everything that draws a zone built on it is told it was assumed — see
-     * `assumed` in Stride.hrZones(). Zones off by a decade of age are wrong by
-     * about seven beats, which is less wrong than having none.
-     */
-    skipAge: function () {
-      f.ageAsked = true;
-      try { global.Stride.setGuestAge(ASSUMED_AGE, true); } catch (e) {}
-      return f;
-    },
-
-    /* Three choices, not two: casual, one of the four shapes, or a route you
-       have walked. Routes are a peer of "free" and "shaped", not a variant of
-       one — and putting them on the screen before keeps the plan step to four
-       entries, which is all it has room for above the BACK button. */
-    setControl: function (c) {
-      f.control = c;
-      if (c === 'casual') return f.commit();
-      // Either picker is entered clean, so a route chosen and backed out of
-      // cannot arm the belt when a shape is picked afterwards.
-      f.route = null;
-      f.loop = false;
-      return f.go('plan');
-    },
-
-    /** True while the plan step is choosing a route rather than a shape. */
-    pickingRoute: function () { return f.control === 'routes'; },
-
-    /* Moving to a different route drops the loop rather than carrying it over.
-       Looping is a decision about a particular walk — "this one is only half an
-       hour one way" — and inheriting it silently is how somebody sets off on
-       twice the walk they chose. */
-    setRoute: function (id) {
-      if (id !== f.route) f.loop = false;
-      f.route = id;
-      return f;
-    },
-
-    /** Tapping the loop mark picks that route as well as looping it, the way
-     *  repeat on a music player applies to the thing you are playing. */
-    toggleLoop: function (id) {
-      f.loop = id === f.route ? !f.loop : true;
-      f.route = id;
-      return f;
-    },
-
-    /** Is this route the chosen one, and looped? */
-    looped: function (id) { return f.loop && f.route === id; },
-
-    /** The routes cached on this console, or [] when there are none. */
-    routes: function () {
-      try { return JSON.parse(global.Stride.routes() || '[]'); }
-      catch (e) { return []; }
-    },
-
-    setMinutes: function (m) { f.minutes = m; return f; },
-    setShape:   function (s) { f.shape = s;   return f; },
-
-    /**
-     * The one call that arms the belt.
-     *
-     * The age prompt sits in front of it rather than in front of the profile
-     * step, so it is the last thing between a tap and a moving belt and is
-     * asked once whichever route through the picker got here. `arm()` is what
-     * it hands back to.
-     */
-    commit: function () {
-      if (f.needsAge()) return f.go('age');
-      return f.arm();
-    },
-
-    /** commit(), past the age prompt. Nothing else should call this. */
-    arm: function () {
-      if (f.control === 'casual') { global.Stride.choose(); return f; }
-      if (f.control === 'routes') {
-        // Nothing to arm the belt with if no route was picked.
-        if (f.route) global.Stride.chooseRoute(f.route, f.loop);
-        return f;
-      }
-      global.Stride.chooseGuided(f.shape, f.minutes);
-      return f;
-    },
-
-    back: function () {
-      // From the age prompt, back to whichever step armed it.
-      if (f.step === 'age') return f.go(f.control === 'casual' ? 'control' : 'plan');
-      if (f.step === 'plan')    return f.go('control');
-      if (f.step === 'control') return f.go('profile');
-      return f;
-    }
-  };
-  return f;
-}
-
 /* ===========================================================================
-   3b. THE FIVE INTERFACES
+   3b. THE INTERFACE, AND ITS TWO THEMES
    ---------------------------------------------------------------------------
-   Every UI carries a settings screen that can reach the other four, so the
-   list of what exists — and what each one looks like — is shared rather than
-   copied five times.
+   One document, hud.html, in two palettes: Dark and Light (owner, 11 Dec
+   2026 — the four other interfaces were removed then). Kotlin loads the same
+   file for both; the page reads which one from Stride.currentUi() and sets
+   `html.light`. Listed here because the settings screen draws the picker.
 
-   The sketches are 160×100 inline SVG, each drawn in its own palette. Inline
+   The sketches are 160×100 inline SVG, each in its own palette. Inline
    because the console may boot offline and there is nowhere to fetch an image
-   from; SVG rather than a screenshot because a thumbnail of a layout only has
-   to say "big dials" or "one bright pill", and 300 bytes says that fine.
+   from. Light's is Dark's with the colours swapped for Light's.
    =========================================================================== */
 
 var UI_META = [
@@ -1715,7 +1511,7 @@ var UI_META = [
      top straight plus the right bend, which is exactly half the perimeter. An
      approximate arc reads as a mistake at this size, because the eye has the
      rail sitting right there to compare it against. */
-  { id: 'original', name: 'Original', blurb: 'Oval track, big flanking numbers. The one it has been walked on.',
+  { id: 'dark', name: 'Dark', blurb: 'Navy and cyan: the oval track, big flanking numbers.',
     sketch:
       '<rect width="160" height="100" fill="#0a1533"/>' +
       /* Header: pause in one corner, cool down in the other, the four numbers
@@ -1735,58 +1531,25 @@ var UI_META = [
       '<rect x="70" y="85" width="20" height="9" rx="4.5"/>' +
       '<rect x="113" y="85" width="20" height="9" rx="4.5"/><rect x="135" y="85" width="20" height="9" rx="4.5"/></g>' },
 
-  { id: 'ember', name: 'Ember', blurb: 'Warm near-black, hairlines, one amber light. Built for 6am.',
+  { id: 'light', name: 'Light', blurb: 'The same screen on white and light grey, for a bright room.',
     sketch:
-      '<rect width="160" height="100" fill="#0b0a09"/>' +
-      '<rect x="54" y="22" width="52" height="36" rx="18" fill="none" stroke="#221f1c" stroke-width="1"/>' +
-      '<path d="M62 22 H98 A18 18 0 0 1 106 40" fill="none" stroke="#e0a458" stroke-width="2" stroke-linecap="round"/>' +
-      '<rect x="14" y="12" width="18" height="3" fill="#7c756b" opacity=".5"/>' +
-      '<rect x="14" y="64" width="132" height="1" fill="#1c1917"/>' +
-      '<g fill="#f4efe6" opacity=".7"><rect x="14" y="72" width="20" height="7"/><rect x="46" y="72" width="20" height="7"/>' +
-      '<rect x="78" y="72" width="20" height="7"/><rect x="110" y="72" width="20" height="7"/></g>' +
-      '<g fill="none" stroke="#2a2521"><rect x="14" y="86" width="26" height="9"/><rect x="44" y="86" width="20" height="9"/>' +
-      '<rect x="68" y="86" width="20" height="9"/><rect x="92" y="86" width="20" height="9"/></g>' +
-      '<rect x="120" y="86" width="26" height="9" fill="#e0553e"/>' },
-
-  { id: 'cluster', name: 'Cluster', blurb: 'Machined dials and mono figures. An instrument cluster.',
-    sketch:
-      '<rect width="160" height="100" fill="#0d0f10"/>' +
-      '<circle cx="46" cy="40" r="21" fill="none" stroke="#23282b" stroke-width="5"/>' +
-      '<path d="M46 19 A21 21 0 0 1 63 51" fill="none" stroke="#6fd0e0" stroke-width="5" stroke-linecap="round"/>' +
-      '<circle cx="114" cy="40" r="21" fill="none" stroke="#23282b" stroke-width="5"/>' +
-      '<path d="M114 19 A21 21 0 0 1 130 30" fill="none" stroke="#e5b567" stroke-width="5" stroke-linecap="round"/>' +
-      '<g fill="#141719"><rect x="12" y="74" width="32" height="16" rx="3"/><rect x="48" y="74" width="32" height="16" rx="3"/>' +
-      '<rect x="84" y="74" width="32" height="16" rx="3"/></g>' +
-      '<rect x="120" y="74" width="28" height="16" rx="3" fill="#d92d20"/>' },
-
-  /* No oval on this one, because there isn't one: Daylight's casual hero is a
-     lap count set enormous with a progress bar under it. A thumbnail showing a
-     ring would be advertising the wrong interface. What it shows instead is
-     what actually distinguishes it — paper, ink borders, editorial left-align,
-     one big figure. */
-  { id: 'daylight', name: 'Daylight', blurb: 'Warm paper and ink. The light one — bright rooms, older eyes.',
-    sketch:
-      '<rect width="160" height="100" fill="#eae6dc"/>' +
-      '<rect x="11" y="12" width="138" height="2" fill="#1b1a17"/>' +
-      '<text x="11" y="52" font-family="Helvetica,Arial,sans-serif" font-size="38" font-weight="700" fill="#1b1a17">2</text>' +
-      '<rect x="11" y="60" width="88" height="7" fill="#dcd7c9"/>' +
-      '<rect x="11" y="60" width="62" height="7" fill="#3d6b4a"/>' +
-      '<rect x="112" y="22" width="37" height="18" rx="3" fill="#f6f3ea" stroke="#1b1a17" stroke-width="2"/>' +
-      '<rect x="112" y="46" width="37" height="18" rx="3" fill="#f6f3ea" stroke="#1b1a17" stroke-width="2"/>' +
-      '<g fill="#f6f3ea" stroke="#1b1a17" stroke-width="2"><rect x="11" y="78" width="30" height="14" rx="3"/>' +
-      '<rect x="47" y="78" width="26" height="14" rx="3"/><rect x="79" y="78" width="26" height="14" rx="3"/></g>' +
-      '<rect x="111" y="78" width="38" height="14" rx="3" fill="#c02b1d" stroke="#1b1a17" stroke-width="2"/>' },
-
-  { id: 'pacer', name: 'Pacer', blurb: 'Violet and lime, chunky pills, plain-spoken. Hard to misread.',
-    sketch:
-      '<rect width="160" height="100" fill="#16121f"/>' +
-      '<rect x="10" y="10" width="66" height="26" rx="13" fill="#211b2e"/>' +
-      '<rect x="84" y="10" width="66" height="26" rx="13" fill="#211b2e"/>' +
-      '<rect x="10" y="44" width="140" height="26" rx="13" fill="#1c1728"/>' +
-      '<rect x="10" y="44" width="86" height="26" rx="13" fill="#c6f24e"/>' +
-      '<g fill="#2b2340"><rect x="10" y="78" width="34" height="16" rx="8"/><rect x="48" y="78" width="30" height="16" rx="8"/>' +
-      '<rect x="82" y="78" width="30" height="16" rx="8"/></g>' +
-      '<rect x="116" y="78" width="34" height="16" rx="8" fill="#ff4d3d"/>' }
+      '<rect width="160" height="100" fill="#eef1f6"/>' +
+      /* Header: pause in one corner, cool down in the other, the four numbers
+         between them. */
+      '<rect x="4" y="8" width="20" height="9" rx="4.5" fill="none" stroke="#119a52" stroke-width="1.2" opacity=".75"/>' +
+      '<rect x="136" y="8" width="20" height="9" rx="4.5" fill="none" stroke="#d6304f" stroke-width="1.2" opacity=".75"/>' +
+      '<g fill="#0e1a36" opacity=".65"><rect x="35" y="10" width="14" height="6" rx="1"/>' +
+      '<rect x="60" y="10" width="14" height="6" rx="1"/><rect x="86" y="10" width="14" height="6" rx="1"/>' +
+      '<rect x="111" y="10" width="14" height="6" rx="1"/></g>' +
+      '<rect x="48" y="28" width="64" height="36" rx="18" fill="none" stroke="#c7d0e2" stroke-width="1.5"/>' +
+      '<path d="M66 28 H94 A18 18 0 0 1 94 64" fill="none" stroke="#0791bd" stroke-width="2.5" stroke-linecap="round"/>' +
+      '<circle cx="94" cy="64" r="2.5" fill="#0e1a36"/>' +
+      '<rect x="8" y="40" width="22" height="11" rx="2" fill="#0e1a36" opacity=".85"/>' +
+      '<rect x="130" y="40" width="22" height="11" rx="2" fill="#0e1a36" opacity=".85"/>' +
+      /* Incline pair · fan · speed pair, each under the number it moves. */
+      '<g fill="#c7d0e2"><rect x="4" y="85" width="20" height="9" rx="4.5"/><rect x="26" y="85" width="20" height="9" rx="4.5"/>' +
+      '<rect x="70" y="85" width="20" height="9" rx="4.5"/>' +
+      '<rect x="113" y="85" width="20" height="9" rx="4.5"/><rect x="135" y="85" width="20" height="9" rx="4.5"/></g>' }
 ];
 
 /** Ask the bridge what is actually in this build; fall back to all of them. */
@@ -1799,7 +1562,7 @@ function uiList() {
 }
 
 function currentUi() {
-  try { return global.Stride.currentUi(); } catch (e) { return 'original'; }
+  try { return global.Stride.currentUi(); } catch (e) { return 'dark'; }
 }
 
 /**
@@ -1964,9 +1727,8 @@ function km(m, dp) { return ((m || 0) / 1000).toFixed(dp == null ? 2 : dp); }
 
 /* ---- units ---------------------------------------------------------------
    One console-wide setting, `units`, and every number a walker reads has to
-   honour it. It used to be honoured in exactly one interface: the other four
-   printed KM and km/h whatever the setting said, and a walk that reported 2.25
-   was reporting kilometres to somebody who had asked for miles.
+   honour it. A walk that reports 2.25 must not be reporting kilometres to
+   somebody who asked for miles.
 
    The current setting is held here rather than threaded through every call,
    because these are formatters called from render at 5 Hz and the alternative
@@ -1984,9 +1746,8 @@ function dist(m, dp) {
 /**
  * Raise the full-screen alarm, for the two things that earn one.
  *
- * Shared because four interfaces each had the same one-liner toggling their
- * `#safety` overlay, and a second alarm would have made that four copies of a
- * conditional — in the code most worth only having once.
+ * One function rather than a one-liner per overlay, because the conditional
+ * between the two alarms is the code most worth only having once.
  *
  * The two are opposites and must never read alike. The safety key being out
  * means the belt has **already stopped**; a runaway means it **will not**. So a
@@ -2101,9 +1862,8 @@ function lapMetres() { return IMPERIAL ? LAP_MI_M : LAP_KM_M; }
  *
  *     <span class="u" data-unit-km=" KM" data-unit-mi=" MI"> KM</span>
  *
- * Both are written out rather than derived, because the five interfaces
- * disagree about capitalisation and leading spaces and every one of them is
- * right about its own typography.
+ * Both are written out rather than derived, because capitalisation and
+ * leading spaces are the page's typography, not this file's.
  */
 function applyUnitLabels() {
   var els = document.querySelectorAll('[data-unit-km]');
@@ -2229,10 +1989,10 @@ function stub() {
   };
   s.boardLimits = function () { return '{"minKph":1.6,"maxKph":19,"minGrade":-3,"maxGrade":12}'; };
 
-  var pretendUi = 'original';
+  var pretendUi = 'dark';
   s.currentUi = function () { return pretendUi; };
   s.availableUis = function () {
-    return '["original","ember","cluster","daylight","pacer"]';
+    return '["dark","light"]';
   };
   s.setUi = function (name) { pretendUi = name; console.log('Stride.setUi', name); };
 
@@ -2355,10 +2115,9 @@ function wakeStep(overlay, done) {
 
   var ask = overlay.querySelector('.wakeask');
   if (!ask) {
-    /* Built here rather than in five documents, and styled inline for the same
-       reason: this is one question with one answer, and the five sleep screens
-       are all but identical — a dark field with a clock on it. Deliberately
-       colourless, so it does not have to pick a side between five accents. */
+    /* Built here and styled inline: the sleep screen is a dark field with a
+       clock on it in both themes, and this stays colourless so it does not
+       have to pick an accent. */
     ask = document.createElement('div');
     ask.className = 'wakeask';
     ask.style.cssText = 'position:absolute;top:0;right:0;bottom:0;left:0;' +
@@ -2431,113 +2190,9 @@ function wakeStep(overlay, done) {
 }
 
 /* ===========================================================================
-   7. DESKTOP DEMO
-   ---------------------------------------------------------------------------
-   Only runs when the bridge is a stub, so it can never fight the real
-   renderer on the console. Drives window.render at the same 5 Hz Kotlin does,
-   which is the only honest way to check that a layout does not jitter.
-
-       ?screen=live-guided   open straight onto one screen
-       ?dmk=1                safety key out
-       ?coach=1              a coach line on arrival
-
-   Number keys 1-9 and 0 jump between screens while it runs.
-   =========================================================================== */
-
-var DEMO_SCREENS = ['welcome', 'warmup', 'live-casual', 'live-guided',
-                    'paused', 'cooldown', 'summary'];
-
-function demo(opts) {
-  opts = opts || {};
-  var q = {};
-  global.location.search.replace(/^\?/, '').split('&').forEach(function (kv) {
-    if (!kv) return;
-    var p = kv.split('=');
-    q[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || '');
-  });
-
-  var screen = q.screen || opts.screen || 'live-guided';
-  var guided = screen === 'live-guided' || screen === 'warmup' || opts.guided;
-
-  /* Rolling hills at 30 minutes, resolved the way Plan.kt would. */
-  var shape = SHAPES[1].points;
-  var total = 30 * 60, steps = [], at = 0;
-  var shares = [0.11, 0.09, 0.07, 0.12, 0.06, 0.05, 0.09, 0.08, 0.07, 0.12, 0.14];
-  var labels = ['Settle in', 'First rise', 'Down the far side', 'The long one',
-                'Short recovery', 'The wall', 'Over the top', 'One more',
-                'Long descent', 'The last drag', 'Cool down'];
-  var inclines = [0, 4, -1, 6.5, 1, 9.5, 2, 5.5, -1.5, 3, 0];
-  for (var i = 0; i < shares.length; i++) {
-    var end = i === shares.length - 1 ? total : at + total * shares[i];
-    steps.push({ start: Math.round(at), end: Math.round(end),
-                 incline: inclines[i], label: labels[i] });
-    at = end;
-  }
-
-  var t = opts.elapsed == null ? 512 : opts.elapsed;   // mid-walk, mid-hill
-  var dist = 720, cals = 78;
-
-  function frame() {
-    var phase = screen === 'live-casual' || screen === 'live-guided' ? 'running'
-              : screen === 'welcome' ? 'welcome' : screen;
-    var moving = phase === 'running' || phase === 'warmup' || phase === 'cooldown';
-    var step = null, idx = 0;
-    for (var j = 0; j < steps.length; j++) {
-      if (t < steps[j].end) { step = steps[j]; idx = j + 1; break; }
-    }
-    if (!step) { step = steps[steps.length - 1]; idx = steps.length; }
-
-    var speed = moving ? (phase === 'warmup' ? 2.0 : 5.4) : 0;
-    if (moving) { t += 0.2; dist += speed / 3.6 * 0.2; cals += 0.02; }
-
-    global.render({
-      speed: speed, incline: guided ? step.incline : 1.5,
-      targetSpeed: speed, targetIncline: guided ? step.incline : 1.5,
-      distance: Math.round(dist), elapsed: Math.round(t),
-      calories: Math.round(cals), pulse: 0, fan: 2,
-      workout: 'workout', dmk: q.dmk === '1',
-      ramping: '', phaseLeft: phase === 'warmup' ? 161 : 0, boardMode: 2,
-      avgSpeed: 5.2, maxSpeed: 6.1, avgIncline: 3.4, maxIncline: 9.5,
-      who: 'Sam',
-      plan: guided ? 'Rolling hills' : '',
-      segment: guided ? idx : 0, segments: guided ? steps.length : 0,
-      segmentLabel: guided ? step.label : '',
-      segmentLeft: guided ? step.end - t : 0,
-      suggestPace: guided ? 5.6 : 0, inclineAuto: true,
-      mode: phase
-    });
-  }
-
-  if (guided && global.plan) global.plan({ name: 'Rolling hills', steps: steps });
-  if (q.coach === '1' && global.coach) {
-    setTimeout(function () {
-      global.coach({ line: 'Nine and a half percent for the next forty seconds. ' +
-                           'Shorten your stride and stay tall.', kind: 'local' });
-    }, 400);
-  }
-
-  frame();
-  setInterval(frame, 200);
-
-  global.addEventListener('keydown', function (e) {
-    var n = parseInt(e.key, 10);
-    if (isNaN(n)) return;
-    var pick = DEMO_SCREENS[n === 0 ? 9 : n - 1];
-    if (!pick) return;
-    screen = pick;
-    guided = pick === 'live-guided' || pick === 'warmup';
-    if (guided && global.plan) global.plan({ name: 'Rolling hills', steps: steps });
-    if (pick === 'welcome') resetDerived();
-  });
-
-  return { screens: DEMO_SCREENS };
-}
-
-/* ===========================================================================
    ROUTES IN A PICKER
    ---------------------------------------------------------------------------
-   Two helpers all five interfaces need, kept here rather than copied into each
-   of them — a route's name is untrusted text in every one of the five, and a
+   Two helpers for the route cards — a route's name is untrusted text, and a
    route's profile is sampled the same way whatever the card looks like.
    =========================================================================== */
 
@@ -2578,7 +2233,7 @@ function routePoints(r) {
    It is a `<span>` inside the card's own button, not a button of its own. A
    button inside a button is invalid and Chromium does the obvious wrong thing
    with the nested tap; the card's single handler asks [tappedLoop] which half
-   of itself was hit. That keeps five interfaces on one tap handler each.
+   of itself was hit. That keeps the card on one tap handler.
    --------------------------------------------------------------------------- */
 
 var LOOP_PATH = 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z';
@@ -2636,10 +2291,8 @@ global.STRIDE = {
   hillCount: hillCount,
   adapt: adapt,
   setPlan: setPlan,
-  screenFor: screenFor,
   resetDerived: resetDerived,
 
-  flow: flow,
   routePoints: routePoints,
   loopMark: loopMark,
   tappedLoop: tappedLoop,
@@ -2674,7 +2327,7 @@ global.STRIDE = {
   distUnit: distUnit,
   lapMetres: lapMetres,
   /* For an interface that reads the raw frame instead of adapt() — which is
-     the only other thing that sets the unit here. original.html is one, and
+     the only other thing that sets the unit here. hud.html is one, and
      without this its ring went on counting 400 m laps on a console set to
      miles; see applyUnits() there. */
   setUnits: setUnits,
@@ -2700,7 +2353,6 @@ global.STRIDE = {
   beatStyle: beatStyle,
 
   stub: stub,
-  demo: demo,
 
   /** document.getElementById, because every UI wants it on the first line. */
   $: function (id) { return document.getElementById(id); }

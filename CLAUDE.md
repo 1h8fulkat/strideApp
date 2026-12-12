@@ -2,6 +2,14 @@
 
 ## Active work
 
+**Phase 6 of `heart-rate-zones`, re-scoped by the owner (11 Dec 2026):** the
+four other interfaces (and every reference to them) are gone. `original.html`
+is now **`assets/ui/hud.html`**, offered as two themes, **Dark** (the old
+Original, pixel-identical) and **Light** (same document, `html.light`). The
+history below and the design documents still say `original.html` — that is
+this file. See "Phase 6" in `claudeDesign/HEART_RATE_ZONES.md`. Built and
+tested headlessly, **not yet deployed**.
+
 **Branch `hiit`** (off `hr-predictive-zones` at `b47ea5b`, 6 Dec 2026,
 worktree since removed) — HIIT workouts, a fourth pick
 beside Casual / My routes / Guided in `original.html` only. A workout is
@@ -149,7 +157,7 @@ tools/ui-test.sh all
 ```
 
 `es` (language + CSS ceiling), `zones` (Kotlin/JS formula parity), `engine`
-(Chromium 51 quirks), `ui` (original.html driven headlessly). It is the pass to
+(Chromium 51 quirks), `ui` (hud.html driven headlessly, Dark and Light). It is the pass to
 run before deploying, not instead of walking on the thing afterwards.
 
 ## The console is older than you think
@@ -163,7 +171,7 @@ Android 7.0, **Chromium 51** WebView, no Play Store to update it.
   desktop and almost right on the treadmill. No flexbox `gap`,
   `position:sticky`, `:is()`, `aspect-ratio`, `clamp()`, `inset`,
   `backdrop-filter`.
-- **`button{}` in `original.html` sets `height:76px` on every button.**
+- **`button{}` in `hud.html` sets `height:76px` on every button.**
   Anything taller must state its own height or its content renders outside its
   own border.
 

@@ -32,8 +32,8 @@ const { JSDOM } = require('jsdom');
       too early draws nothing, silently, forever. */
 let size = 0;   // the container reports nothing until the test says otherwise
 
-JSDOM.fromFile(UI + 'original.html', {
-  url: 'file://' + UI + 'original.html?route=map',
+JSDOM.fromFile(UI + 'hud.html', {
+  url: 'file://' + UI + 'hud.html?route=map',
   runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true,
   beforeParse(w) {
     w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, {

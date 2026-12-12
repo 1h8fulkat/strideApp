@@ -100,9 +100,9 @@ window.Stride = {
   },
   resetSettings: function () { location.reload(); return JSON.stringify(STORE); },
   availableUis: function () {
-    return JSON.stringify(['original', 'ember', 'cluster', 'daylight', 'pacer']);
+    return JSON.stringify(['dark', 'light']);
   },
-  currentUi: function () { return 'original'; },
+  currentUi: function () { return 'dark'; },
   setUi: function (n) { console.log('setUi', n); }
 };
 </script>

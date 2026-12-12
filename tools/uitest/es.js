@@ -114,17 +114,8 @@ const CSS = [
    'backdrop-filter (Chrome 76)'],
 ];
 
-/* Three uses of `gap` in cluster.html predate this check.
-   
-   Grandfathered rather than fixed here, because fixing them is a change to a
-   layout nobody has looked at on the machine and this commit is about a
-   different screen. They are cosmetic — the affected rows get their spacing
-   from `button{margin:0 8px}` instead and read as slightly tight — but they
-   are real, and cluster.html is one of the five interfaces somebody may be
-   using. Worth a pass of its own.
-   
-   Anything NOT in here fails. */
-const CSS_KNOWN = { 'cluster.html': 3 };
+/* Files allowed a known count of unsupported CSS. Empty: anything found fails. */
+const CSS_KNOWN = {};
 
 function scanCss(name, raw) {
   /* Comments first, or a `/* … gap: … *\/` note reads as a declaration. */
@@ -159,7 +150,7 @@ for (const f of ['stride-core.js','stride-route.js','stride-settings.js','vendor
    is scanned as CSS as well as as JavaScript. That is where the birthday
    picker's `gap` was. */
 bad += scanCss('stride-settings.js', fs.readFileSync(UI+'stride-settings.js','utf8'));
-for (const f of ['original.html','ember.html','cluster.html','daylight.html','pacer.html']) {
+for (const f of ['hud.html']) {
   const html = fs.readFileSync(UI+f,'utf8');
   const scripts = [...html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   scripts.forEach((s,i) => bad += scan(f + ' (inline script ' + (i+1) + ')', s));

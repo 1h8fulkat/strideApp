@@ -114,7 +114,7 @@ function positionAt(track, m) {
  * The value of a [distance, value] series at `x`, interpolated.
  *
  * Exported because two things want it and neither should own it: the strip
- * plots the series, and the perspective path in `original.html` reads the same
+ * plots the series, and the perspective path in `hud.html` reads the same
  * numbers to decide how high the ground is a hundred metres ahead. Before this
  * existed that view integrated the deck's clamped segments instead, and drew a
  * different hill from the one in the strip six inches below it.
@@ -362,8 +362,8 @@ function map(el, opts) {
  * is the difference between a HUD and a slideshow.
  *
  * Styling belongs to the interface, not here — every element carries a class
- * and no colours are set in this file, because five interfaces that deliberately
- * look nothing like each other cannot share a palette.
+ * and no colours are set in this file, so the page's theme (Dark or Light)
+ * decides them.
  *
  * @param host  an element to fill with the strip's <svg>
  * @param opts  {width, height, dist(m)->string, unit, ticks}

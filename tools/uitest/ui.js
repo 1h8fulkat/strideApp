@@ -1,7 +1,7 @@
 /* ===========================================================================
    The interface, driven headlessly.
 
-   Runs `original.html` in jsdom with a fake bridge, pushes the frames Kotlin
+   Runs `hud.html` in jsdom with a fake bridge, pushes the frames Kotlin
    would push, and asserts on the DOM that comes out. It is not a substitute
    for walking on the thing, but it catches the class of fault that is most
    expensive to find there: a hero that draws the wrong view, a progress line
@@ -25,7 +25,7 @@ const path_ = require('path');
 const UI = path_.resolve(__dirname, '../../console/stride/app/src/main/assets/ui') + '/';
 
 const { JSDOM } = require('jsdom');
-const path = UI + 'original.html';
+const path = UI + 'hud.html';
 
 /* A canvas stub: jsdom has no 2D context and the perspective path is 300 lines
    of drawing calls. Nothing here needs to produce pixels — the point is to run
@@ -48,10 +48,14 @@ const mode = process.argv[2] || 'path';
 /* 'console' is the branch that matters most and the one a desktop browser can
    never reach on its own: with a bridge present, STRIDE.stub() returns false
    and the page must ask the tile interceptor rather than a tile server. */
-const asConsole = mode === 'console';
+/* 'light' is 'console' with the bridge answering that the Light theme is
+   chosen — the path the page takes on the treadmill — so the whole suite runs
+   once in each palette. */
+const light = mode === 'light';
+const asConsole = mode === 'console' || light;
 /* Both 'map' and 'console' put the map up; only the tile source differs. */
 const mapView = mode !== 'path';
-const url = 'file://' + UI + 'original.html' +
+const url = 'file://' + UI + 'hud.html' +
             (mode === 'path' ? '' : '?route=map');
 
 /* Shaped exactly as stride_gpx.py publishes it: segments for the deck, then
@@ -89,8 +93,8 @@ JSDOM.fromFile(path, {
              path, so this is the shape the console really asks for. */
           map_tiles_tag: 'tile.openstreetmap.org-96db88'
         }),
-        currentUi: () => 'original',
-        availableUis: () => '["original"]',
+        currentUi: () => light ? 'light' : 'dark',
+        availableUis: () => '["dark","light"]',
         wakeState: () => 'awake',
         boardLimits: () => '{"min":-3,"max":12}',
         about: () => '{}', hrStatus: () => '{}', mqttStatus: () => '{}',
@@ -135,6 +139,11 @@ JSDOM.fromFile(path, {
   };
 
   console.log('view =', mode, '| L loaded:', !!w.L, '| STRIDE_ROUTE:', !!w.STRIDE_ROUTE);
+
+  check('theme follows the bridge: ' + (light ? 'Light' : 'Dark'), () =>
+    w.document.documentElement.classList.contains('light') === light);
+  check('the canvases draw in the same theme', () =>
+    w.eval('PAL.accent') === (light ? '#0791bd' : '#39e0ff'));
 
   const routes = JSON.parse(w.Stride.routes());
   const r = routes[0];
@@ -655,7 +664,7 @@ JSDOM.fromFile(path, {
   /* The canvas's pixel size is an attribute and its box is CSS, and Chromium
      scales one to the other silently — a mismatch is a blurred line slightly
      out of register with the rules behind it, which is hard to see and easy to
-     introduce. The comment in original.html says the numbers have to agree;
+     introduce. The comment in hud.html says the numbers have to agree;
      this is what makes that true. */
   check('the canvas is exactly the size of the box it is drawn in', () => {
     const box = w.document.getElementById('hrg');
@@ -880,7 +889,7 @@ JSDOM.fromFile(path, {
   });
 
   /* The ribbon is seven buttons in a 72px-tall box, and button{} in
-     original.html sets height:76px on every button in the document. A chip
+     hud.html sets height:76px on every button in the document. A chip
      that forgot to state its own height renders its label outside its own
      border — the one visible bug of Phase 1, which is why this is a test and
      not a comment. */
@@ -937,7 +946,7 @@ JSDOM.fromFile(path, {
   });
 
   /* stride-core owns the words so the four interfaces ported in Phase 6 say
-     the same ones. Held here rather than trusting original.html's copy. */
+     the same ones. Held here rather than trusting hud.html's copy. */
   check('stride-core keeps the belt state out of the interfaces', () => {
     const off = w.STRIDE.zoneAutoNote({ zoneTarget: 0 });
     const auto = w.STRIDE.zoneAutoNote({ zoneTarget: 3, zoneAuto: true, zone: 1 });
@@ -1424,7 +1433,7 @@ JSDOM.fromFile(path, {
     check('no pulse, no carousel: the figures stand alone', () =>
       !$('sumDots').classList.contains('on') && $('sumPageHeart').style.visibility === 'hidden'
         ? 'figures only' : '!');
-    check('cluster\'s zone rows are unchanged without the option', () => {
+    check('zone rows leave out zone 0 without the option', () => {
       const a = w.STRIDE.zoneRows([95, 0, 120, 300, 1225, 0]);
       const b = w.STRIDE.zoneRows([95, 0, 120, 300, 1225, 0], { zero: true });
       return a.length === 3 && a[0].zone === 2 && b.length === 4 && b[0].name === 'Resting'

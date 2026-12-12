@@ -189,18 +189,18 @@ class MainActivity : Activity() {
         const val MQTT_RETRY_MAX_MS = 60_000L
 
         /**
-         * The selectable interfaces, in the order the settings screen shows them.
+         * The selectable themes, in the order the settings screen shows them.
          *
-         * Each is one document in `assets/ui/`, owning its whole DOM and CSS and
-         * implementing the same two entry points — `window.render(state)` and
-         * `window.plan(p)`. They are not themes: switching one for another is
-         * expected to change what the screen is made of, not just its colours.
-         *
-         * Anything named here but not yet present in the APK falls back to
-         * [DEFAULT_UI], so this list can run ahead of the files.
+         * Both are the one document [UI_DOC] in `assets/ui/`: the page asks
+         * [Bridge.currentUi] which palette to paint before its first frame.
+         * The console's other interfaces were removed on 11 Dec 2026 at the
+         * owner's request; a console that had one of them saved — or
+         * "original", Dark's old name — falls back to [DEFAULT_UI], because
+         * [chosenUi] only honours a name in this list.
          */
-        val UIS = listOf("original", "ember", "cluster", "daylight", "pacer")
-        const val DEFAULT_UI = "original"
+        val UIS = listOf("dark", "light")
+        const val DEFAULT_UI = "dark"
+        const val UI_DOC = "hud.html"
 
         const val PREFS = "stride"
         const val PREF_UI = "ui"
@@ -2400,7 +2400,7 @@ class MainActivity : Activity() {
 
     // --- which interface ------------------------------------------------------
 
-    /** The UIs named in [UIS] that are actually in this APK. */
+    /** The themes in [UIS], if the document that draws them is in this APK. */
     private fun available(): List<String> {
         val present = try {
             assets.list("ui")?.toSet() ?: emptySet()
@@ -2408,7 +2408,7 @@ class MainActivity : Activity() {
             Log.w(TAG, "ui: cannot list assets/ui (${e.message})")
             emptySet<String>()
         }
-        return UIS.filter { present.contains("$it.html") }
+        return if (present.contains(UI_DOC)) UIS else emptyList()
     }
 
     /** Whatever was chosen last, if it still exists in this build. */
@@ -2417,7 +2417,9 @@ class MainActivity : Activity() {
         return if (available().contains(saved)) saved else DEFAULT_UI
     }
 
-    private fun assetFor(name: String) = "file:///android_asset/ui/$name.html"
+    /** One document for every theme: the page picks its palette itself, so a
+     *  switch is a reload of the same URL after [PREF_UI] has changed. */
+    private val uiUrl = "file:///android_asset/ui/$UI_DOC"
 
     /**
      * A route list published to `stride/routes`.
@@ -2458,7 +2460,7 @@ class MainActivity : Activity() {
         prefs.edit().putString(PREF_UI, name).apply()
         Log.i(TAG, "ui: switching to $name")
         mqtt.publishUi(name)
-        runOnUiThread { web.loadUrl(assetFor(name)) }
+        runOnUiThread { web.loadUrl(uiUrl) }
     }
 
     /**
@@ -3757,11 +3759,10 @@ class MainActivity : Activity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            /* The launch screen's field colour, not Original's navy. The
+            /* The launch screen's field colour, not the Dark theme's navy. The
                WebView paints this before the document does, so it is the one
                frame between the splash and the UI — matching it makes the
-               handover invisible. Navy was only ever right for one of the five
-               interfaces. */
+               handover invisible, whichever theme then paints. */
             setBackgroundColor(0xFF100F0E.toInt())
             addJavascriptInterface(Bridge(), "Stride")
             /* A UI switch reloads the page, and the plan is the one thing sent
@@ -3780,7 +3781,7 @@ class MainActivity : Activity() {
                     view: WebView?, request: WebResourceRequest
                 ): WebResourceResponse? = tiles.intercept(request)
             }
-            loadUrl(assetFor(ui))
+            loadUrl(uiUrl)
         }
         setContentView(web)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

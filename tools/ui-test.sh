@@ -2,7 +2,7 @@
 # Run the console's interfaces headlessly. Nothing but Docker need be installed.
 #
 #   tools/ui-test.sh            everything
-#   tools/ui-test.sh ui         the interface suite only (path, map, console)
+#   tools/ui-test.sh ui         the interface suite only (path, map, console, light)
 #   tools/ui-test.sh engine     the Chromium 51 checks only
 #   tools/ui-test.sh es         the language-ceiling audit only
 #   tools/ui-test.sh zones      the heart-rate arithmetic only
@@ -11,7 +11,7 @@
 # What each one is for is written at the top of the file it runs. The short
 # version: `es` stops a `?.` reaching a machine that cannot run it, `engine`
 # covers the two ways this console's seven-year-old WebView differs from the one
-# you are developing on, `ui` drives original.html through the frames Kotlin
+# you are developing on, `ui` drives hud.html through the frames Kotlin
 # would push and asserts on what comes out, and `zones` holds the page's copy of
 # the heart-rate formulas to the same numbers HrZonesTest.kt holds Kotlin's.
 #
@@ -57,7 +57,7 @@ one() {
 }
 
 case "$WHICH" in
-  ui)     for m in path map console; do one ui "$m"; done ;;
+  ui)     for m in path map console light; do one ui "$m"; done ;;
   engine) one engine ;;
   laps)   one laps ;;
   es)     one es ;;
@@ -67,7 +67,7 @@ case "$WHICH" in
     one zones
     one engine
     one laps
-    for m in path map console; do one ui "$m"; done
+    for m in path map console light; do one ui "$m"; done
     ;;
   *) echo "usage: $0 [all|ui|engine|es|zones|laps]" >&2; exit 2 ;;
 esac
