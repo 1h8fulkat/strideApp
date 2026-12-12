@@ -320,18 +320,18 @@ body::before{
   font-size:17px;font-weight:300;font-variant-numeric:tabular-nums;
 }
 .ereadout small{font-size:11px;color:var(--ink-dim);margin-left:3px}
-/* Against this walker's best on this route (12 Dec 2026), at the same point
-   of the ground. The same chip as the altitude, centred so the two never
-   meet; green ahead, warm behind, in both themes. Hidden with no best. */
-.evsbest{position:absolute;left:0;right:0;top:4px;text-align:center;pointer-events:none;display:none}
+/* Against this walker's best on this route (12 Dec 2026): seconds ahead or
+   behind at the same point of the ground. A time, so it hangs under Elapsed
+   (owner's choice), absolutely, below the 84px band — inside the column it
+   would make Elapsed taller than its neighbours and the row would no longer
+   centre as one. Green ahead, warm behind, in both themes; hidden with no best. */
+.metric.m-elapsed{position:relative}
+.evsbest{position:absolute;left:-60px;right:-60px;top:100%;margin-top:4px;text-align:center;
+         font-size:17px;font-variant-numeric:tabular-nums;color:var(--accent-warm);
+         white-space:nowrap;display:none}
 .evsbest.on{display:block}
-.evsbest span{
-  display:inline-block;padding:3px 12px;border-radius:12px;
-  background:rgba(var(--bg1-rgb),.92);border:1px solid rgba(var(--accent-rgb),.26);
-  font-size:16px;font-variant-numeric:tabular-nums;color:var(--accent-warm);
-}
-.evsbest.ahead span{color:var(--good);border-color:rgba(var(--good-rgb),.4)}
-.evsbest span small{font-size:11px;color:var(--ink-dim);margin-left:5px;letter-spacing:.06em}
+.evsbest.ahead{color:var(--good)}
+.evsbest small{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);margin-left:7px}
 
 /* The strip's own parts. stride-route.js sets no colours at all — it draws
    the shape and names the pieces, and this page says what they look like,
@@ -1331,7 +1331,8 @@ button.pulse{animation:pulse .9s ease-out 2}
        panel allows. -->
   <button class="act left primary" id="btnStart">START</button>
   <div class="strip">
-    <div class="metric"><div class="k" id="elapsedK">Elapsed</div><div class="v" id="elapsed">0:00</div></div>
+    <div class="metric m-elapsed"><div class="k" id="elapsedK">Elapsed</div><div class="v" id="elapsed">0:00</div>
+      <div class="evsbest" id="vsBest"><span id="vsBestV"></span><small>vs best</small></div></div>
     <div class="metric"><div class="k" id="distanceK">Distance</div><div class="v"><span id="distance">0</span><small id="distanceUnit">m</small></div></div>
     <div class="metric"><div class="k">Calories</div><div class="v"><span id="calories">0</span><small>kcal</small></div></div>
     <!-- The one box that takes a colour: its border is the zone the pulse is
@@ -1410,7 +1411,6 @@ button.pulse{animation:pulse .9s ease-out 2}
   <div class="elev" id="elev">
     <div class="ehost" id="elevHost"></div>
     <div class="ereadout"><span id="elevAlt">—</span><small id="elevUnit">m</small></div>
-    <div class="evsbest" id="vsBest"><span><b id="vsBestV"></b><small>vs best</small></span></div>
   </div>
 
   <!-- The rail, the four lanes and the start/finish tick all have their `d`
@@ -4054,6 +4054,9 @@ window.render = function(s){
      for it. Everything else falls back to the path, which needs nothing. */
   const mapping = !timed && guided && !!routeGeom && routeView === 'map' && !!window.L;
   const showStrip = !timed && guided && routeStripShowing();
+  // Set again below on a route; off everywhere else, so a casual walk after a
+  // route never inherits the last readout.
+  if (timed || !guided) $('vsBest').classList.remove('on');
   const hiitOn = !timed && guided && !!s.hiit;
   $('hiitHero').classList.toggle('on', hiitOn);
   $('path').style.display = (!timed && guided && !mapping && !hiitOn) ? 'block' : 'none';
@@ -4123,7 +4126,7 @@ window.render = function(s){
     /* Seconds behind the walker's best here, from Kotlin; null with no best
        to race, or once the route is finished. */
     const vb = s.routeBestDelta;
-    const racing = showStrip && typeof vb === 'number' && isFinite(vb);
+    const racing = typeof vb === 'number' && isFinite(vb);
     $('vsBest').classList.toggle('on', racing);
     if (racing){
       $('vsBest').classList.toggle('ahead', vb < 0);
