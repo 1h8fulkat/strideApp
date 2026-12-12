@@ -38,7 +38,7 @@ data class Snapshot(
      * The pace the console is holding, km/h — the setpoint, not a measurement.
      *
      * This is the number on the dial, and it is the commanded speed on purpose.
-     * `ActualKph` never populates on this board (see MainActivity.beltSpeed), so
+     * `ActualKph` never populates on this board (see BeltGuard.beltSpeed), so
      * the only alternative is an estimate built from a whole-metre odometer, and
      * showing that estimate is what made the readout wander. On 17 August 2026 a
      * steady walk rendered nineteen different speeds in thirty-six seconds while

@@ -2,7 +2,6 @@ package dev.stride.hud
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -374,13 +373,13 @@ class MainActivity : Activity() {
 
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
-    private val conn by lazy { FitProConnection(this) }
-    private val mqtt = MqttPublisher()
-    private val cfg by lazy { Settings(this) }
+    internal val conn by lazy { FitProConnection(this) }
+    internal val mqtt = MqttPublisher()
+    internal val cfg by lazy { Settings(this) }
     /* The strap hunt is held off while an FTMS client is subscribed: this
        console's radio cannot scan as a central and hold a peripheral link at
        the same time. See HeartRate.seek. */
-    private val strap by lazy {
+    internal val strap by lazy {
         HeartRate(this) { ftms.listeners > 0 }.apply {
             // A strap whose address rotates turns up somewhere new and is
             // recognised by name — see HeartRate.wantedName. Writing the new
@@ -391,48 +390,28 @@ class MainActivity : Activity() {
     }
     /** The treadmill as a standard Bluetooth fitness machine, for Zwift and
      *  friends. Telemetry only, and silent on a radio that cannot advertise. */
-    private val ftms by lazy { Ftms(this) }
-    private val voice by lazy { CoachVoice(this) }
-    private val coach = Coach()
+    internal val ftms by lazy { Ftms(this) }
+    internal val voice by lazy { CoachVoice(this) }
+    internal val coach = Coach()
+    internal val board = BoardLink(this)
+    internal val guard = BeltGuard(this)
 
-    @Volatile private var running = false
-    @Volatile private var deviceId: Byte = FitPro.Dev.TREADMILL
-    @Volatile private var targetKph = 0.0
-    @Volatile private var targetGrade = 0.0
-    @Volatile private var fanState = 0
-    @Volatile private var pendingWrite: Map<FitPro.Field, Double>? = null
-
-    /** True while the board is refusing traffic pending VerifySecurity. The
-     *  HUD shows this rather than sitting silently unable to act. */
-    @Volatile private var boardLocked = false
-    private var unlockAttempts = 0
-    private var lastUnlockMs = 0L
-
-    /** When the board last said anything at all — a refusal counts, silence
-     *  does not. See [boardAwake] and the null branch of [pollLoop]. */
-    @Volatile private var lastReplyMs = 0L
-    @Volatile private var lastReacquireMs = 0L
-
-    /** When somebody last asked for the machine to be woken, or 0 if nobody
-     *  has since it was last awake. See [wakeState]. */
-    @Volatile private var wakeAskedAt = 0L
+    @Volatile internal var running = false
+    @Volatile internal var deviceId: Byte = FitPro.Dev.TREADMILL
+    @Volatile internal var targetKph = 0.0
+    @Volatile internal var targetGrade = 0.0
+    @Volatile internal var fanState = 0
+    @Volatile internal var pendingWrite: Map<FitPro.Field, Double>? = null
 
     /** When we last wrote a target. Until this settles, our value outranks the
      *  board's echo of it — see the follow block in [pollLoop]. */
-    private var lastWriteMs = 0L
+    internal var lastWriteMs = 0L
     private var sinceFan = 0L
-    private var fanStopping = false
-    private var fanOffNags = 0
-
     /** Consecutive rejections of the same queued write, and the last snapshot
      *  that came off a good frame — what the HUD keeps showing while the board
      *  is refusing. */
     private var writeTries = 0
     @Volatile private var lastSnap: Snapshot? = null
-    /** Null until the board has answered a fan read once. Stays null on a board
-     *  that does not report fan state, and the HUD keeps its local value. */
-    private var fanReadable: Boolean? = null
-
     /** Snap to a step grid, killing float drift like 6.500000000000001. */
     private fun quantise(v: Double, step: Double) = Math.round(v / step) * step
 
@@ -459,11 +438,11 @@ class MainActivity : Activity() {
      * somebody tapped to start a walk. Applied in this order the floor wins,
      * which is the right way for it to fail: a walk that moves.
      */
-    private fun paceKph(kph: Double): Double =
+    internal fun paceKph(kph: Double): Double =
         kph.coerceAtMost(maxKph).coerceAtLeast(minKph)
 
     /** The pace a walk opens at. */
-    private fun startKph(): Double = paceKph(cfg.warmupKph())
+    internal fun startKph(): Double = paceKph(cfg.warmupKph())
 
     /**
      * Average pace for the session, km/h, from distance over time.
@@ -480,7 +459,7 @@ class MainActivity : Activity() {
 
     /** Pace at the moment of pausing, and the speed the resume ramp is climbing
      *  towards. Zero means there is no pace to go back to. */
-    @Volatile private var pausedKph = 0.0
+    @Volatile internal var pausedKph = 0.0
 
     /**
      * The warm-up a pause interrupted, held until RESUME hands it back.
@@ -494,9 +473,9 @@ class MainActivity : Activity() {
      * [Settings.warmupMs] again on the way back out would take whatever the
      * stepper says now, and settings are live on this console.
      */
-    @Volatile private var pausedInWarmup = false
-    @Volatile private var pausedWarmupLeftMs = 0L
-    @Volatile private var pausedWarmupTotalMs = 0L
+    @Volatile internal var pausedInWarmup = false
+    @Volatile internal var pausedWarmupLeftMs = 0L
+    @Volatile internal var pausedWarmupTotalMs = 0L
 
     /**
      * Reaches the page as `ramping`, and "cooldown" is the only value left.
@@ -508,10 +487,10 @@ class MainActivity : Activity() {
      * [paceKph]. What survives is one signal the coach reads, to hold its
      * tongue while a walk is winding up its cool-down.
      */
-    @Volatile private var rampReason = ""
+    @Volatile internal var rampReason = ""
 
     /** Deadline for a timed phase (warm-up / cool-down), on the elapsedRealtime clock. */
-    @Volatile private var phaseEndsAt = 0L
+    @Volatile internal var phaseEndsAt = 0L
 
     /**
      * How long the running timed phase was set to last, ms, or 0.
@@ -521,18 +500,18 @@ class MainActivity : Activity() {
      * five-minute cool-down sat at empty for three minutes and then raced. The
      * phase knows its own length; it just never told anyone.
      */
-    @Volatile private var phaseTotalMs = 0L
+    @Volatile internal var phaseTotalMs = 0L
 
     // --- session (ours, not the board's) ------------------------------------
-    @Volatile private var session = Session.WELCOME
-    @Volatile private var workout = "none"
-    @Volatile private var dmk = false
+    @Volatile internal var session = Session.WELCOME
+    @Volatile internal var workout = "none"
+    @Volatile internal var dmk = false
 
     /**
      * Whose walk this is. Set from the welcome screen, defaulting to whoever
      * Settings names — which is nobody on a fresh install, so the screen asks.
      */
-    @Volatile private var walker = ""
+    @Volatile internal var walker = ""
 
     /**
      * The current walker's maximum heart rate, or 0 if they have not given a
@@ -542,7 +521,7 @@ class MainActivity : Activity() {
      * [walker] is set, which is the only thing that can change the answer
      * mid-walk.
      */
-    @Volatile private var walkerHrMax = 0
+    @Volatile internal var walkerHrMax = 0
 
     /**
      * The bpm this walker's zones start at, 0-5, or empty when there are none.
@@ -555,7 +534,7 @@ class MainActivity : Activity() {
      * belt — and a boundary that moved between them would be a belt speeding
      * up to reach a zone the summary says it was already in.
      */
-    @Volatile private var walkerZoneFloors: IntArray = IntArray(0)
+    @Volatile internal var walkerZoneFloors: IntArray = IntArray(0)
 
     /**
      * The walker's own age and resting rate, cached for the same reason.
@@ -566,8 +545,8 @@ class MainActivity : Activity() {
      * walk they are on — see [guestAge], which is where that age lives, since
      * a guest is by definition not in the person list.
      */
-    @Volatile private var walkerAge = 0
-    @Volatile private var walkerRhr = 0
+    @Volatile internal var walkerAge = 0
+    @Volatile internal var walkerRhr = 0
 
     /**
      * A maximum this walker measured rather than one derived from their age,
@@ -579,7 +558,7 @@ class MainActivity : Activity() {
      * had a birthday should still be using the override rather than a stale
      * copy of a formula. See Settings.Person.maxHr.
      */
-    @Volatile private var walkerMaxHr = 0
+    @Volatile internal var walkerMaxHr = 0
 
     /**
      * An age typed at the start of a quick-play walk by somebody who is not in
@@ -594,7 +573,7 @@ class MainActivity : Activity() {
      * the console remembering anything about them, which is the same reasoning
      * that keeps a guest's walk off Home Assistant.
      */
-    @Volatile private var guestAge = 0
+    @Volatile internal var guestAge = 0
 
     /**
      * True when [guestAge] is the console's assumption rather than anybody's
@@ -606,9 +585,9 @@ class MainActivity : Activity() {
      * who skipped the prompt; this flag is how the console stays honest about
      * that without refusing to do the work.
      */
-    @Volatile private var guestAgeAssumed = false
+    @Volatile internal var guestAgeAssumed = false
 
-    private fun refreshWalkerZones() {
+    internal fun refreshWalkerZones() {
         val p = cfg.person(walker)
         // A guest is not in the list, so `p` is null and the age — if there is
         // one — came from the prompt instead. A named walker's stored birthday
@@ -646,7 +625,7 @@ class MainActivity : Activity() {
 
     // --- guided walk ---------------------------------------------------------
     /** Empty on a casual walk. Set once at START and never rewritten mid-walk. */
-    @Volatile private var planName = ""
+    @Volatile internal var planName = ""
     /**
      * The route being walked, if this is a route rather than a template.
      *
@@ -655,7 +634,7 @@ class MainActivity : Activity() {
      * anything that wants to draw the ground, and this for the thing that
      * decides which part of it you are standing on.
      */
-    @Volatile private var route: Route? = null
+    @Volatile internal var route: Route? = null
 
     /**
      * Whether this walk is the route out and then home again.
@@ -666,7 +645,7 @@ class MainActivity : Activity() {
      * coordinates of its own, and the only way to place a dot on it is to know
      * that metre `2d - x` is standing where metre `x` was.
      */
-    @Volatile private var routeLooped = false
+    @Volatile internal var routeLooped = false
 
     /**
      * Whether the plan — a route's ground or a template's timetable — has been
@@ -682,26 +661,26 @@ class MainActivity : Activity() {
      * Never set on an open circuit: nothing ends one of those but STOP — see
      * [planLoops].
      */
-    @Volatile private var planFinished = false
+    @Volatile internal var planFinished = false
 
     /**
      * A casual run's Target, or null for a standard one — see [RunTarget].
      * Set by [Bridge.chooseTarget] straight after [Bridge.choose]; dropped by
      * [clearPlan] and by the other two ways of starting a walk.
      */
-    @Volatile private var runTarget: RunTarget? = null
+    @Volatile internal var runTarget: RunTarget? = null
     /** Moving seconds and metres at the moment the warm-up ended. NaN until it
      *  has, which is how the target knows it is still warming up. */
-    @Volatile private var targetBaseSec = Double.NaN
-    @Volatile private var targetBaseM = Double.NaN
+    @Volatile internal var targetBaseSec = Double.NaN
+    @Volatile internal var targetBaseM = Double.NaN
     /** Wall clock when the target was set, for a clock target's progress bar. */
-    @Volatile private var targetArmedAt = 0L
+    @Volatile internal var targetArmedAt = 0L
     /** Met once and gone: RESUME out of the cool-down it started runs on open,
      *  the way it does past the end of a plan or a route. */
-    @Volatile private var targetReached = false
+    @Volatile internal var targetReached = false
 
-    @Volatile private var planSteps: List<Plan.Step> = emptyList()
-    @Volatile private var stepIndex = -1
+    @Volatile internal var planSteps: List<Plan.Step> = emptyList()
+    @Volatile internal var stepIndex = -1
 
     /**
      * A HIIT workout being run, or empty — see [Hiit] and [hiitTick].
@@ -712,10 +691,10 @@ class MainActivity : Activity() {
      * have: a commanded belt speed per phase, and the group and round each
      * phase is in.
      */
-    @Volatile private var hiitSteps: List<Hiit.Step> = emptyList()
+    @Volatile internal var hiitSteps: List<Hiit.Step> = emptyList()
     /** The phase has changed and its speed has not been written yet; held
      *  until no other write is queued, because the board takes one per poll. */
-    @Volatile private var hiitSpeedDue = false
+    @Volatile internal var hiitSpeedDue = false
 
     /**
      * An open-ended route: walk until you decide to stop, and the ground goes
@@ -723,25 +702,25 @@ class MainActivity : Activity() {
      * one [OPEN_LOOP_MIN] lap long, and nothing ever ends the walk except the
      * person on it.
      */
-    @Volatile private var planLoops = false
-    @Volatile private var planLap = 1
+    @Volatile internal var planLoops = false
+    @Volatile internal var planLap = 1
     /** Plan time, wrapped into the current lap. Equals elapsed when not looping. */
-    @Volatile private var planElapsed = 0.0
+    @Volatile internal var planElapsed = 0.0
 
     /**
      * The pace Sam settled at during the opening segment. Every suggestion is
      * relative to this, so a plan adapts to the day instead of assuming a number
      * that was true whenever the template was written.
      */
-    @Volatile private var baselineKph = 0.0
+    @Volatile internal var baselineKph = 0.0
 
     /**
      * Cleared the moment he touches INCLINE, and only restored at the next
      * segment. A plan that argues with the person on the treadmill about the
      * hill they are standing on is a plan that feels possessed.
      */
-    @Volatile private var inclineAuto = false
-    private var lastInclineMoveAt = 0L
+    @Volatile internal var inclineAuto = false
+    internal var lastInclineMoveAt = 0L
 
     /**
      * The zone the belt is steering towards, 1-5, or 0 for "not steering".
@@ -752,7 +731,7 @@ class MainActivity : Activity() {
      * under somebody who did not ask is the exact failure the safety
      * documents were rewritten to be honest about.
      */
-    @Volatile private var zoneTarget = 0
+    @Volatile internal var zoneTarget = 0
 
     /**
      * False once a hand on SPEED has taken the belt back for the rest of the
@@ -767,10 +746,10 @@ class MainActivity : Activity() {
      * walker says otherwise, rather than expiring quietly on a timer they
      * are not watching.
      */
-    @Volatile private var zoneAuto = false
+    @Volatile internal var zoneAuto = false
 
     /** The loop itself. Pure, unit-tested, and it owns the waits. */
-    private val zoneControl = ZoneControl()
+    internal val zoneControl = ZoneControl()
 
     /** Whether AT LIMIT has been logged since it began. Poll thread only. */
     private var zoneLimitLogged = false
@@ -799,146 +778,30 @@ class MainActivity : Activity() {
     private var hrModelLoggedAt = 0L
 
     /** The coach's closing line, asked for near the end and shown on the summary. */
-    @Volatile private var summaryLine = ""
+    @Volatile internal var summaryLine = ""
 
     /** Its audio, held back until the summary is actually on screen. */
-    @Volatile private var summaryUrl = ""
-    @Volatile private var summarySpoken = false
+    @Volatile internal var summaryUrl = ""
+    @Volatile internal var summarySpoken = false
 
     /** Last speed the *board* reported, as opposed to what we asked for. */
-    @Volatile private var lastActualKph = 0.0
+    @Volatile internal var lastActualKph = 0.0
     /** The grade the board last reported, for enforceLevel. */
     @Volatile private var lastActualGrade = 0.0
 
-    /**
-     * How fast the belt is turning while no workout is running, from the
-     * odometer. See [idleBeltSpeed] — this is what [enforceStopped] actually
-     * runs on, because [lastActualKph] is zero on this board at every speed.
-     */
-    @Volatile private var idleBeltKph = 0.0
-    /** Odometer anchor for [idleBeltSpeed]; negative means "not anchored yet". */
-    private var idleOdoMetres = -1.0
-    private var idleOdoAt = 0L
-
-    /** How many times we have had to re-command a stop. Reset when it takes. */
-    @Volatile private var stopNags = 0
-
-    /**
-     * The speed a runaway belt is turning at, for [Snapshot.runawayKph]. Zero
-     * when there is no runaway.
-     *
-     * Held separately from [runawayPeakKph], which is the worst seen and is for
-     * the incident record. This one is what the alarm on screen is reading, so
-     * it has to be *now* rather than the high-water mark — a belt that has been
-     * commanded down to a crawl should say so.
-     */
-    @Volatile private var runawayKph = 0.0
-
-    /** Wall clock and uptime at which the current runaway was first seen. */
-    private var runawayAtWall = 0L
-    private var runawayAtUptime = 0L
-    private var runawayPeakKph = 0.0
-
-    /** Uptime the current shortfall began at; 0 when the belt is keeping up. */
-    private var slipSince = 0L
-    /** Worst shortfall in the current episode, km/h, and the setpoint it was
-     *  measured against. */
-    private var slipWorst = 0.0
-    private var slipTarget = 0.0
-    /** Last setpoint seen and when it moved — see [SLIP_SETTLE_MS]. */
-    private var slipLastTarget = -1.0
-    private var slipTargetChangedAt = 0L
-
-    /**
-     * Write one line to the console's own incident record.
-     *
-     * Not Log.w. Logcat on this console holds roughly a day and had already
-     * rolled past the start of the 2026-08-28 runaway by the time anyone
-     * looked — the whole reason that morning has no answer. This file is small,
-     * append-only, and survives both the buffer and a reboot.
-     *
-     * The clock is stamped as well as the uptime because this board boots at
-     * 2010-01-01 and only jumps to the real time once the network is up. A line
-     * claiming 2010 is not a broken record; it is a runaway that began before
-     * NTP landed, and the uptime is what orders it.
-     */
-    private fun recordIncident(line: String) {
-        try {
-            val f = java.io.File(filesDir, "incidents.log")
-            // Keep it bounded. This should be a handful of lines a year, and a
-            // file that can grow without limit on a device nobody logs into is
-            // its own bug.
-            if (f.length() > 64 * 1024) f.delete()
-            val when_ = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
-                .format(java.util.Date())
-            f.appendText("$when_ (up ${SystemClock.elapsedRealtime() / 1000}s) $line\n")
-        } catch (e: Exception) {
-            Log.w(TAG, "could not write incident record: ${e.message}")
-        }
-    }
-    /**
-     * Watch for the belt running short of the pace it was told to hold, and
-     * write one line per episode to the incident record.
-     *
-     * Edge-triggered rather than per-poll: an episode is a start, a worst
-     * point and an end, and five polls a second of "still short" is not a
-     * record, it is a flood. Nothing here stops or corrects anything — a belt
-     * that cannot reach its pace is a maintenance question, not a safety one,
-     * and the walker can already feel it. This exists so that the next time it
-     * happens there is something to read afterwards, which on 8 September 2026
-     * there was not.
-     *
-     * Be clear about what this can and cannot see: it compares the setpoint
-     * against the odometer, and the odometer counts the drive roller. A belt
-     * slipping *over* that roller moves neither number. See Snapshot.slipping.
-     */
-    private fun watchSlip(s: Snapshot) {
-        val now = SystemClock.elapsedRealtime()
-
-        // A setpoint that has just moved is not a shortfall — the belt is on
-        // its way. Abandon any episode in progress rather than attributing it
-        // to a speed that is no longer the one being asked for.
-        if (s.targetSpeed != slipLastTarget) {
-            slipLastTarget = s.targetSpeed
-            slipTargetChangedAt = now
-            slipSince = 0L
-            return
-        }
-        if (now - slipTargetChangedAt < SLIP_SETTLE_MS) { slipSince = 0L; return }
-
-        if (s.slipping) {
-            if (slipSince == 0L) { slipSince = now; slipWorst = 0.0 }
-            val short = s.speed - s.beltKph
-            if (short > slipWorst) { slipWorst = short; slipTarget = s.speed }
-            return
-        }
-
-        if (slipSince == 0L) return
-        val ran = now - slipSince
-        slipSince = 0L
-        if (ran < SLIP_MIN_MS) return
-        recordIncident("BELT SHORT OF PACE for ${ran / 1000}s — worst " +
-                "${"%.1f".format(slipWorst)} km/h under a " +
-                "${"%.1f".format(slipTarget)} km/h setpoint (rpm ${"%.0f".format(s.rpm)})")
-        Log.w(TAG, "belt short of pace for ${ran / 1000}s, worst " +
-                "${"%.1f".format(slipWorst)} km/h under ${"%.1f".format(slipTarget)}")
-    }
-
     /** True while the deck is being walked back to level after a workout. */
-    @Volatile private var levelling = false
-    @Volatile private var levelNags = 0
-
+    @Volatile internal var levelling = false
     /** Wall time is unusable here — the console's clock is years out and may
      *  jump if NTP ever reaches it. elapsedRealtime() only ever moves forward. */
-    @Volatile private var activeSince = 0L
-    @Volatile private var accumulatedMs = 0L
+    @Volatile internal var activeSince = 0L
+    @Volatile internal var accumulatedMs = 0L
 
     /** The board's counters are lifetime-ish, so a session is a delta from
      *  wherever they happened to be when START was pressed. */
     @Volatile private var armBaseline = false
     @Volatile private var baseDistance = 0.0
     @Volatile private var baseCalories = 0.0
-    @Volatile private var sessionDistance = 0.0
+    @Volatile internal var sessionDistance = 0.0
     @Volatile private var sessionCalories = 0.0
 
     // Rolling stats for the summary screen.
@@ -999,7 +862,7 @@ class MainActivity : Activity() {
      * In memory and for this walk only, by the owner's choice. Cleared in
      * [resetSession].
      */
-    private val walkTrace = HrTrace()
+    internal val walkTrace = HrTrace()
 
     /**
      * Metres climbed, integrated as the walk goes.
@@ -1017,7 +880,7 @@ class MainActivity : Activity() {
      * and History report — see [RunTotals] for why the live figures are left
      * alone.
      */
-    @Volatile private var runTotals: RunTotals? = null
+    @Volatile internal var runTotals: RunTotals? = null
 
     /** Everything so far, cool-down included. */
     private fun liveTotals() = RunTotals(
@@ -1052,33 +915,17 @@ class MainActivity : Activity() {
      */
     @Volatile private var sessionStartedUptime = 0L
 
-    @Volatile private var maxKph = 19.0
-    @Volatile private var minKph = 1.6
-    @Volatile private var maxGrade = 12.0
-    @Volatile private var minGrade = -3.0
+    @Volatile internal var maxKph = 19.0
+    @Volatile internal var minKph = 1.6
+    @Volatile internal var maxGrade = 12.0
+    @Volatile internal var minGrade = -3.0
 
     // Speed-probe bookkeeping — see probeSpeed().
     /** Last board mode we logged, so transitions are visible without spam. */
-    @Volatile private var lastBoardMode: Int? = null
+    @Volatile internal var lastBoardMode: Int? = null
 
     /** Sticky safety-key alarm — see accumulate(). Cleared only by acknowledging. */
-    @Volatile private var dmkLatched = false
-
-    private var missingSpeedPolls = 0
-    private var speedProbed = false
-
-    // The belt-speed estimator — see beltSpeed(). Poll thread only.
-    /** What the belt was told to do, rate-limited: the feed-forward half. */
-    private var modelKph = 0.0
-    /** What the ground says it actually did, minus that: the correction half.
-     *  Persistent, because a correction the model erases every poll is not a
-     *  correction. */
-    private var trimKph = 0.0
-    /** Where the model believes the board's odometer should have got to, and
-     *  the smoothed disagreement with where it actually is. */
-    private var modelMetres = 0.0
-    private var trimResidual = 0.0
-    private var lastEstimateAt = 0L
+    @Volatile internal var dmkLatched = false
 
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -1089,1152 +936,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Exposed to the page as `Stride`. Every call lands on a WebView thread. */
-    inner class Bridge {
-
-        /**
-         * Welcome screen → straight into a warm-up, the way iFit did it:
-         * choosing a workout *is* starting it, and the belt goes to the
-         * warm-up pace rather than waiting for a separate START press.
-         *
-         * The belt moves as a direct result of this tap, so the welcome screen
-         * says so.
-         *
-         * Took a `type` of "walk" or "run" until 2026-09-07. Nothing downstream
-         * did anything with it but change a word, and the screen that asked for
-         * it sold the choice on a speed ceiling no code enforced — see flow()
-         * in stride-core.js. It is a workout.
-         */
-        @JavascriptInterface fun choose() {
-            if (dmk) return
-            workout = WORKOUT
-            clearPlan()
-            resetSession()
-            // Straight to the warm-up pace, not a ramp towards it — see
-            // [startKph]. The mode still travels on its own and ahead of the
-            // speed: the board ignores a KPH write while the console is IDLE,
-            // and the poll loop's split is what guarantees that order.
-            beginWarmup()
-            pendingWrite = mapOf(
-                FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
-                FitPro.Field.KPH to targetKph,
-            )
-            Log.i(TAG, "workout chosen — starting at ${"%.1f".format(targetKph)} km/h")
-            repaint()
-        }
-
-        /**
-         * A target for the casual run [choose] has just started — the page
-         * calls the two back to back. [choose] clears any old target first,
-         * so a run picked as "standard" never inherits the last one.
-         *
-         * @param kind   "time", "distance" or "clock"
-         * @param value  seconds of moving time, metres, or the wall-clock end
-         *               in epoch ms. The page converts mi/km and 12-hour time;
-         *               Kotlin only ever sees seconds, metres and instants.
-         */
-        @JavascriptInterface fun chooseTarget(kind: String, value: Double) {
-            if (dmk || workout != WORKOUT || route != null || planSteps.isNotEmpty()) return
-            val now = System.currentTimeMillis()
-            val t = RunTarget.parse(kind, value, now) ?: run {
-                Log.w(TAG, "target: ignoring $kind=$value")
-                return
-            }
-            runTarget = t
-            targetArmedAt = now
-            targetReached = false
-            targetBaseSec = Double.NaN
-            targetBaseM = Double.NaN
-            // A warm-up already skipped by the time this lands (it cannot be,
-            // the page calls straight after choose — but a direct ACTIVE start
-            // must still count from somewhere).
-            if (session == Session.ACTIVE) {
-                targetBaseSec = elapsedSec()
-                targetBaseM = sessionDistance
-            }
-            Log.i(TAG, "target: ${t.describe(cfg.metric())} set")
-            repaint()
-        }
-
-        /**
-         * Start a guided walk.
-         *
-         * Goes straight to ACTIVE rather than through the two-minute WARMUP
-         * phase: every template opens with its own flat settle segment, and
-         * having both would mean warming up twice. A route has no such segment
-         * and does warm up — see [chooseRoute].
-         *
-         * The plan's stated duration is therefore the whole walk at this end,
-         * closing segment included, which is what a duration selector implies.
-         * Not at the other end: running the timetable out now eases down
-         * through the cool-down rather than stopping dead, so the walk is
-         * `cooldown_min` longer than the number on the selector. That is the
-         * same arithmetic COOL DOWN has always added to a walk ended by hand,
-         * and the closing segment is a settle rather than a cool-down — it
-         * takes the hill off and leaves the pace where it was.
-         */
-        /**
-         * @param minutes  the walk's length, or **0 for an open-ended route** —
-         *                 a [OPEN_LOOP_MIN] circuit walked until STOP, with the
-         *                 hills coming round again rather than running out.
-         */
-        @JavascriptInterface fun chooseGuided(templateId: String, minutes: Int) {
-            if (dmk) return
-            val template = Plan.byId(templateId) ?: run {
-                Log.w(TAG, "no such template: $templateId")
-                return
-            }
-            clearTarget()
-            hiitSteps = emptyList()
-            planLoops = minutes <= 0
-            planLap = 1
-            planElapsed = 0.0
-            // Clamped against what this board actually reports, not what the
-            // template hoped for.
-            planSteps = Plan.resolve(template,
-                if (planLoops) cfg.openLapMin() else minutes, minGrade, maxGrade)
-            planName = template.name
-            stepIndex = -1
-            baselineKph = 0.0
-            inclineAuto = true
-            lastInclineMoveAt = 0L
-
-            workout = WORKOUT
-            planFinished = false
-            resetSession()
-            session = Session.ACTIVE
-            activeSince = SystemClock.elapsedRealtime()
-            phaseEndsAt = 0L
-            phaseTotalMs = 0L
-            targetKph = startKph()
-            targetGrade = 0.0
-            rampReason = ""
-            pendingWrite = mapOf(
-                FitPro.Field.GRADE to 0.0,
-                FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
-                FitPro.Field.KPH to targetKph,
-            )
-            Log.i(TAG, "guided walk: ${template.name}, " +
-                    (if (planLoops) "open (${cfg.openLapMin()} min circuit)" else "$minutes min") +
-                    ", ${planSteps.size} segments, grade clamped to $minGrade..$maxGrade")
-            // The ground is fixed for the whole walk — one lap of it, if this is
-            // a circuit — so it goes over once rather than riding along with
-            // every frame.
-            pushPlan()
-            repaint()
-        }
-
-        /** Every HIIT workout on this console, presets first — see [Hiit.Store]. */
-        @JavascriptInterface fun hiitList(): String = hiitStore.json()
-
-        /**
-         * Insert or replace a HIIT workout. Answers
-         * `{ok, error, id, workouts}` so the editor can say why a save was
-         * refused rather than losing what was typed.
-         */
-        @JavascriptInterface fun hiitSave(json: String): String {
-            val r = try { Hiit.parse(JSONObject(json)) } catch (e: Exception) {
-                Hiit.Result.Bad("not readable")
-            }
-            val out = JSONObject()
-            when (r) {
-                is Hiit.Result.Bad -> {
-                    Log.w(TAG, "hiit: save refused — ${r.why}")
-                    out.put("ok", false).put("error", r.why)
-                }
-                is Hiit.Result.Ok -> {
-                    val saved = hiitStore.save(r.workout)
-                    Log.i(TAG, "hiit: saved \"${saved.name}\" (${saved.id}), " +
-                        "${saved.phases.size} phases, ${saved.totalSec} s")
-                    out.put("ok", true).put("id", saved.id)
-                }
-            }
-            return out.put("workouts", JSONArray(hiitStore.json())).toString()
-        }
-
-        /** Remove a workout for everybody. Presets refuse; see [hiitRestore]. */
-        @JavascriptInterface fun hiitDelete(id: String): String {
-            hiitStore.delete(id)
-            Log.i(TAG, "hiit: deleted $id")
-            return hiitStore.json()
-        }
-
-        /** Put a preset back as it shipped. */
-        @JavascriptInterface fun hiitRestore(id: String): String {
-            hiitStore.restore(id)
-            Log.i(TAG, "hiit: restored $id to its default")
-            return hiitStore.json()
-        }
-
-        /**
-         * Start a HIIT workout.
-         *
-         * Straight to ACTIVE with no warm-up, and it ends at the summary with
-         * no cool-down. Both are the owner's choice (6 Dec 2026): the run is
-         * exactly the phases, and the presets carry their own warm-up and
-         * cool-down phases.
-         *
-         * Zone targeting is off for the whole run, and [Bridge.setZoneTarget]
-         * refuses. Intervals of 30 s to 2 min end long before the loop's first
-         * answer (HEART_RATE_ZONES.md), and two things writing the belt speed
-         * is one too many.
-         */
-        @JavascriptInterface fun chooseHiit(id: String) {
-            if (dmk) return
-            val w = hiitStore.byId(id) ?: run {
-                Log.w(TAG, "hiit: no such workout: $id")
-                return
-            }
-            val steps = Hiit.expand(w, minKph, maxKph, minGrade, maxGrade)
-            if (steps.isEmpty()) return
-            clearPlan()
-            hiitSteps = steps
-            hiitSpeedDue = false
-            planSteps = steps.map { Plan.Step(it.startSec, it.endSec, it.grade, 0.0, it.label, "") }
-            planName = w.name
-            stepIndex = 0
-            planElapsed = 0.0
-            inclineAuto = true
-            lastInclineMoveAt = 0L
-
-            workout = WORKOUT
-            planFinished = false
-            resetSession()
-            session = Session.ACTIVE
-            activeSince = SystemClock.elapsedRealtime()
-            phaseEndsAt = 0L
-            phaseTotalMs = 0L
-            targetKph = paceKph(steps[0].kph)
-            targetGrade = 0.0
-            rampReason = ""
-            pendingWrite = mapOf(
-                FitPro.Field.GRADE to 0.0,
-                FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
-                FitPro.Field.KPH to targetKph,
-            )
-            Log.i(TAG, "hiit: \"${w.name}\", ${steps.size} phases, " +
-                "${"%.0f".format(steps.last().endSec)} s, starting at " +
-                "${"%.1f".format(targetKph)} km/h; speed clamped to $minKph..$maxKph, " +
-                "grade to $minGrade..$maxGrade")
-            pushPlan()
-            repaint()
-        }
-
-        /**
-         * The routes cached on this console, for the picker.
-         *
-         * Read from disk at boot, so this answers whether or not there is a
-         * network — which is the whole reason [Routes] writes a file.
-         */
-        @JavascriptInterface fun routes(): String = routes.json()
-
-        /**
-         * Go and read the route folder now.
-         *
-         * Returns immediately; the fetch is on its own thread and the picker
-         * re-reads [routes] the next time it is opened. The settings screen
-         * polls [routeSyncStatus] to say how it went.
-         */
-        @JavascriptInterface fun syncRoutes() {
-            routeSync.refresh("routes: asked for on the settings screen")
-        }
-
-        /** What the last fetch did, in words, for the settings screen. */
-        @JavascriptInterface fun routeSyncStatus(): String = JSONObject()
-            .put("status", routeSync.status)
-            .put("count", routes.count())
-            .put("ready", cfg.routeFetchReady())
-            .toString()
-
-        /**
-         * Start a walk on a recorded route.
-         *
-         * No `minutes`, unlike [chooseGuided], and that is deliberate rather
-         * than an omission: a route has its own length. Cutting it to fit a
-         * time slot means never reaching the summit, which is the reason for
-         * walking it again.
-         *
-         * @param loop walk it out and then walk it home — see [Route.outAndBack].
-         *             A property of *this* walk, chosen on the picker, not of
-         *             the route: the same 30-minute one-way walk is the right
-         *             length some mornings and half a walk on others.
-         */
-        @JavascriptInterface fun chooseRoute(id: String, loop: Boolean) {
-            if (dmk) return
-            val found = routes.byId(id) ?: run {
-                Log.w(TAG, "no such route: $id")
-                return
-            }
-            val r = if (loop) found.outAndBack() else found
-
-            clearTarget()
-            hiitSteps = emptyList()
-            route = r
-            routeLooped = loop
-            planLoops = false
-            planLap = 1
-            planElapsed = 0.0
-            // Steps carry the same ground so the HUD can draw it, expressed in
-            // metres. Nothing reads them as seconds while a route is active —
-            // routeTick owns the position — but the sparkline and the segment
-            // counter both want the shape.
-            planSteps = r.segments.map {
-                Plan.Step(startSec = it.startM, endSec = it.endM,
-                          incline = it.incline.coerceIn(minGrade, maxGrade),
-                          paceDelta = 0.0, label = r.name, note = "")
-            }
-            planName = r.name
-            stepIndex = -1
-            baselineKph = 0.0
-            inclineAuto = true
-            lastInclineMoveAt = 0L
-
-            workout = WORKOUT
-            planFinished = false
-            resetSession()
-            // A route gets the warm-up a manual walk gets, and the same one:
-            // same length, same pace, same SKIP, and [beginWorkout] asking the
-            // same [Settings.carryWarmup] question at the end of it — see
-            // [beginWarmup], which both callers share so the two cannot drift.
-            //
-            // Not the reasoning [chooseGuided] gives for skipping it. A
-            // template opens with a flat settle segment of its own, so warming
-            // up as well would be warming up twice; a route's first segment is
-            // the actual ground at the trailhead, and on a real route that can
-            // be the steepest part of the walk.
-            //
-            // The route itself starts from zero metres when the warm-up ends,
-            // so it is walked in full rather than beginning wherever the
-            // warm-up's metres had got to — again [beginWorkout].
-            beginWarmup()
-            targetGrade = 0.0
-            pendingWrite = mapOf(
-                FitPro.Field.GRADE to 0.0,
-                FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
-                FitPro.Field.KPH to targetKph,
-            )
-            Log.i(TAG, "route: ${r.name}, ${"%.2f".format(r.distanceM / 1000)} km, " +
-                    "${"%.0f".format(r.climbM)} m climb, ${r.segments.size} segments" +
-                    if (loop) " (looped)" else "")
-            pushPlan()
-            repaint()
-        }
-
-        /** Straight to the workout proper, keeping whatever pace is set. */
-        @JavascriptInterface fun skipWarmup() {
-            if (session != Session.WARMUP) return
-            beginWorkout("warm-up skipped")
-            repaint()
-        }
-
-        /** Cool-down is the last thing standing between here and the summary. */
-        @JavascriptInterface fun skipCooldown() {
-            if (session != Session.COOLDOWN) return
-            requestFinish()
-            repaint()
-        }
-
-        /** Belt to a halt, timer held. The board's own Pause is the legal exit
-         *  from Running — writing Idle while running is silently ignored. */
-        @JavascriptInterface fun pause() {
-            if (Session.isMoving(session)) {
-                accumulatedMs += SystemClock.elapsedRealtime() - activeSince
-                // Before the phase is torn down, because it is the phase that
-                // is being remembered — see holdWarmup.
-                holdWarmup()
-                session = Session.PAUSED
-                phaseEndsAt = 0L
-                phaseTotalMs = 0L
-            }
-            // Remember the pace so RESUME can go straight back to it. Taken
-            // before the stop zeroes it.
-            if (targetKph > 0.0) pausedKph = targetKph
-            stopBelt("stop pressed")
-            repaint()
-        }
-
-        /**
-         * Pressing RESUME means "I want to keep going", so it goes back to the
-         * pace you left — at once, not over the next several seconds.
-         *
-         * This used to climb at RAMP_KPH_PER_SEC from wherever the belt was.
-         * The console is not the thing that eases a treadmill up: the board
-         * runs its own motor ramp under whatever setpoint it is handed, and a
-         * setpoint crawling towards a target while that ramp chases it is two
-         * ramps for one press. Handing over the number lets the machine do
-         * the easing once.
-         */
-        @JavascriptInterface fun resume() {
-            if (dmk) return
-            // A cool-down is now a phase you can change your mind out of, not
-            // just a countdown to the summary — COOL DOWN is the button that
-            // starts it, and the screen it puts up offers the way back. From a
-            // cool-down the belt is still turning, so this is a ramp back up to
-            // the pace rather than a start from a standstill; the branch below
-            // already handles both.
-            if (session != Session.PAUSED && session != Session.COOLDOWN) return
-            val fromCooldown = session == Session.COOLDOWN
-            // Changed their mind about finishing: the cool-down so far becomes
-            // part of the workout, and the next one freezes afresh.
-            if (fromCooldown) runTotals = null
-            val now = SystemClock.elapsedRealtime()
-            /*
-             * Back into the warm-up, with what was left of it, if that is what
-             * was interrupted — see [holdWarmup].
-             *
-             * Whichever phase this is coming out of. RESUME inside a cool-down
-             * does mean "I have changed my mind about finishing", but what it
-             * goes back to is only *the workout* if the workout had started;
-             * from a cool-down that interrupted the warm-up there is nothing
-             * yet to go back to, and dropping into ACTIVE there is what left a
-             * route starting 13 m along with the warm-up charged to it.
-             *
-             * No guard on the session needed: this is only reached from PAUSED
-             * or COOLDOWN, and `pausedInWarmup` is false unless a warm-up was
-             * genuinely interrupted.
-             */
-            val toWarmup = pausedInWarmup
-            val warmLeftMs = pausedWarmupLeftMs
-            /*
-             * Bank the time already served before restarting the clock.
-             *
-             * Out of a PAUSED there is nothing to bank — [pause] did it on the
-             * way in, and the session has not been moving since. Out of a
-             * COOLDOWN the clock never stopped, so `activeSince = now` alone
-             * discards everything from the start of the walk to this press.
-             *
-             * Which it did. On 2026-09-12 a walk of 49 s — warm-up, COOL DOWN
-             * at 15 s, RESUME at 18 s, ended at 49 s — was summarised as
-             * "63 m in 31 s": the 31 s being the interval after the RESUME and
-             * the 63 m being all of it, since the distance is a board counter
-             * and was never in doubt. A summary at odds with itself, claiming a
-             * 7.3 km/h average off a belt that never passed 4.8.
-             */
-            if (Session.isMoving(session)) accumulatedMs += now - activeSince
-            session = if (toWarmup) Session.WARMUP else Session.ACTIVE
-            activeSince = now
-            phaseEndsAt = if (toWarmup) now + warmLeftMs else 0L
-            phaseTotalMs = if (toWarmup) pausedWarmupTotalMs else 0L
-            forgetHeldWarmup()
-            rampReason = ""
-            // A HIIT run goes back to the speed of the phase it is in, not to
-            // whatever the belt was doing at the press: the interval decides.
-            val phaseKph = if (!toWarmup) hiitSteps.getOrNull(stepIndex)?.kph else null
-            if (phaseKph != null) { hiitSpeedDue = false; inclineAuto = true }
-            targetKph = paceKph(phaseKph ?: if (pausedKph > 0.0) pausedKph else cfg.warmupKph())
-            // Mode first, speed behind it — the board ignores a KPH write from
-            // a console it does not think is running, and coming back from a
-            // pause is exactly that case. The poll loop's split is what puts
-            // them in that order.
-            pendingWrite = mapOf(
-                FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
-                FitPro.Field.KPH to targetKph,
-            )
-            Log.i(TAG, "resuming at ${"%.1f".format(targetKph)} km/h" +
-                    when {
-                        toWarmup && fromCooldown ->
-                            " (out of the cool-down and back into the warm-up, " +
-                                    "${warmLeftMs / 1000}s left)"
-                        toWarmup -> " (back into the warm-up, ${warmLeftMs / 1000}s left)"
-                        fromCooldown -> " (out of the cool-down)"
-                        else -> ""
-                    })
-            repaint()
-        }
-
-        /**
-         * COOL DOWN, and then END on the screen it puts up.
-         *
-         * One button, two jobs, decided by where the walk already is. From a
-         * walk in progress this *starts* the cool-down: the belt eases to
-         * [Settings.cooldownKph] and the configured cool-down runs down to
-         * zero, at which point [advancePhase] finishes through [requestFinish].
-         * Pressed again from inside that cool-down it means "I have had enough
-         * of this bit" and finishes immediately.
-         *
-         * That second case used to fall through to the code below and set
-         * `session = COOLDOWN` all over again — so END on the cool-down screen
-         * restarted the very countdown it was trying to skip, and the only way
-         * out was to wait it out or press SKIP on a HUD hidden behind the
-         * overlay.
-         */
-        @JavascriptInterface fun end() {
-            if (session == Session.SUMMARY) return
-            if (session == Session.COOLDOWN) {
-                Log.i(TAG, "cool-down ended early")
-                requestFinish()
-                repaint()
-                return
-            }
-            // Ending from a pause means the belt is already stopped. Running a
-            // cool-down from there spins it back up to 2 km/h only to walk it
-            // down again, which is disconcerting and faintly alarming — the
-            // workout was over the moment STOP was pressed.
-            if (session == Session.PAUSED) {
-                Log.i(TAG, "ended from a pause — no cool-down, belt already stopped")
-                // The plan is deliberately left standing: the summary is a
-                // summary *of* it, and clearing it here is what used to put
-                // "manual walk" at the top of a guided walk's recap. It goes on
-                // the way out of the summary — see home().
-                finishWorkout()
-                repaint()
-                return
-            }
-            // HIIT has no cool-down (owner, 6 Dec 2026): the workout's own
-            // phases are the cool-down, and ending early means ending.
-            if (hiitSteps.isNotEmpty()) {
-                Log.i(TAG, "hiit: ended by hand")
-                finishWorkout()
-                repaint()
-                return
-            }
-            beginCooldown("cool down pressed")
-            repaint()
-        }
-
-        /**
-         * Summary → welcome.
-         *
-         * The belt is commanded to a stop here as well as at the end of the
-         * workout. It should already be stopped, and on 31 July it was not —
-         * the console went back to the welcome screen with the belt still
-         * running. `enforceStopped` is the thing that actually guarantees it;
-         * this is the cheap second attempt at the moment the screen changes.
-         */
-        @JavascriptInterface fun home() {
-            session = Session.WELCOME
-            // The guest's age was for the walk that just ended. The next person
-            // on the belt gets asked for their own.
-            guestAge = 0
-            guestAgeAssumed = false
-            refreshWalkerZones()
-            workout = "none"
-            summaryLine = ""
-            summaryUrl = ""
-            summarySpoken = false
-            clearPlan()
-            resetSession()
-            // The belt was stopped when the workout ended and the deck was
-            // parked with it — see finishWorkout — so there is nothing to
-            // chase here. This is the transition back to Idle, which is the
-            // state the belt interlock expects the next walk to start from.
-            //
-            // No GRADE: an incline set by hand on the summary screen is a
-            // choice about the next walk, and DONE is not the moment to throw
-            // it away.
-            targetKph = 0.0
-            pendingWrite = mapOf(
-                FitPro.Field.WORKOUT_MODE to FitPro.Mode.IDLE.toDouble(),
-                FitPro.Field.KPH to 0.0,
-            )
-            repaint()
-        }
-
-        @JavascriptInterface fun speed(delta: Double) {
-            if (!Session.isMoving(session) || dmk) return
-            // A hand on the belt outranks the zone loop, permanently. Before
-            // the clamping below, so that a press refused by the board's own
-            // limits still counts as taking it back: the walker pressed, and
-            // what they meant was "stop steering", not "add a tenth".
-            zoneTakenByHand()
-            var next = targetKph + delta
-            // Below the machine's minimum there is no "slow", only stopped —
-            // so stepping down out of the bottom of the range means stop, and
-            // stepping up out of zero jumps straight to the minimum.
-            next = if (next < minKph) { if (delta > 0) minKph else 0.0 } else next
-            targetKph = next.coerceIn(0.0, maxKph)
-            pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
-        }
-
-        /**
-         * Take the coach's suggested pace, by tapping it.
-         *
-         * The suggestion was previously read-only — "try 6.8 km/h" and then you
-         * held the + button until you got there. Accepting an offer should be
-         * one tap.
-         *
-         * Still a suggestion: this only runs because somebody touched it. The
-         * plan never sets the belt speed on its own, which is the rule the
-         * whole guided walk is built on.
-         */
-        @JavascriptInterface fun setSpeed(kph: Double) {
-            if (!Session.isMoving(session) || dmk) return
-            // Taking the coach's suggested pace is a hand on the belt too, and
-            // it is the one that would otherwise be quietly undone twenty
-            // seconds later by a loop that disagreed with the suggestion.
-            zoneTakenByHand()
-            targetKph = if (kph < minKph) 0.0 else kph.coerceIn(0.0, maxKph)
-            pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
-            Log.i(TAG, "pace: took the suggestion, ${"%.1f".format(targetKph)} km/h")
-        }
-
-        /** Incline has no interlock — the board services it in any state. */
-        @JavascriptInterface fun incline(delta: Double) {
-            // Touching the hill takes it back from the plan until the next
-            // segment. Same rule as speed abandoning its ramp: the person on the
-            // treadmill outranks the schedule.
-            if (inclineAuto) {
-                inclineAuto = false
-                Log.i(TAG, "guided: incline taken over by hand for this segment")
-            }
-            // A hand on the incline outranks the levelling nag, exactly as it
-            // outranks the plan. Otherwise setting a slope from the summary
-            // screen would be undone a fifth of a second later.
-            if (levelling) {
-                levelling = false
-                Log.i(TAG, "levelling abandoned — incline set by hand")
-            }
-            targetGrade = (targetGrade + delta).coerceIn(minGrade, maxGrade)
-            pendingWrite = mapOf(FitPro.Field.GRADE to targetGrade)
-        }
-
-        /**
-         * Point the belt at a heart-rate zone, or switch the loop off.
-         *
-         * `0` is off and so is any zone outside 1..[HrZones.TOP]; the page is
-         * not trusted to have validated its own buttons. Switching on also
-         * hands the belt back, because choosing a zone *is* asking the console
-         * to steer — a walker who picks zone 3 after overriding should not
-         * have to press RESUME as well to make anything happen.
-         *
-         * Refused outright when the walker has no zone ladder. Without an age
-         * or a measured maximum there are no boundaries, and the console does
-         * not invent them — least of all with a motor attached. The page hides
-         * the control in that state; this is the second lock on the same door.
-         */
-        @JavascriptInterface fun setZoneTarget(zone: Int) {
-            if (hiitSteps.isNotEmpty()) {
-                Log.i(TAG, "zone: refused — a HIIT workout sets its own speeds")
-                return
-            }
-            if (walkerZoneFloors.isEmpty()) {
-                Log.i(TAG, "zone: refused — this walker has no zones to steer to")
-                return
-            }
-            val z = if (zone in 1..HrZones.TOP) zone else 0
-            zoneTarget = z
-            zoneAuto = z > 0
-            zoneControl.reset(SystemClock.elapsedRealtime())
-            Log.i(TAG, if (z > 0) "zone: targeting zone $z (${HrZones.ZONE_NAMES[z]})"
-                       else "zone: targeting off")
-        }
-
-        /**
-         * Hand the belt back to the loop after taking it by hand.
-         *
-         * Does nothing unless a zone is actually targeted, so the button is
-         * inert rather than surprising if it is ever left on screen in a state
-         * the page did not expect. [ZoneControl.reset] means the walker gets a
-         * full dwell at the speed they chose before anything moves: pressing
-         * RESUME is not felt through the belt.
-         */
-        @JavascriptInterface fun zoneResume() {
-            if (zoneTarget < 1) return
-            zoneAuto = true
-            zoneControl.reset(SystemClock.elapsedRealtime())
-            Log.i(TAG, "zone: belt handed back to the loop, target zone $zoneTarget")
-        }
-
-        /** Off → Low → Medium → High → Auto → Off */
-        @JavascriptInterface fun fan() {
-            fanState = (fanState + 1) % 5
-            pendingWrite = mapOf(FitPro.Field.FAN_STATE to fanState.toDouble())
-        }
-
-        @JavascriptInterface fun setFan(level: Int) {
-            fanState = level.coerceIn(0, 4)
-            pendingWrite = mapOf(FitPro.Field.FAN_STATE to fanState.toDouble())
-        }
-
-        @JavascriptInterface fun setWalker(name: String) {
-            walker = name
-            // A named walker brings their own birthday, so anything a guest
-            // typed before them is not theirs and must not survive the tap.
-            guestAge = 0
-            guestAgeAssumed = false
-            refreshWalkerZones()
-            Log.i(TAG, "walker: $name")
-        }
-
-        /**
-         * An age for somebody who is not in the person list, good for this
-         * walk only.
-         *
-         * A guest has nowhere to keep a birthday and should not be made to
-         * create a profile to get zones, so the quick-play flow asks once, in
-         * one tap-and-done prompt, and the answer lives in memory until the
-         * walk ends. Nothing is written to Settings: tapping GUEST is not
-         * agreeing to be remembered.
-         *
-         * Zero is a complete answer and not a failure: it leaves [walkerHrMax]
-         * at 0, the page falls back to the average-and-peak summary that needs
-         * nobody's age, and the walk starts either way.
-         *
-         * [assumed] is the SKIP path — nobody said, so the console proceeds on
-         * [HrZones.ASSUMED_AGE] rather than blocking a walk over a form. It is
-         * carried as a flag rather than folded into the number because
-         * everything that draws a zone built on it has to be able to say so:
-         * an assumed maximum is the one place this console knowingly shows a
-         * figure nobody gave it, and the deal is that it never presents that
-         * figure as though somebody had.
-         *
-         * Refused once the belt is moving. Zone boundaries that shift mid-walk
-         * would retroactively re-file the seconds already counted against them,
-         * and with the targeting loop running they would move the belt.
-         */
-        @JavascriptInterface fun setGuestAge(age: Int, assumed: Boolean): Boolean {
-            if (Session.isMoving(session)) {
-                Log.i(TAG, "guest age: refused, belt is moving")
-                return false
-            }
-            guestAge = if (age in HrZones.AGE_RANGE) age else 0
-            guestAgeAssumed = assumed && guestAge > 0
-            refreshWalkerZones()
-            Log.i(TAG, "guest age: " + when {
-                guestAge == 0 -> "not given"
-                guestAgeAssumed -> "$guestAge, assumed"
-                else -> "$guestAge"
-            })
-            return true
-        }
-
-        /**
-         * The walker's zones as the page needs them: the bpm each starts at,
-         * the maximum, and whether Karvonen or percent-of-max drew them.
-         *
-         * `floors` is empty when there is no age, which is the page's signal to
-         * draw the HUD without zone colouring at all rather than to colour
-         * everything grey. See ZONES in stride-core.js for the other half.
-         */
-        @JavascriptInterface fun hrZones(): String = JSONObject()
-            .put("floors", JSONArray().apply { walkerZoneFloors.forEach { put(it) } })
-            .put("max", walkerHrMax)
-            .put("age", walkerAge)
-            .put("resting", walkerRhr)
-            .put("karvonen", walkerRhr in HrZones.RHR_RANGE)
-            // True when the maximum is one the walker measured rather than one
-            // Tanaka guessed from their birthday. Not a caveat to display —
-            // a measured maximum is the better number — but the settings
-            // screen says which it is drawing, so it has to know.
-            .put("maxMeasured", walkerMaxHr > 0)
-            // True when the age was typed at the welcome screen rather than
-            // stored, so the page can label the zones as an assumption.
-            .put("guest", guestAge > 0 && cfg.person(walker) == null)
-            // Zones built on an age nobody gave. Draw them, and say so.
-            .put("assumed", guestAgeAssumed)
-            .toString()
-
-        /**
-         * The walk's heart rate and pace so far, as points a graph can draw:
-         * `{"bucket":5,"samples":[[elapsedSec, bpm, kph], ...]}`.
-         *
-         * Asked for rather than pushed. The [Snapshot] goes out five times a
-         * second and the trace only gains a point every [HrTrace.bucketSec],
-         * so sending it on the frame would make the largest thing crossing the
-         * bridge the one thing that had not changed. The page pulls it once a
-         * second instead.
-         *
-         * A `bpm` of 0 is a gap and not a beat — the strap was off or the
-         * board's grip field was reading its usual nothing. Whatever draws
-         * this has to break the line there rather than joining across it.
-         *
-         * `bucket` is how much walk each point covers. It starts at five
-         * seconds and doubles as the walk outgrows the buffer, which is worth
-         * knowing for anything that wants to say what it is showing.
-         */
-        @JavascriptInterface fun hrTrace(): String {
-            val pts = JSONArray()
-            for (s in walkTrace.samples()) {
-                pts.put(JSONArray().apply {
-                    put(Math.round(s.at * 10.0) / 10.0)
-                    put(s.bpm)
-                    put(Math.round(s.kph * 10.0) / 10.0)
-                })
-            }
-            return JSONObject()
-                .put("bucket", walkTrace.bucketSec)
-                .put("samples", pts)
-                .toString()
-        }
-
-        /** "I've put the key back." If it is still out, the next poll re-raises. */
-        @JavascriptInterface fun ackDmk() {
-            dmkLatched = false
-            dmk = false
-            repaint()
-        }
-
-        /**
-         * Dismiss the coach: shut it up mid-sentence and drop anything still in
-         * flight. Silencing the speaker is the point of the tap — clearing the
-         * words while the audio played on would be the worst of both.
-         */
-        @JavascriptInterface fun hushCoach() {
-            voice.stop()
-            coach.hush()
-        }
-
-        /**
-         * Switch to another interface.
-         *
-         * Reloads the WebView rather than swapping the DOM about. Simpler, and a
-         * 2 GB device would much rather parse one document than hold five. The
-         * session survives it untouched — Kotlin owns all of that and repaints
-         * the new page at the next poll, 200 ms later — and [onPageFinished]
-         * re-sends the plan, which is the one thing that goes over only once.
-         *
-         * Refused while the belt is moving. The reload takes a beat, and during
-         * that beat there is no STOP button on a running treadmill.
-         */
-        @JavascriptInterface fun setUi(name: String) = switchUi(name)
-
-        @JavascriptInterface fun currentUi(): String = chosenUi()
-
-        /** Only the ones actually in this build, so the settings screen cannot
-         *  offer a blank page. */
-        @JavascriptInterface fun availableUis(): String =
-            org.json.JSONArray(available()).toString()
-
-        // --- settings -------------------------------------------------------
-        //
-        // The settings screen is one shared document (assets/ui/stride-settings.js)
-        // rendered into whichever interface is up, so all of this is read and
-        // written through here rather than through five copies of it.
-
-        @JavascriptInterface fun settingsJson(): String = cfg.json().toString()
-
-        /**
-         * Who Home Assistant knows about, minus anyone already added here.
-         *
-         * Filtered on the console rather than in the settings screen so the
-         * "already added" test uses the same `haPerson` link the rest of the
-         * app does, instead of matching names in JavaScript.
-         */
-        @JavascriptInterface fun haPeople(): String {
-            val linked = cfg.people().map { it.haPerson }.filter { it.isNotEmpty() }.toSet()
-            val taken = cfg.people().map { it.name.lowercase() }.toSet()
-            val out = JSONArray()
-            try {
-                val arr = JSONArray(haPersons)
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    if (o.optString("entity_id") in linked) continue
-                    if (o.optString("first").lowercase() in taken) continue
-                    out.put(o)
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "persons: cannot parse (${e.message})")
-            }
-            return out.toString()
-        }
-
-        /** Everything arrives as a string; [Settings.set] types it by key. */
-        @JavascriptInterface fun saveSetting(key: String, value: String) {
-            cfg.set(key, value)
-            Log.i(TAG, "settings: $key = ${if (key == Settings.MQTT_PASS) "***" else value}")
-            applySetting(key)
-        }
-
-        @JavascriptInterface fun addPerson(name: String): String {
-            cfg.addPerson(name)?.let { Log.i(TAG, "settings: added ${it.name} (${it.id})") }
-            return cfg.json().toString()
-        }
-
-        /** Add somebody from Home Assistant, linked rather than merely named. */
-        @JavascriptInterface fun addHaPerson(entityId: String, first: String): String {
-            cfg.addPerson(first, entityId)?.let {
-                Log.i(TAG, "settings: added ${it.name} linked to $entityId")
-            }
-            return cfg.json().toString()
-        }
-
-        @JavascriptInterface fun removePerson(name: String): String {
-            cfg.savePeople(cfg.people().filterNot { it.name == name })
-            // Whoever is mid-walk keeps walking; only the list changed.
-            Log.i(TAG, "settings: removed $name")
-            return cfg.json().toString()
-        }
-
-        @JavascriptInterface fun setPersonFlag(name: String, flag: String, on: Boolean): String {
-            cfg.savePeople(cfg.people().map {
-                if (it.name != name) it
-                else if (flag == "coached") it.copy(coached = on) else it.copy(publish = on)
-            })
-            return cfg.json().toString()
-        }
-
-        /**
-         * Set or clear somebody's birthday, as `yyyy-MM-dd`.
-         *
-         * Anything that is not a date the console can read clears it back to
-         * "has not said", which is a supported state and not an error. An
-         * empty string is the settings screen's way of saying exactly that, so
-         * it takes the same path rather than being rejected.
-         *
-         * Validated here as well as in the page. The page is the only caller
-         * today, but a bridge method is reachable from anything running in the
-         * WebView, and a birthday in 2387 would hand the zone loop a negative
-         * heart-rate reserve.
-         *
-         * See Settings.Person.birthday.
-         */
-        @JavascriptInterface fun setPersonBirthday(name: String, birthday: String): String {
-            val clean = if (HrZones.ageOn(birthday) in HrZones.AGE_RANGE) birthday else ""
-            cfg.savePeople(cfg.people().map {
-                if (it.name == name) it.copy(birthday = clean) else it
-            })
-            // The walker may be the person just edited, and the zones both the
-            // coach and the targeting loop use come off a cached copy.
-            refreshWalkerZones()
-            Log.i(TAG, "settings: birthday for $name -> " +
-                if (clean.isNotEmpty()) "$clean (age ${HrZones.ageOn(clean)})" else "not given")
-            return cfg.json().toString()
-        }
-
-        /**
-         * Set or clear somebody's resting heart rate.
-         *
-         * Zero, or anything outside what a resting rate plausibly is, clears
-         * it — the walker then gets percent-of-max zones instead of Karvonen
-         * ones, which is a working console and not a degraded one. See
-         * HrZones.RHR_RANGE for why a bad resting rate is worse than none.
-         */
-        @JavascriptInterface fun setPersonRhr(name: String, rhr: Int): String {
-            val clean = if (rhr in HrZones.RHR_RANGE) rhr else 0
-            cfg.savePeople(cfg.people().map {
-                if (it.name == name) it.copy(restingHr = clean) else it
-            })
-            refreshWalkerZones()
-            Log.i(TAG, "settings: resting hr for $name -> " +
-                if (clean > 0) "$clean bpm" else "not given")
-            return cfg.json().toString()
-        }
-
-        /**
-         * Set or clear somebody's own maximum heart rate.
-         *
-         * Zero, or anything outside what a maximum plausibly is, goes back to
-         * the formula — see HrZones.MAX_RANGE. That is not a degraded console,
-         * it is the ordinary one: Tanaka is what everybody starts on.
-         *
-         * Refused once the belt is moving, for the same reason setGuestAge is.
-         * Under Karvonen every boundary is a share of `max − resting`, so this
-         * moves all five at once, and the seconds already counted against them
-         * would be retroactively re-filed — with the Phase 3 loop running it
-         * would move the belt as well.
-         */
-        @JavascriptInterface fun setPersonMaxHr(name: String, bpm: Int): String {
-            if (Session.isMoving(session)) {
-                Log.i(TAG, "settings: max hr refused, belt is moving")
-                return cfg.json().toString()
-            }
-            val clean = if (bpm in HrZones.MAX_RANGE) bpm else 0
-            cfg.savePeople(cfg.people().map {
-                if (it.name == name) it.copy(maxHr = clean) else it
-            })
-            refreshWalkerZones()
-            Log.i(TAG, "settings: max hr for $name -> " +
-                if (clean > 0) "$clean bpm, measured" else "formula")
-            return cfg.json().toString()
-        }
-
-        /**
-         * Set the fastest the zone loop may take somebody's belt, km/h; 0 or
-         * anything under the board's minimum clears it.
-         *
-         * Refused once the belt is moving, like [setPersonMaxHr]: a ceiling
-         * that changed under a walk the loop is steering would move the
-         * goalposts mid-climb. Kept within the board's range, because a
-         * ceiling above what the machine can do means nothing.
-         */
-        @JavascriptInterface fun setPersonMaxAutoKph(name: String, kph: Double): String {
-            if (Session.isMoving(session)) {
-                Log.i(TAG, "settings: max auto speed refused, belt is moving")
-                return cfg.json().toString()
-            }
-            val clean = if (kph.isNaN() || kph < minKph) 0.0
-                        else Math.round(kph.coerceAtMost(maxKph) * 10.0) / 10.0
-            cfg.savePeople(cfg.people().map {
-                if (it.name == name) it.copy(maxAutoKph = clean) else it
-            })
-            refreshWalkerZones()
-            Log.i(TAG, "settings: max auto speed for $name -> " +
-                if (clean > 0.0) "${"%.1f".format(clean)} km/h" else "the board's maximum")
-            return cfg.json().toString()
-        }
-
-        /**
-         * Forget what the console has learned about somebody's heart.
-         *
-         * Refused once the belt is moving, like [setPersonMaxHr]: the walk in
-         * progress was built on the stored model and will merge into it at the
-         * end, and a model that vanished from under it mid-walk would come
-         * back at the summary as if nothing had been asked.
-         */
-        @JavascriptInterface fun resetPersonHrModel(name: String): String {
-            if (Session.isMoving(session)) {
-                Log.i(TAG, "settings: heart model reset refused, belt is moving")
-                return cfg.json().toString()
-            }
-            cfg.person(name)?.let {
-                cfg.setHrModel(it.id, null)
-                Log.i(TAG, "settings: heart model for $name reset to the textbook prior")
-            }
-            return cfg.json().toString()
-        }
-
-        // --- heart rate strap ---
-        @JavascriptInterface fun hrScan() {
-            // Asking is asynchronous: the dialog is still on screen when this
-            // returns. Scanning through it is the documented way to get an
-            // empty list that looks exactly like "no straps here", so the scan
-            // waits for the answer — see onRequestPermissionsResult.
-            if (ensureScanPermission()) strap.scan()
-        }
-
-        @JavascriptInterface fun hrFound(): String = JSONArray().apply {
-            strap.found().forEach {
-                put(JSONObject().put("address", it.address)
-                    .put("name", it.name).put("rssi", it.rssi))
-            }
-        }.toString()
-
-        /**
-         * Remember one more monitor and go and look for it.
-         *
-         * Adds rather than replaces: two people walk on this machine, and with
-         * one slot the second has to delete the first's monitor to pair their
-         * own. Nothing records whose is whose — only one of them is worn at a
-         * time, so the console hunts for all of them and takes whichever is
-         * advertising.
-         */
-        @JavascriptInterface fun hrPair(address: String, name: String) {
-            strap.stopScan()
-            cfg.addStrap(address, name)
-            Log.i(TAG, "hr: pairing with $name — " +
-                    "${cfg.knownStraps().size} monitor(s) known")
-            applyStrap()
-        }
-
-        /** Forget one monitor, leaving everybody else's alone. */
-        @JavascriptInterface fun hrForget(address: String, name: String) {
-            cfg.forgetStrap(address, name)
-            Log.i(TAG, "hr: forgot ${name.ifBlank { address }} — " +
-                    "${cfg.knownStraps().size} left")
-            // Reconnect against what is left rather than simply dropping the
-            // link: forgetting hers while he is mid-walk should leave his
-            // pulse alone, and the one being forgotten may not be the one
-            // currently connected.
-            strap.disconnect()
-            applyStrap()
-        }
-
-        @JavascriptInterface fun hrStatus(): String = JSONObject()
-            .put("available", strap.available)
-            .put("scanning", strap.scanning)
-            .put("connected", strap.connected)
-            .put("bpm", strap.bpm())
-            .put("battery", strap.battery)
-            // Every monitor known, and which one is live. The screen lists them
-            // all so that forgetting is per monitor rather than all-or-nothing.
-            .put("straps", JSONArray().apply {
-                cfg.knownStraps().forEach {
-                    put(JSONObject()
-                        .put("address", it.addr)
-                        .put("name", it.name)
-                        .put("live", strap.connected && strap.currentName == it.name))
-                }
-            })
-            .put("name", cfg.hrName())
-            .put("address", cfg.hrAddr())
-            .toString()
-
-        /**
-         * Connect with whatever is currently saved and say what happened.
-         *
-         * Runs off the UI thread — Paho's connect blocks for up to the
-         * connection timeout, and five seconds of frozen console is not a
-         * diagnostic. The screen polls [mqttStatus] for the answer.
-         */
-        /**
-         * What the map has taken off the console's disk.
-         *
-         * Bytes and a count; the settings screen chooses the units. It used to
-         * send megabytes, computed as `bytes / 1024 / 1024` on a Long, which
-         * reported a real cache of 336 KB as "0 MB" — the arithmetic was right
-         * and the unit was wrong.
-         */
-        @JavascriptInterface fun tileCache(): String {
-            val (count, bytes) = tiles.cacheUsage()
-            return JSONObject()
-                .put("tiles", count)
-                .put("bytes", bytes)
-                .put("cap_mb", cfg.mapCacheMb())
-                .toString()
-        }
-
-        /** Throws the cached tiles away. Costs the next walk a re-fetch. */
-        @JavascriptInterface fun clearTileCache() {
-            tiles.clearCache()
-            Log.i(TAG, "tile cache cleared")
-        }
-
-        @JavascriptInterface fun mqttTest() {
-            Thread {
-                applyMqttSettings()
-                Log.i(TAG, "settings: mqtt test — ${if (mqtt.connected) "connected" else "failed"}")
-            }.start()
-        }
-
-        @JavascriptInterface fun mqttStatus(): String = JSONObject()
-            .put("enabled", cfg.haEnabled())
-            .put("connected", mqtt.connected)
-            .put("broker", cfg.mqttHost())
-            .toString()
-
-        /** What the board says it can do. Reported, never set — see Settings. */
-        @JavascriptInterface fun boardLimits(): String = JSONObject()
-            .put("minGrade", minGrade).put("maxGrade", maxGrade)
-            .put("minKph", minKph).put("maxKph", maxKph)
-            .toString()
-
-        @JavascriptInterface fun about(): String = JSONObject()
-            .put("version", BuildConfig.VERSION_NAME)
-            .put("build", BuildConfig.VERSION_CODE)
-            .put("board", "FitPro · device 0x%02x".format(deviceId))
-            .put("android", android.os.Build.VERSION.RELEASE)
-            .toString()
-
-        @JavascriptInterface fun resetSettings(): String {
-            cfg.resetSettings()
-            applySetting("")
-            Log.i(TAG, "settings: reset to defaults")
-            return cfg.json().toString()
-        }
-
-        /** Screen sleep. The panel is the only light in the room at 6am. */
-        @JavascriptInterface fun dim(on: Boolean) {
-            runOnUiThread {
-                window.attributes = window.attributes.apply {
-                    screenBrightness = if (on) 0.02f else
-                        WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                }
-            }
-        }
-
-        /**
-         * "awake" | "asleep" | "waking" | "unreachable".
-         *
-         * The sleep screen asks this on the tap that woke it, and keeps asking
-         * while a wake is in flight. "awake" is the ordinary answer and means
-         * the tap was the whole gesture — the question is only put when there
-         * is something to ask about.
-         */
-        @JavascriptInterface fun wakeState(): String = this@MainActivity.wakeState()
-
-        /** The second, deliberate half of the tap. See [wakeBoard]. */
-        @JavascriptInterface fun wakeBoard() = this@MainActivity.wakeBoard()
-    }
 
     /**
      * Which pulse to believe.
@@ -2273,7 +974,7 @@ class MainActivity : Activity() {
      * console with a broker set that could not be reached is a different
      * thing, and does keep trying: see [retryMqtt].
      */
-    private fun applyMqttSettings() {
+    internal fun applyMqttSettings() {
         val gen = mqttGen.incrementAndGet()
         if (!cfg.haEnabled()) {
             mqtt.close()
@@ -2339,7 +1040,7 @@ class MainActivity : Activity() {
      * stored. Anything read at the point of use — warm-up length, incline rate,
      * units — needs nothing here and is deliberately absent.
      */
-    private fun applySetting(key: String) {
+    internal fun applySetting(key: String) {
         when (key) {
             Settings.HA_ENABLED, Settings.MQTT_HOST, Settings.MQTT_PORT,
             Settings.MQTT_USER, Settings.MQTT_PASS, Settings.MQTT_TLS,
@@ -2363,7 +1064,7 @@ class MainActivity : Activity() {
     }
 
     /** Hold a connection only when a strap could actually be used. */
-    private fun applyStrap() {
+    internal fun applyStrap() {
         val known = cfg.knownStraps()
         if (cfg.hrSource() == "grips" || known.isEmpty()) strap.disconnect()
         else strap.connect(known)
@@ -2375,7 +1076,7 @@ class MainActivity : Activity() {
      * applies — and an empty list is exactly what "no straps here" looks like,
      * which makes it the single most confusing way for this feature to fail.
      */
-    private fun ensureScanPermission(): Boolean {
+    internal fun ensureScanPermission(): Boolean {
         if (android.os.Build.VERSION.SDK_INT < 23) return true
         val perm = android.Manifest.permission.ACCESS_COARSE_LOCATION
         if (checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -2401,7 +1102,7 @@ class MainActivity : Activity() {
     // --- which interface ------------------------------------------------------
 
     /** The themes in [UIS], if the document that draws them is in this APK. */
-    private fun available(): List<String> {
+    internal fun available(): List<String> {
         val present = try {
             assets.list("ui")?.toSet() ?: emptySet()
         } catch (e: java.io.IOException) {
@@ -2412,7 +1113,7 @@ class MainActivity : Activity() {
     }
 
     /** Whatever was chosen last, if it still exists in this build. */
-    private fun chosenUi(): String {
+    internal fun chosenUi(): String {
         val saved = prefs.getString(PREF_UI, DEFAULT_UI) ?: DEFAULT_UI
         return if (available().contains(saved)) saved else DEFAULT_UI
     }
@@ -2447,7 +1148,7 @@ class MainActivity : Activity() {
 
     /** Both routes in — a tap on the settings screen and a publish from HA —
      *  land here, so neither can switch under conditions the other refuses. */
-    private fun switchUi(name: String) {
+    internal fun switchUi(name: String) {
         if (Session.isMoving(session)) {
             Log.i(TAG, "ui: not switching to $name while the belt is moving")
             return
@@ -2476,10 +1177,10 @@ class MainActivity : Activity() {
      * can boot with no network and a route that is not already here cannot be
      * fetched at the moment somebody is standing on the belt choosing it.
      */
-    private val routes by lazy { Routes(this) }
+    internal val routes by lazy { Routes(this) }
 
     /** HIIT workouts, console-wide: everybody's, in `hiit.json` beside the routes. */
-    private val hiitStore by lazy { Hiit.Store(java.io.File(filesDir, "hiit.json")) }
+    internal val hiitStore by lazy { Hiit.Store(java.io.File(filesDir, "hiit.json")) }
 
     /**
      * Reads the route folder off Home Assistant and converts it here.
@@ -2487,10 +1188,10 @@ class MainActivity : Activity() {
      * The deck limits go in as a lambda rather than a pair because this is
      * constructed before the board has said what they are — see [RouteSync].
      */
-    private val routeSync by lazy { RouteSync(cfg, routes) { Pair(minGrade, maxGrade) } }
+    internal val routeSync by lazy { RouteSync(cfg, routes) { Pair(minGrade, maxGrade) } }
 
     /** Answers the map's tile requests. Idle unless a route view asks. */
-    private val tiles by lazy { Tiles(this, cfg) }
+    internal val tiles by lazy { Tiles(this, cfg) }
 
     /** Every walk this console has recorded — see History. */
     private val history by lazy { History(this) }
@@ -2499,7 +1200,7 @@ class MainActivity : Activity() {
     private fun avgPulseNow(): Int =
         if (pulseSamples > 0) (pulseSum / pulseSamples).toInt() else 0
 
-    @Volatile private var haPersons: String = "[]"
+    @Volatile internal var haPersons: String = "[]"
 
     private fun onPersons(payload: String) {
         haPersons = payload.trim().ifBlank { "[]" }
@@ -2511,253 +1212,6 @@ class MainActivity : Activity() {
         val name = payload.trim().lowercase()
         Log.i(TAG, "ui: requested \"$name\" over mqtt")
         switchUi(name)
-    }
-
-    /**
-     * Stop the belt, now.
-     *
-     * There was a wind-down here: STOP shed speed at 6 km/h/s down to a
-     * hand-over point and a workout ending shed it at 2 all the way, on the
-     * reasoning that dropping someone from a run to a standstill can pitch
-     * them forward. Removed on request, and the reasoning was thinner than it
-     * looked on this hardware: the belt is halted by the *board*, through the
-     * transition to Pause, and the board's own stop is as abrupt as it is
-     * whether the setpoint arrived there gradually or not. All the wind-down
-     * really did was delay it.
-     *
-     * The mode leads. `KPH 0` is below MIN_KPH and this board refuses it
-     * outright, so the zero is bookkeeping — it keeps the console's own idea
-     * of the setpoint honest, and it is the stop on any board that does accept
-     * it. The poll loop's split is what puts them in that order.
-     *
-     * The physical safety key remains the stop of record. It cuts the motor
-     * directly and owes nothing to any of this.
-     */
-    private fun stopBelt(why: String) {
-        targetKph = 0.0
-        rampReason = ""
-        pendingWrite = mapOf(
-            FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble(),
-            FitPro.Field.KPH to 0.0,
-        )
-        Log.i(TAG, "$why — stopping the belt")
-    }
-
-    /**
-     * Finish now, and let the belt catch up.
-     *
-     * Every automatic route to the summary comes through here — the cool-down
-     * expiring and SKIP — so neither can drop the belt out from under someone.
-     *
-     * A plan running out used to be a third way in. It is not any more: a
-     * finished route or template starts the cool-down instead, and arrives here
-     * when *that* expires. Which means everything on this path now comes from a
-     * belt already down at [Settings.cooldownKph].
-     *
-     * The summary goes up at the moment of ending, and the belt is commanded
-     * to stop in the same breath — see [finishWorkout], which does both.
-     */
-    private fun requestFinish() = finishWorkout()
-
-
-    /**
-     * The belt must not be moving unless a workout is.
-     *
-     * This exists because it was not true. On 31 July a guided walk finished,
-     * the console logged "belt stopped", showed the summary, and went back to
-     * the welcome screen — while the belt kept running. It ran for another
-     * thirty-five seconds until somebody hit the physical stop button.
-     *
-     * The stop was sent once, as a one-shot `pendingWrite`, and the log for
-     * that exact moment shows `dropped frame (status:failed)`. One lost frame
-     * and the command was simply gone. Nothing retried it and nothing checked,
-     * because the code treated "I decremented my own target to zero" as
-     * meaning the machine had stopped.
-     *
-     * So this asks the board what it is actually doing, every poll, and keeps
-     * commanding a stop until it agrees. A treadmill running with nobody
-     * driving it is the worst failure this project has, and one dropped USB
-     * frame should not be able to cause it.
-     *
-     * It then spent a month unable to fire. What it asked the board was
-     * ActualKph, which this board reports as 0.00 at every speed — the same
-     * fact [beltSpeed] and [probeSpeed] are both written around — so the guard
-     * returned at `actualKph < STOPPED_KPH` on every poll of every day. On
-     * 2026-08-28 the belt was found running against the welcome screen with
-     * twenty-three hours of log behind it and not one line from here.
-     *
-     * The lesson is narrower than "test the net": the net *was* reasoned about
-     * carefully. It was wired to the one signal the codebase already knew was
-     * dead, in a different file, in a comment written by the same hand. A
-     * safety check has to be fed something proven to move — see [beltStillKph].
-     */
-    /**
-     * The best evidence available that the belt is turning, km/h.
-     *
-     * Whichever source can see it: the board's own ActualKph if it ever starts
-     * answering, and otherwise the odometer — see [idleBeltSpeed]. Taking the
-     * larger means a broken field reading zero can no longer outvote a moving
-     * belt, which is exactly how the net came to be dead.
-     */
-    private fun beltStillKph(): Double = maxOf(lastActualKph, idleBeltKph)
-
-    private fun enforceStopped(actualKph: Double): Map<FitPro.Field, Double>? {
-        if (Session.isMoving(session)) return null
-        if (actualKph < STOPPED_KPH) return null
-        stopNags++
-        runawayKph = actualKph
-        runawayPeakKph = maxOf(runawayPeakKph, actualKph)
-        if (stopNags == 1) {
-            runawayAtWall = System.currentTimeMillis()
-            runawayAtUptime = SystemClock.elapsedRealtime()
-            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
-                .format(java.util.Date(runawayAtWall))
-            recordIncident("BELT RUNNING UNATTENDED at ${"%.1f".format(actualKph)} km/h " +
-                    "(session=${Session.name(session)}, boardMode=$lastBoardMode) " +
-                    "— commanding stop")
-            mqtt.publishRunaway(true, actualKph, stamp, 0L)
-        }
-        if (stopNags == 1 || stopNags % 25 == 0) {
-            Log.w(TAG, "belt still moving at ${"%.1f".format(actualKph)} km/h " +
-                    "outside a workout — commanding stop again (attempt $stopNags)")
-        }
-        /*
-         * One field per frame, rotating, because the net must not depend on
-         * being right about which command a given board honours.
-         *
-         * It has been wrong three times now. It began as {KPH 0, WORKOUT_MODE
-         * Pause} together, which this board rejects outright — a frame is
-         * refused whole over any one bad field. It was narrowed to `KPH 0`
-         * alone on the theory that the mode was at fault; on this board `KPH 0`
-         * *is* the fault, because zero is below MIN_KPH and refused every
-         * single time. It then alternated Pause and KPH 0, which is what was
-         * running on 2026-09-12 when this happened:
-         *
-         *   10:42:01  workout ended — stopping the belt
-         *   10:42:03  belt still moving at 4.3 km/h — commanding stop (attempt 1)
-         *   10:42:03  board WorkoutMode -> 3 (pause)
-         *   10:44:07  belt still moving at 4.3 km/h — commanding stop (attempt 600)
-         *
-         * Read that third line. The board *accepted* Pause and reported itself
-         * paused, and the belt ran on at 4.3 km/h for two minutes and six
-         * hundred commands. Half of those commands were `KPH 0`, which this
-         * board refuses by definition, so the net was really sending one
-         * command — the one the board had already agreed to and ignored.
-         *
-         * So: rotate through three, and stop repeating a refusal.
-         *
-         *  1. **Pause.** What halts the belt on this board when it works.
-         *  2. **Idle**, in a frame of its own. ICON's own console makes this
-         *     transition to bring a board out of any non-idle state, and the
-         *     protocol notes verify `Kph=0` + `WorkoutMode=Idle` stopping the
-         *     belt end to end. The old net never once tried it.
-         *  3. **A speed.** Zero while there is any chance the board takes it;
-         *     once it has refused for [CRAWL_AFTER_NAGS] polls, the board's own
-         *     floor instead — see [crawlKph].
-         *
-         * None of this can *guarantee* a stop. A board that reports Pause while
-         * its motor turns is lying, and no sequence of writes is a remedy for
-         * that. Which is why the louder half of this fix is [Snapshot.runaway]
-         * and the alarm every interface now raises: the person on the belt is
-         * the only reliable actuator left, and until today the console was
-         * arguing with the board in a log file nobody was reading.
-         */
-        return when (stopNags % 3) {
-            1 -> mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble())
-            2 -> mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.IDLE.toDouble())
-            else -> mapOf(FitPro.Field.KPH to crawlKph())
-        }
-    }
-
-    /**
-     * The speed to command while a belt refuses to stop.
-     *
-     * Zero, at first, because zero is what is meant and some boards take it.
-     *
-     * Then the board's own minimum. This looks wrong — it is a stop routine
-     * commanding motion — so the reasoning had better be good: on this board
-     * zero is *below* [minKph] and is therefore refused every time it is sent,
-     * which makes it worth nothing. The floor is 0.8 km/h and is accepted. A
-     * belt at 0.8 km/h is a slow shuffle that somebody can step off; a belt at
-     * the 4.3 km/h that was seen will take them off it. Given the choice
-     * between a command that is refused and one that is obeyed and helps, the
-     * refused one is not the safe option merely because its number is lower.
-     *
-     * Only after [CRAWL_AFTER_NAGS] polls, so a board that would have honoured
-     * zero is given every chance to first.
-     */
-    private fun crawlKph(): Double =
-        if (stopNags < CRAWL_AFTER_NAGS || minKph <= 0.0) 0.0 else minKph
-
-    /**
-     * The deck must not be left tilted when the walk is over.
-     *
-     * `enforceStopped` exists because one dropped frame left the belt running.
-     * This is the same failure for the other axis, and it went unnoticed
-     * longer: every hand-authored template ends flat, so nothing was ever left
-     * standing on a slope. A route can end anywhere — and a walk stopped early
-     * ends wherever the ground happened to be, which on the first one tried was
-     * a −3% descent.
-     *
-     * Only while `levelling`, so this can never fight somebody setting an
-     * incline by hand from the welcome screen: the flag is set when a workout
-     * ends and cleared the moment the deck is level or anything else takes
-     * charge of the grade.
-     */
-    private fun enforceLevel(actualGrade: Double): Map<FitPro.Field, Double>? {
-        if (!levelling) return null
-        /* Abandoned when a walk proper is running, because then the grade
-         * belongs to the plan or to whoever is pressing the incline keys.
-         * **Not** during the cool-down: that is where levelling is now asked
-         * for, and testing `isMoving` here cancelled it on the very next poll
-         * after `end()` set it. */
-        if (session == Session.WARMUP || session == Session.ACTIVE) {
-            levelling = false
-            return null
-        }
-        if (Math.abs(actualGrade) < LEVEL_GRADE) { levelling = false; return null }
-        levelNags++
-        if (levelNags == 1 || levelNags % 25 == 0) {
-            // "after the walk" no longer: this also runs through the
-            // cool-down, which is where levelling is now asked for.
-            Log.w(TAG, "deck still at ${"%.1f".format(actualGrade)}% " +
-                    "— commanding level again (attempt $levelNags)")
-        }
-        return mapOf(FitPro.Field.GRADE to 0.0)
-    }
-
-    /**
-     * Turn the fan off after the walk, and keep asking until it is.
-     *
-     * The belt stops and the deck levels, both of them enforced rather than
-     * asked once — and the fan was left out of that. It ran on after a walk
-     * ended on 2026-08-07. It is not a safety interlock like the belt, but it
-     * is the same promise: what the walk turned on, the end of the walk turns
-     * off, and it is *seen* to turn off.
-     *
-     * Gives up after [FAN_OFF_NAGS] rather than nagging for ever, because on a
-     * board that does not report FAN_STATE there is nothing to confirm against
-     * and a silent forever-loop of writes is its own bug.
-     */
-    private fun enforceFanOff(): Map<FitPro.Field, Double>? {
-        if (!fanStopping) return null
-        if (Session.isMoving(session)) { fanStopping = false; return null }
-        // Confirmed off by the board, where the board will say.
-        if (fanReadable == true && fanState == 0) {
-            fanStopping = false
-            Log.i(TAG, "fan: confirmed off")
-            return null
-        }
-        fanOffNags++
-        if (fanOffNags > FAN_OFF_NAGS) {
-            fanStopping = false
-            // Not readable means not confirmable — say so rather than claim it.
-            if (fanReadable == true) Log.w(TAG, "fan: still on after $fanOffNags attempts")
-            else Log.i(TAG, "fan: off commanded (board does not report fan state)")
-            return null
-        }
-        fanState = 0
-        return mapOf(FitPro.Field.FAN_STATE to 0.0)
     }
 
     /**
@@ -2796,7 +1250,7 @@ class MainActivity : Activity() {
         return if (est != null) run.copy(vo2max = est.vo2max) else run
     }
 
-    private fun finishWorkout() {
+    internal fun finishWorkout() {
         // Taken before the clock is banked below: elapsedSec() and avgPace()
         // add the live stretch while the session is still moving, so reading
         // them after the bank would count that stretch twice. Pinned into
@@ -2840,27 +1294,8 @@ class MainActivity : Activity() {
         // is fine and deliberate — `levelling` is set, so enforceLevel commands
         // the deck every poll until the board agrees, and the belt must not
         // wait behind a deck that moves one percent every three seconds.
-        parkDeckAndFan()
-        stopBelt("workout ended")
-    }
-
-    /**
-     * Put the deck back to level and the fan off, and keep asking until the
-     * board agrees on both — [enforceLevel] and [enforceFanOff] do the asking.
-     *
-     * Split out of [finishWorkout] because it does not always run there: a
-     * workout can end while the belt is still winding down, and everything in
-     * here has to wait until it has stopped.
-     */
-    private fun parkDeckAndFan() {
-        targetGrade = 0.0
-        pendingWrite = mapOf(FitPro.Field.GRADE to 0.0)
-        levelling = true
-        levelNags = 0
-        // The fan goes off with everything else. It was running on after the
-        // walk ended because nothing here ever told it to stop.
-        fanStopping = true
-        fanOffNags = 0
+        guard.parkDeckAndFan()
+        guard.stopBelt("workout ended")
     }
 
     /** The segment after [idx], wrapping on a circuit and null at the end. */
@@ -2871,7 +1306,7 @@ class MainActivity : Activity() {
         return if (planLoops) steps.firstOrNull() else null
     }
 
-    private fun clearTarget() {
+    internal fun clearTarget() {
         runTarget = null
         targetBaseSec = Double.NaN
         targetBaseM = Double.NaN
@@ -2904,7 +1339,7 @@ class MainActivity : Activity() {
         beginCooldown("target reached: ${t.describe(cfg.metric())}")
     }
 
-    private fun clearPlan() {
+    internal fun clearPlan() {
         clearTarget()
         route = null
         routeLooped = false
@@ -3274,7 +1709,7 @@ class MainActivity : Activity() {
      * loop, which is the same rule [Bridge.incline] applies to the plan —
      * except that this one does not expire. See [zoneAuto].
      */
-    private fun zoneTakenByHand(how: String = "") {
+    internal fun zoneTakenByHand(how: String = "") {
         if (!zoneAuto || zoneTarget < 1) return
         zoneAuto = false
         Log.i(TAG, "zone: belt taken over by hand$how, targeting is off until RESUME")
@@ -3420,7 +1855,7 @@ class MainActivity : Activity() {
      * zero on the stepper means, and it means the same thing here as it always
      * did on a manual walk.
      */
-    private fun beginWarmup() {
+    internal fun beginWarmup() {
         session = Session.WARMUP
         activeSince = SystemClock.elapsedRealtime()
         phaseEndsAt = activeSince + cfg.warmupMs()
@@ -3460,12 +1895,13 @@ class MainActivity : Activity() {
      * [Settings.warmupKph] when there is no pace to return to, and in a warm-up
      * that is the right pace anyway.
      */
-    private fun holdWarmup() {
-        if (session == Session.WARMUP) {
+    internal fun holdWarmup() {
+        val held = SessionRules.holdWarmup(session, phaseEndsAt, phaseTotalMs,
+            SystemClock.elapsedRealtime())
+        if (held != null) {
             pausedInWarmup = true
-            pausedWarmupLeftMs =
-                (phaseEndsAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-            pausedWarmupTotalMs = phaseTotalMs
+            pausedWarmupLeftMs = held.leftMs
+            pausedWarmupTotalMs = held.totalMs
         } else {
             forgetHeldWarmup()
         }
@@ -3479,7 +1915,7 @@ class MainActivity : Activity() {
      * harmless leftover: it would put the *next* walk back into a warm-up on
      * its first RESUME.
      */
-    private fun forgetHeldWarmup() {
+    internal fun forgetHeldWarmup() {
         pausedInWarmup = false
         pausedWarmupLeftMs = 0L
         pausedWarmupTotalMs = 0L
@@ -3498,7 +1934,7 @@ class MainActivity : Activity() {
      * they are the endings a guided walk is *most* likely to have, since
      * walking the thing to its end is the point of choosing it.
      */
-    private fun beginCooldown(why: String) {
+    internal fun beginCooldown(why: String) {
         // Before the phase is replaced. A cool-down can interrupt a warm-up —
         // COOL DOWN is on screen throughout one — and RESUME out of it then
         // owes the walker the rest of that warm-up, for exactly the reasons in
@@ -3541,7 +1977,7 @@ class MainActivity : Activity() {
         // on the incline keys still outranks it.
         targetGrade = 0.0
         levelling = true
-        levelNags = 0
+        guard.levelNags = 0
         pendingWrite = mapOf(
             FitPro.Field.GRADE to 0.0,
             FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
@@ -3580,7 +2016,7 @@ class MainActivity : Activity() {
      * warm-up counted as part of the walk — and it is the same bargain it has
      * always struck with a template's clock.
      */
-    private fun beginWorkout(how: String) {
+    internal fun beginWorkout(how: String) {
         session = Session.ACTIVE
         phaseEndsAt = 0L
         phaseTotalMs = 0L
@@ -3609,7 +2045,7 @@ class MainActivity : Activity() {
         if (phaseEndsAt == 0L || SystemClock.elapsedRealtime() < phaseEndsAt) return
         when (session) {
             Session.WARMUP -> beginWorkout("warm-up complete")
-            Session.COOLDOWN -> requestFinish()
+            Session.COOLDOWN -> guard.requestFinish()
         }
     }
 
@@ -3618,7 +2054,7 @@ class MainActivity : Activity() {
         return ((phaseEndsAt - SystemClock.elapsedRealtime()) / 1000.0).coerceAtLeast(0.0)
     }
 
-    private fun resetSession() {
+    internal fun resetSession() {
         forgetHeldWarmup()
         accumulatedMs = 0L
         activeSince = SystemClock.elapsedRealtime()
@@ -3727,7 +2163,7 @@ class MainActivity : Activity() {
         return if (started < SANE_EPOCH_MS) 0L else started
     }
 
-    private fun elapsedSec(): Double {
+    internal fun elapsedSec(): Double {
         val live = if (Session.isMoving(session))
             SystemClock.elapsedRealtime() - activeSince else 0L
         return (accumulatedMs + live) / 1000.0
@@ -3764,7 +2200,7 @@ class MainActivity : Activity() {
                frame between the splash and the UI — matching it makes the
                handover invisible, whichever theme then paints. */
             setBackgroundColor(0xFF100F0E.toInt())
-            addJavascriptInterface(Bridge(), "Stride")
+            addJavascriptInterface(Bridge(this@MainActivity), "Stride")
             /* A UI switch reloads the page, and the plan is the one thing sent
                once rather than at poll rate — so it has to go over again or the
                new document draws a guided walk with no ground ahead of it. */
@@ -3797,48 +2233,10 @@ class MainActivity : Activity() {
             registerReceiver(permissionReceiver, filter)
         }
 
-        acquireBoard()
+        board.acquireBoard()
     }
 
-    /**
-     * Wait for the control board to show up on the USB bus.
-     *
-     * It is not always there: it has been seen to drop off the bus entirely and
-     * only re-enumerate after a console reboot. Failing once and giving up left
-     * the HUD looking alive but permanently disconnected, so keep looking.
-     */
-    private fun acquireBoard() {
-        thread(name = "usb-wait") {
-            var announced = false
-            while (running.not() && !isFinishing) {
-                val device = conn.findDevice()
-                if (device == null) {
-                    if (!announced) {
-                        Log.e(TAG, "control board not on the USB bus — waiting. " +
-                                "(is com.ifit.eru enabled again? does the console need a reboot?)")
-                        announced = true
-                    }
-                    Thread.sleep(5000)
-                    continue
-                }
-                if (conn.hasPermission(device)) {
-                    runOnUiThread { start(device) }
-                    return@thread
-                }
-                val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_IMMUTABLE else 0
-                val pi = PendingIntent.getBroadcast(
-                    this, 0, Intent(ACTION_USB_PERMISSION).setPackage(packageName), flags
-                )
-                runOnUiThread {
-                    (getSystemService(Context.USB_SERVICE) as UsbManager)
-                        .requestPermission(device, pi)
-                }
-                return@thread
-            }
-        }
-    }
-
-    private fun start(device: UsbDevice) {
+    internal fun start(device: UsbDevice) {
         val err = conn.open(device)
         if (err != null) { Log.e(TAG, "open failed: $err"); return }
         running = true
@@ -3972,12 +2370,12 @@ class MainActivity : Activity() {
     }
 
     private fun pollLoop() {
-        if (!resolveDeviceId()) { Log.e(TAG, "board did not answer on 4 or 2"); return }
+        if (!board.resolveDeviceId()) { Log.e(TAG, "board did not answer on 4 or 2"); return }
         // Before anything else. A locked board refuses reads too, so limits,
         // telemetry and every workout command all depend on this.
-        unlockWithRetries()
-        readLimits()
-        readSleepConfig()
+        board.unlockWithRetries()
+        board.readLimits()
+        board.readSleepConfig()
         // Here, and not in onCreate, because readLimits() is what turns
         // minGrade/maxGrade from the conservative defaults into what this deck
         // actually does. A sync racing ahead of it would clamp a route's
@@ -4037,9 +2435,9 @@ class MainActivity : Activity() {
                                queued.getValue(FitPro.Field.WORKOUT_MODE))
             }
 
-            val writes = enforceStopped(beltStillKph())
-                ?: enforceLevel(lastActualGrade)
-                ?: enforceFanOff()
+            val writes = guard.enforceStopped(guard.beltStillKph())
+                ?: guard.enforceLevel(lastActualGrade)
+                ?: guard.enforceFanOff()
                 ?: queued
 
             if (writes != null) lastWriteMs = SystemClock.elapsedRealtime()
@@ -4058,15 +2456,15 @@ class MainActivity : Activity() {
                 // outright, and that one nothing but a fresh connection fixes;
                 // before this, the poll loop read into a closed pipe for ever
                 // and the only cure was the switch on the wall.
-                val quiet = SystemClock.elapsedRealtime() - lastReplyMs
+                val quiet = SystemClock.elapsedRealtime() - board.lastReplyMs
                 if (quiet > SILENCE_MS &&
-                    SystemClock.elapsedRealtime() - lastReacquireMs > REACQUIRE_MS) {
-                    reacquire()
+                    SystemClock.elapsedRealtime() - board.lastReacquireMs > REACQUIRE_MS) {
+                    board.reacquire()
                 }
                 Thread.sleep(POLL_MS)
                 continue
             }
-            lastReplyMs = SystemClock.elapsedRealtime()
+            board.lastReplyMs = SystemClock.elapsedRealtime()
 
             // The board asking to be unlocked is not a dropped frame — it is a
             // request, and the only correct answer is to authenticate again.
@@ -4074,14 +2472,14 @@ class MainActivity : Activity() {
             // goes quiet, every workout command is silently rejected, and the
             // console can still navigate while being unable to act.
             if (FitPro.isSecurityBlock(reply)) {
-                boardLocked = true
-                if (unlockAttempts == 0 || SystemClock.elapsedRealtime() - lastUnlockMs > UNLOCK_RETRY_MS) {
-                    unlockAttempts++
-                    lastUnlockMs = SystemClock.elapsedRealtime()
-                    Log.w(TAG, "board locked (attempt $unlockAttempts) — authenticating again")
-                    if (unlockWithRetries()) {
+                board.boardLocked = true
+                if (board.unlockAttempts == 0 || SystemClock.elapsedRealtime() - board.lastUnlockMs > UNLOCK_RETRY_MS) {
+                    board.unlockAttempts++
+                    board.lastUnlockMs = SystemClock.elapsedRealtime()
+                    Log.w(TAG, "board locked (attempt ${board.unlockAttempts}) — authenticating again")
+                    if (board.unlockWithRetries()) {
                         rejects = 0
-                        unlockAttempts = 0
+                        board.unlockAttempts = 0
                     }
                 }
                 Thread.sleep(POLL_MS)
@@ -4127,7 +2525,7 @@ class MainActivity : Activity() {
                 Thread.sleep(POLL_MS)
                 continue
             }
-            boardLocked = false
+            board.boardLocked = false
             writeTries = 0
 
             // Only now is the queued write known to have landed. Clearing it
@@ -4191,7 +2589,7 @@ class MainActivity : Activity() {
 
             val snap = accumulate(v)
             lastSnap = snap
-            watchSlip(snap)
+            guard.watchSlip(snap)
             ftms.update(snap)
             // Through repaint() rather than push(), so the session stamped on
             // the frame is the one that is true at the moment it is handed to
@@ -4204,7 +2602,7 @@ class MainActivity : Activity() {
             speakSummary()
 
             sinceFan += POLL_MS
-            if (sinceFan >= FAN_EVERY_MS) { sinceFan = 0; readFan() }
+            if (sinceFan >= FAN_EVERY_MS) { sinceFan = 0; board.readFan() }
 
             sinceMqtt += POLL_MS
             if (sinceMqtt >= MQTT_EVERY_MS) {
@@ -4239,10 +2637,10 @@ class MainActivity : Activity() {
         // Any mode but Sleep means the machine is up, however it got there —
         // our write, the physical START, or somebody's foot on the belt. The
         // wake is then over and a later tap starts a fresh one.
-        if (boardMode != null && boardMode != FitPro.Mode.SLEEP) wakeAskedAt = 0L
+        if (boardMode != null && boardMode != FitPro.Mode.SLEEP) board.wakeAskedAt = 0L
         if (keyOut && !dmk) Log.w(TAG, "safety key removed")
         dmk = dmkLatched
-        if (keyOut && Session.isMoving(session)) {
+        SessionRules.onKeyOut(keyOut, session)?.let { out ->
             accumulatedMs += SystemClock.elapsedRealtime() - activeSince
             // The warm-up *is* remembered: a key pulled during it leaves it as
             // unfinished as STOP does, and RESUME owes the walker the rest of
@@ -4251,11 +2649,10 @@ class MainActivity : Activity() {
             session = Session.PAUSED
             phaseEndsAt = 0L
             phaseTotalMs = 0L
-            targetKph = 0.0
-            // The pace, by contrast, is deliberately *not* remembered. Someone
-            // pulled the safety key; whatever happens next should start from a
-            // standstill and be asked for explicitly.
-            pausedKph = 0.0
+            targetKph = out.targetKph
+            // The pace, by contrast, is deliberately *not* remembered — see
+            // [SessionRules.onKeyOut].
+            pausedKph = out.pausedKph
             rampReason = ""
         }
 
@@ -4273,36 +2670,36 @@ class MainActivity : Activity() {
         // Must come before the "confirmed stopped" check below, which is about
         // the belt rather than about ActualKph and has to see this frame's
         // verdict, not the previous one's.
-        idleBeltSpeed(rawDistance)
+        guard.idleBeltSpeed(rawDistance)
         // Both sources, because "stopped" has to be true of the belt and not
         // merely of the field that never populates. ActualKph reading zero was
         // enough to declare the belt stopped after a single nag, which retired
         // the nag counter without anything having stopped.
-        if (beltStillKph() < STOPPED_KPH && stopNags > 0) {
-            Log.i(TAG, "belt confirmed stopped after $stopNags nag(s)")
-            val ran = (SystemClock.elapsedRealtime() - runawayAtUptime) / 1000
+        if (guard.beltStillKph() < STOPPED_KPH && guard.stopNags > 0) {
+            Log.i(TAG, "belt confirmed stopped after ${guard.stopNags} nag(s)")
+            val ran = (SystemClock.elapsedRealtime() - guard.runawayAtUptime) / 1000
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
-                .format(java.util.Date(runawayAtWall))
-            recordIncident("belt stopped after ${ran}s unattended, " +
-                    "peak ${"%.1f".format(runawayPeakKph)} km/h, $stopNags nag(s)")
-            mqtt.publishRunaway(false, runawayPeakKph, stamp, ran)
-            runawayPeakKph = 0.0
-            runawayKph = 0.0
-            stopNags = 0
+                .format(java.util.Date(guard.runawayAtWall))
+            guard.recordIncident("belt stopped after ${ran}s unattended, " +
+                    "peak ${"%.1f".format(guard.runawayPeakKph)} km/h, ${guard.stopNags} nag(s)")
+            mqtt.publishRunaway(false, guard.runawayPeakKph, stamp, ran)
+            guard.runawayPeakKph = 0.0
+            guard.runawayKph = 0.0
+            guard.stopNags = 0
         }
         val incline = v[FitPro.Field.ACTUAL_INCLINE] ?: 0.0
         lastActualGrade = incline
-        if (levelNags > 0 && Math.abs(incline) < LEVEL_GRADE) {
-            Log.i(TAG, "deck confirmed level after $levelNags nag(s)")
-            levelNags = 0
+        if (guard.levelNags > 0 && Math.abs(incline) < LEVEL_GRADE) {
+            Log.i(TAG, "deck confirmed level after ${guard.levelNags} nag(s)")
+            guard.levelNags = 0
         }
 
         // ActualKph reads 0.00 on this board at every speed — see beltSpeed().
         if (Session.isMoving(session) && targetKph > 0.0 && actual <= 0.0) {
-            missingSpeedPolls++
-            if (missingSpeedPolls > 25 && !speedProbed) { speedProbed = true; probeSpeed() }
+            guard.missingSpeedPolls++
+            if (guard.missingSpeedPolls > 25 && !guard.speedProbed) { guard.speedProbed = true; guard.probeSpeed() }
         } else if (actual > 0.0) {
-            missingSpeedPolls = 0
+            guard.missingSpeedPolls = 0
         }
 
         // The dial shows the setpoint. See Snapshot.speed for why, at length —
@@ -4315,7 +2712,7 @@ class MainActivity : Activity() {
         // a belt that cannot reach the commanded pace still shows up — see
         // Snapshot.slipping — and so this stays diagnosable if the board ever
         // starts filling ActualKph in.
-        val derived = beltSpeed(rawDistance)
+        val derived = guard.beltSpeed(rawDistance)
         val beltKph = when {
             actual > 0.0 -> actual          // if the board ever starts answering
             // Not "zero because no workout is running". This field answers
@@ -4324,7 +2721,7 @@ class MainActivity : Activity() {
             // is derived from the odometer for exactly this case, and it is
             // what an FTMS client is asking for when it asks a treadmill how
             // fast it is going.
-            !Session.isMoving(session) -> idleBeltKph
+            !Session.isMoving(session) -> guard.idleBeltKph
             derived != null -> derived      // model, corrected by the odometer
             else -> targetKph
         }
@@ -4461,7 +2858,7 @@ class MainActivity : Activity() {
             session = session,
             workout = workout,
             dmk = dmk,
-            runawayKph = runawayKph,
+            runawayKph = guard.runawayKph,
             ramping = rampReason,
             phaseLeft = phaseLeftSec(),
             phaseTotal = phaseTotalMs / 1000.0,
@@ -4531,7 +2928,7 @@ class MainActivity : Activity() {
                 (baselineKph + step.paceDelta).coerceIn(minKph, maxKph)
             } else 0.0,
             inclineAuto = inclineAuto,
-            boardLocked = boardLocked,
+            boardLocked = board.boardLocked,
             hiit = hiitNow != null,
             phaseKph = hiitNow?.kph ?: 0.0,
             nextKph = hiitSteps.getOrNull(stepIndex + 1)?.kph ?: 0.0,
@@ -4586,197 +2983,7 @@ class MainActivity : Activity() {
             .toString()
     }
 
-    /**
-     * Belt speed in km/h.
-     *
-     * `ActualKph` (field 16) reads 0.00 on this board at every speed. It is not
-     * a framing bug — `ActualIncline` decodes correctly from the two bytes
-     * immediately after it, a bare single-field read of it returns the expected
-     * 7-byte frame, and devices 2 and 65 answer the same way. The board simply
-     * never fills it in.
-     *
-     * `Distance` *is* live and truthful though, so the belt tells us its speed
-     * whether or not the firmware will say so.
-     *
-     * **What was wrong with reading it straight off the odometer.** Distance
-     * arrives in whole metres, which is far too coarse to differentiate between
-     * two polls, so it used to be differentiated across a four-second window.
-     * That window is the bug. It reports the average of the last four seconds,
-     * so the instant the pace changes the number is describing the pace you
-     * *were* walking, and the whole-metre quantisation puts about ±0.5 km/h of
-     * hash on top of it. A settle band hid all of that at a steady pace by
-     * switching the readout over to the commanded speed — which meant the
-     * moment you pressed a button the readout dropped out of the band, stopped
-     * showing 6.0 and started showing the four-second average with the hash
-     * back on it. Reported from the belt as "6 to 4.5 and then it slowly
-     * settles", repeatedly, and quite right.
-     *
-     * **What it does instead.** Two halves that fail in opposite directions:
-     *
-     *  * [modelKph] — the belt chasing the commanded pace at a bounded rate.
-     *    Instant and smooth, and wrong whenever the belt does not obey.
-     *  * [trimKph] — the difference the odometer has actually accumulated,
-     *    integrated slowly. Late and coarse, and the only thing here that has
-     *    measured any real ground.
-     *
-     * The model carries the change, so pressing 7 at 6 km/h climbs from 6 to 7
-     * and stops there. The trim carries the truth, so a belt that will not
-     * reach 7 is shown at what it is doing within about ten seconds, and a
-     * treadmill unplugged from its motor reads zero however hard the console
-     * asks for 7. Neither half alone is honest; the readout is the sum.
-     *
-     * Returns null when there is no walk in progress.
-     */
-    private fun beltSpeed(rawDistance: Double): Double? {
-        val now = SystemClock.elapsedRealtime()
-        if (!Session.isMoving(session)) {
-            modelKph = 0.0; trimKph = 0.0; trimResidual = 0.0; lastEstimateAt = 0L
-            return null
-        }
-
-        // First frame of a walk, a poll gap long enough that integrating across
-        // it would be invention, or a board that has reset its odometer: seed
-        // and say nothing new. `+ 0.5` throughout because Distance is whole
-        // metres rounded down, and a half-metre bias would read as a permanent
-        // 0.2 km/h of shortfall at walking pace.
-        val gap = now - lastEstimateAt
-        if (lastEstimateAt == 0L || gap > MAX_STEP_MS || rawDistance + 0.5 < modelMetres - 5.0) {
-            modelMetres = rawDistance + 0.5
-            lastEstimateAt = now
-            return (modelKph + trimKph).coerceIn(0.0, maxKph)
-        }
-        lastEstimateAt = now
-        val dt = gap / 1000.0
-
-        // Predict: the belt chases what it was told, no faster than a belt can.
-        val up = BELT_UP_KPH_PER_SEC * dt
-        val down = BELT_DOWN_KPH_PER_SEC * dt
-        modelKph += (targetKph - modelKph).coerceIn(-down, up)
-
-        val kph = (modelKph + trimKph).coerceAtLeast(0.0)
-        modelMetres += kph / 3.6 * dt
-
-        // Correct: how far off the ground says we are. Part goes straight back
-        // into position, so the residual measures the speed error rather than
-        // accumulating for ever; the rest is smoothed and integrated into the
-        // speed, which is the only path by which the odometer can overrule the
-        // number the console asked for.
-        val residual = (rawDistance + 0.5) - modelMetres
-        modelMetres += TRIM_POSITION * residual
-
-        // But only while the model has arrived.
-        //
-        // The model climbs at BELT_UP_KPH_PER_SEC, deliberately slower than the
-        // machine. While it is still climbing, the ground disagreeing with it
-        // says nothing about how fast the belt is going — only that the model
-        // has not caught up yet. Integrating that is integrating a known lag,
-        // and it winds up: pressing + from 3 to 8 km/h on 2026-08-10 put five
-        // km/h of climb into the correction, and the readout reached 8, kept
-        // going to 9, and then walked back down as the trim unwound. Exactly
-        // the wobble the estimator's own notes set out to avoid, arriving by
-        // the one route they did not consider.
-        //
-        // So the correction is frozen — not reset — for the couple of seconds
-        // the model spends catching up, and resumes untouched once it has.
-        // This costs nothing that matters: the model always converges on the
-        // target regardless of what the belt does, so a belt that genuinely
-        // cannot reach the commanded pace still ends up arrived, still gets
-        // corrected, and the odometer still outvotes the setpoint. That was
-        // the behaviour worth protecting and it is untouched.
-        val arrived = Math.abs(targetKph - modelKph) <= TRIM_ARRIVED_KPH
-        if (arrived) {
-            trimResidual += TRIM_SMOOTH * (residual - trimResidual)
-            trimKph += TRIM_SPEED * trimResidual / dt * 3.6
-        }
-
-        // A small disagreement is noise or belt calibration. Let it bleed away
-        // rather than sit there moving the last digit — see TRIM_SETTLE_KPH.
-        if (Math.abs(trimKph) < TRIM_SETTLE_KPH) {
-            val bleed = TRIM_SETTLE_PER_SEC * dt
-            trimKph -= trimKph.coerceIn(-bleed, bleed)
-        }
-        trimKph = trimKph.coerceIn(-TRIM_MAX_KPH, TRIM_MAX_KPH)
-
-        return (modelKph + trimKph).coerceIn(0.0, maxKph)
-    }
-
-    /**
-     * How fast the belt is turning while no workout is running.
-     *
-     * [enforceStopped] is the net that catches a belt running with nobody
-     * driving it, and it was fed [lastActualKph] — which this board reports as
-     * 0.00 at every speed, as [probeSpeed] and [beltSpeed] both say at length.
-     * A net whose input is always zero can never fire, so on this hardware the
-     * one failure the net exists for was completely unguarded. On the morning of
-     * 2026-08-28 the belt was found running on the welcome screen, and there is
-     * not one "belt still moving" line in the log for the twenty-three hours
-     * before it: the check ran every poll and returned at the first `if` every
-     * time.
-     *
-     * Distance is the signal that works. It is whole metres and monotonic, it is
-     * already polled every [POLL_MS], and it only advances when the belt turns —
-     * so it says nothing about how fast, but it is decisive about *whether*,
-     * which is the entire question the net asks.
-     *
-     * [beltSpeed] cannot serve here: it returns null unless a walk is in
-     * progress, which is precisely when this is not needed.
-     */
-    private fun idleBeltSpeed(rawDistance: Double) {
-        if (Session.isMoving(session)) {
-            idleOdoMetres = -1.0
-            idleBeltKph = 0.0
-            return
-        }
-        val now = SystemClock.elapsedRealtime()
-        // First idle frame, or an odometer that has gone backwards because the
-        // board reseeded it: anchor here and claim nothing.
-        if (idleOdoMetres < 0.0 || rawDistance < idleOdoMetres) {
-            idleOdoMetres = rawDistance
-            idleOdoAt = now
-            idleBeltKph = 0.0
-            return
-        }
-        val moved = rawDistance - idleOdoMetres
-        val dt = now - idleOdoAt
-        if (moved >= IDLE_ODO_METRES) {
-            idleBeltKph = if (dt > 0L) moved / (dt / 1000.0) * 3.6 else 0.0
-            idleOdoMetres = rawDistance
-            idleOdoAt = now
-        } else if (moved <= 0.0 && dt > IDLE_STILL_MS) {
-            // Nothing has moved at all for long enough to call it still. Only
-            // then is the anchor thrown away — a belt that has crawled one metre
-            // keeps it, so slow movement still accumulates to a verdict instead
-            // of being reset out of existence on every timeout.
-            idleBeltKph = 0.0
-            idleOdoMetres = rawDistance
-            idleOdoAt = now
-        }
-    }
-
-    /**
-     * One-shot, read-only hunt for a live belt speed.
-     *
-     * Device 4 answers for everything else, but reports ActualKph as zero. The
-     * device table has metrics as addressable devices in their own right
-     * (SPEED = 65), so the reading may simply live somewhere else. Rpm comes
-     * along because a motor tachometer would do just as well as a speedometer.
-     */
-    private fun probeSpeed() {
-        Log.i(TAG, "--- speed probe: ActualKph reads 0 while the belt is moving ---")
-        for (dev in listOf(FitPro.Dev.TREADMILL, FitPro.Dev.MAIN, FitPro.Dev.SPEED)) {
-            val reply = conn.exchange(FitPro.readWrite(dev, SPEED_PROBE))
-            if (reply == null) { Log.i(TAG, "  dev $dev: no reply"); continue }
-            val why = FitPro.rejectReason(reply, SPEED_PROBE)
-            if (why != null) { Log.i(TAG, "  dev $dev: rejected ($why) ${FitPro.hex(reply)}"); continue }
-            val p = FitPro.parse(reply, SPEED_PROBE)
-            Log.i(TAG, "  dev $dev: rpm=${p[FitPro.Field.RPM]} " +
-                    "actualKph=${p[FitPro.Field.ACTUAL_KPH]}  raw=${FitPro.hex(reply)}")
-            Thread.sleep(100)
-        }
-        Log.i(TAG, "--- end speed probe (target was ${"%.1f".format(targetKph)} km/h) ---")
-    }
-
-    private fun pushPlan() {
+    internal fun pushPlan() {
         val json = planJson()
         runOnUiThread { web.evaluateJavascript("window.plan($json)", null) }
     }
@@ -4813,7 +3020,7 @@ class MainActivity : Activity() {
      * the poll thread owns that field. It is a repaint, not a state change —
      * the authoritative frame is along in a fifth of a second either way.
      */
-    private fun repaint(boardOk: Boolean = true) {
+    internal fun repaint(boardOk: Boolean = true) {
         val base = lastSnap ?: return
         val steps = planSteps
         push(base.copy(
@@ -4823,7 +3030,7 @@ class MainActivity : Activity() {
             dmk = dmk,
             // Live, like dmk and the session: an alarm must not wait for the
             // next good board frame to appear or to clear.
-            runawayKph = runawayKph,
+            runawayKph = guard.runawayKph,
             plan = planName,
             segments = steps.size,
             // Same rule accumulate() uses, so a repaint between two polls
@@ -4852,278 +3059,6 @@ class MainActivity : Activity() {
             targetTotal = t.total(targetArmedAt),
             targetWaiting = t.kind != RunTarget.Kind.CLOCK && sec == null,
         )
-    }
-
-    private fun resolveDeviceId(): Boolean {
-        val probe = listOf(FitPro.Field.ACTUAL_KPH)
-        for (candidate in listOf(FitPro.Dev.TREADMILL, FitPro.Dev.MAIN)) {
-            val reply = conn.exchange(FitPro.readWrite(candidate, probe))
-            if (reply != null && FitPro.rejectReason(reply, probe) == null) {
-                deviceId = candidate
-                return true
-            }
-            Thread.sleep(200)
-        }
-        return false
-    }
-
-    /**
-     * Authenticate with the board.
-     *
-     * A locked board answers *every* ReadWriteData with securityBlock — reads
-     * included — so this must succeed before the poll loop can do anything at
-     * all. It is not one-off setup: the board re-locks on its own schedule,
-     * across power cycles and idle days, and ICON's console re-runs the same
-     * sequence every time it sees a securityBlock.
-     *
-     * Identity comes off the board itself rather than being configured, so a
-     * different machine needs no changes: DeviceInfo gives the serial number,
-     * SystemInfo the model and part number, VersionInfo the library version
-     * that seeds the secret key.
-     *
-     * Returns true if the board accepted the challenge.
-     */
-    private fun unlockBoard(): Boolean {
-        val dev = FitPro.Dev.MAIN
-
-        val idReply = conn.exchange(FitPro.command(dev, FitPro.Cmd.DEVICE_INFO))
-        val id = idReply?.let { FitPro.parseDeviceInfo(it) }
-        if (id == null) { Log.w(TAG, "unlock: no DeviceInfo from the board"); return false }
-
-        // ICON only unlocks above software version 75; below that the board has
-        // no security to satisfy and VerifySecurity is not supported.
-        if (id.softwareVersion <= 75) {
-            Log.i(TAG, "unlock: board sw ${id.softwareVersion} predates security — nothing to do")
-            boardLocked = false
-            return true
-        }
-
-        val sysReply = conn.exchange(FitPro.command(dev, FitPro.Cmd.SYSTEM_INFO, byteArrayOf(0, 0)))
-        val sys = sysReply?.let { FitPro.parseSystemInfo(it) }
-        if (sys == null) { Log.w(TAG, "unlock: no SystemInfo from the board"); return false }
-
-        val verReply = conn.exchange(FitPro.command(dev, FitPro.Cmd.VERSION_INFO, byteArrayOf(0, 0)))
-        val mlv = verReply?.let { FitPro.parseMasterLibraryVersion(it) }
-        if (mlv == null) { Log.w(TAG, "unlock: no VersionInfo from the board"); return false }
-
-        val hash = FitPro.securityHash(id.serialNumber, sys.partNumber, sys.model)
-        val reply = conn.exchange(FitPro.verifySecurity(dev, hash, mlv))
-        if (reply == null || !FitPro.isValid(reply)) {
-            Log.w(TAG, "unlock: no answer to VerifySecurity"); return false
-        }
-        val status = reply[3].toInt() and 0xFF
-        val ok = status == FitPro.Status.DONE
-        boardLocked = !ok
-        // The serial, part and model ARE the unlock secret — with the public
-        // hash algorithm, those three numbers authenticate this specific board.
-        // So the log confirms they were read (non-zero) without printing them;
-        // the identity never leaves the device. If you need the raw values for
-        // debugging, read them off the board yourself, do not paste a log.
-        val gotIdentity = id.serialNumber != 0 && sys.partNumber != 0 && sys.model != 0
-        Log.i(TAG, "unlock: identity ${if (gotIdentity) "read" else "MISSING"}, " +
-                   "mlv=$mlv -> ${FitPro.Status.name(status)}")
-        return ok
-    }
-
-    /**
-     * Unlock, retrying a few times before giving up on this attempt.
-     *
-     * The board can answer a command with nothing at all while it is settling
-     * after a power cycle, and one silent frame should not cost a walk.
-     */
-    private fun unlockWithRetries(attempts: Int = 3): Boolean {
-        for (i in 1..attempts) {
-            if (unlockBoard()) {
-                if (i > 1) Log.i(TAG, "unlock: succeeded on attempt $i")
-                return true
-            }
-            Thread.sleep(300)
-        }
-        Log.w(TAG, "unlock: failed after $attempts attempts")
-        return false
-    }
-
-    /**
-     * Read the fan back off the board, so the physical buttons show on screen.
-     *
-     * FAN_STATE is writable and we have been writing it since the fan tile
-     * existed, but it was never in the read list — so pressing the console's
-     * own fan button changed the machine and the HUD never found out. The soft
-     * tile and the hardware disagreed, and the tile was the one that was wrong.
-     *
-     * Deliberately its own exchange rather than another entry in TELEMETRY.
-     * FAN_STATE is field 98, which widens the read bitmask from 4 bytes to 13,
-     * and if this board turns out not to report it then a sentinel or a length
-     * mismatch would reject *every* frame — losing speed, incline and the whole
-     * HUD to a cosmetic feature. Today already showed what a board refusing
-     * every frame looks like. On its own exchange the worst case is a fan tile
-     * that does not track, which is exactly where we are now.
-     */
-    private fun readFan() {
-        if (fanReadable == false) return
-        val reply = conn.exchange(FitPro.readWrite(deviceId, FAN_READ)) ?: return
-        val why = FitPro.rejectReason(reply, FAN_READ)
-        if (why != null) {
-            if (fanReadable == null) {
-                fanReadable = false
-                Log.i(TAG, "fan: board will not report FAN_STATE ($why) — tile stays local")
-            }
-            return
-        }
-        val v = FitPro.parse(reply, FAN_READ)[FitPro.Field.FAN_STATE] ?: return
-        if (fanReadable == null) {
-            fanReadable = true
-            Log.i(TAG, "fan: board reports FAN_STATE — tile now follows the hardware")
-        }
-        // Same settle rule as speed: our own write owns the value until it lands.
-        if (SystemClock.elapsedRealtime() - lastWriteMs <= FOLLOW_SETTLE_MS) return
-        val level = v.toInt().coerceIn(0, 4)
-        if (level != fanState) {
-            fanState = level
-            Log.i(TAG, "fan: board says $level")
-        }
-    }
-
-    /* ---------------------------------------------------------------- *
-     * Sleep
-     * ---------------------------------------------------------------- *
-     *
-     * Two things on this console sleep, and only one of them was ever ours.
-     *
-     * The panel dims itself after five idle minutes and comes back on a tap —
-     * each UI owns that, since each owns its own sleep screen. The control
-     * board runs a separate idle timer that STRIDE neither sets nor is told
-     * about, and when it expires the machine goes dormant: [FitPro.Mode.SLEEP].
-     * Come back after a week away and the Android side is perfectly fine, the
-     * HUD draws, every button answers — and the belt will not move for
-     * anything, because the hardware behind it is asleep. Until now the only
-     * known cure was the switch on the wall.
-     *
-     * iFit's own console had the step this restores. A tap woke the display,
-     * and then it asked, separately and deliberately, whether to wake the
-     * machine as well. That separation is the right one and not just history:
-     * waking the board spins a motor controller up in a dark room, and
-     * somebody walking past to read the clock has not asked for that.
-     */
-
-    /**
-     * True when the board is up and talking.
-     *
-     * Both halves matter and they fail differently. A board that has stopped
-     * answering may be asleep or may be off the bus; a board that answers
-     * [FitPro.Mode.SLEEP] is plainly asleep and saying so.
-     */
-    private fun boardAwake(): Boolean =
-        lastReplyMs > 0L &&
-        SystemClock.elapsedRealtime() - lastReplyMs < SILENCE_MS &&
-        lastBoardMode != FitPro.Mode.SLEEP
-
-    /** Where the wake step has got to, for the page that is asking. */
-    private fun wakeState(): String = when {
-        boardAwake() -> "awake"
-        wakeAskedAt == 0L -> "asleep"
-        SystemClock.elapsedRealtime() - wakeAskedAt < WAKE_WAIT_MS -> "waking"
-        else -> "unreachable"
-    }
-
-    /**
-     * Ask the machine to come back.
-     *
-     * Writing [FitPro.Mode.IDLE] is the transition ICON's own console makes to
-     * bring a board out of any state that is not idle, and idle is the state a
-     * workout starts from — so this both wakes the machine and leaves it where
-     * the START button expects to find it.
-     *
-     * Queued rather than sent from here: one thread owns the USB pipe (see
-     * FitProConnection.exchange), and the mode is queued alone because the
-     * board rejects a whole frame over one field it will not accept. The
-     * enforcers that outrank a queued write are all about a belt or a deck
-     * that is doing something it should not be, and a sleeping machine is
-     * doing nothing at all, so none of them can starve this.
-     */
-    private fun wakeBoard() {
-        wakeAskedAt = SystemClock.elapsedRealtime()
-        Log.i(TAG, "wake: asked for the machine — board is ${
-            if (lastBoardMode == null) "not answering" else FitPro.Mode.name(lastBoardMode!!)
-        }")
-        // Somebody is standing in front of it: worth an attempt at the
-        // transport now rather than at the end of the retry gap.
-        lastReacquireMs = 0L
-        pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.IDLE.toDouble())
-    }
-
-    /**
-     * Rebuild the connection to the board without restarting the console.
-     *
-     * [acquireBoard] runs once, at startup, and stops the moment the poll loop
-     * starts — so a board that left the bus afterwards was never looked for
-     * again. This is that same search, from the poll thread, rate-limited by
-     * [REACQUIRE_MS].
-     *
-     * Note the order: find the device *before* closing what we have. A board
-     * that is merely asleep is still enumerated, and throwing away a working
-     * handle to go looking for one would be the more expensive mistake.
-     */
-    private fun reacquire(): Boolean {
-        lastReacquireMs = SystemClock.elapsedRealtime()
-        val device = conn.findDevice()
-        if (device == null) {
-            Log.w(TAG, "board silent and not on the USB bus — waiting for it to re-enumerate")
-            return false
-        }
-        if (!conn.hasPermission(device)) {
-            Log.w(TAG, "board is back on the bus but USB permission is gone — needs a relaunch")
-            return false
-        }
-        conn.close()
-        val err = conn.open(device)
-        if (err != null) { Log.w(TAG, "board silent — reopen failed: $err"); return false }
-        if (!resolveDeviceId()) {
-            Log.w(TAG, "board silent — reopened, but it answers on neither 4 nor 2")
-            return false
-        }
-        Log.i(TAG, "board is answering again on device $deviceId")
-        lastReplyMs = SystemClock.elapsedRealtime()
-        // A board that has been away has usually re-locked while it was gone.
-        unlockWithRetries()
-        return true
-    }
-
-    /**
-     * What the board's own idle timer is set to, read once and logged.
-     *
-     * Nothing reads these back: they are here because the machine going to
-     * sleep is a decision the hardware makes on its own, and this is the only
-     * account of that decision we can get. All three are writable on the board
-     * and none of them is written — waking is a mode change, and changing how
-     * long the machine stays awake is a different question that nobody has
-     * asked.
-     *
-     * One exchange each, the way [readFan] is. The board rejects a whole frame
-     * over a single field it does not support, and one missing value should
-     * not take the other two down with it.
-     */
-    private fun readSleepConfig() {
-        for (f in SLEEP_FIELDS) {
-            val one = listOf(f)
-            val reply = conn.exchange(FitPro.readWrite(deviceId, one))
-            if (reply == null) { Log.i(TAG, "sleep: no answer for ${f.name}"); continue }
-            val why = FitPro.rejectReason(reply, one)
-            if (why != null) { Log.i(TAG, "sleep: board will not report ${f.name} ($why)"); continue }
-            Log.i(TAG, "sleep: ${f.name} = ${FitPro.parse(reply, one)[f]}")
-        }
-    }
-
-    private fun readLimits() {
-        val reply = conn.exchange(FitPro.readWrite(deviceId, LIMITS)) ?: return
-        val v = FitPro.parse(reply, LIMITS)
-        v[FitPro.Field.MAX_KPH]?.let { if (it > 0) maxKph = it }
-        v[FitPro.Field.MIN_KPH]?.let { if (it > 0) minKph = it }
-        v[FitPro.Field.MAX_GRADE]?.let { if (it != 0.0) maxGrade = it }
-        v[FitPro.Field.MIN_GRADE]?.let { minGrade = it }
-        Log.i(TAG, "limits: $minKph..$maxKph km/h, $minGrade..$maxGrade %")
-        strap.logRadioCapabilities()
-        ftms.start()
     }
 
     override fun onDestroy() {

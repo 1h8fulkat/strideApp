@@ -59,7 +59,7 @@ class MqttPublisher(
      * zero.
      *
      * Home Assistant's recorder timestamps the ON transition, which is the
-     * missing answer. See MainActivity.enforceStopped.
+     * missing answer. See BeltGuard.enforceStopped.
      */
     val runawayTopic get() = "$prefix/treadmill/runaway"
 

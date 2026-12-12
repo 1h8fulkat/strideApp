@@ -1,0 +1,1162 @@
+package dev.stride.hud
+
+import dev.stride.hud.MainActivity.Companion.WORKOUT
+import dev.stride.hud.MainActivity.Companion.TAG
+import android.os.Build
+import android.os.SystemClock
+import android.util.Log
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.concurrent.thread
+
+/**
+ * Exposed to the page as `Stride`. Every call lands on a WebView thread.
+ *
+ * Was an inner class of [MainActivity] until 12 Dec 2026. It moved out with no
+ * change in behaviour: the bodies are the same, and reach the activity's
+ * state through [a] where they used to reach it through the outer `this`.
+ */
+class Bridge(private val a: MainActivity) {
+
+    /**
+     * Welcome screen → straight into a warm-up, the way iFit did it:
+     * choosing a workout *is* starting it, and the belt goes to the
+     * warm-up pace rather than waiting for a separate START press.
+     *
+     * The belt moves as a direct result of this tap, so the welcome screen
+     * says so.
+     *
+     * Took a `type` of "walk" or "run" until 2026-09-07. Nothing downstream
+     * did anything with it but change a word, and the screen that asked for
+     * it sold the choice on a speed ceiling no code enforced — see flow()
+     * in stride-core.js. It is a workout.
+     */
+    @JavascriptInterface fun choose() {
+        if (a.dmk) return
+        a.workout = WORKOUT
+        a.clearPlan()
+        a.resetSession()
+        // Straight to the warm-up pace, not a ramp towards it — see
+        // [startKph]. The mode still travels on its own and ahead of the
+        // speed: the board ignores a KPH write while the console is IDLE,
+        // and the poll loop's split is what guarantees that order.
+        a.beginWarmup()
+        a.pendingWrite = mapOf(
+            FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
+            FitPro.Field.KPH to a.targetKph,
+        )
+        Log.i(TAG, "workout chosen — starting at ${"%.1f".format(a.targetKph)} km/h")
+        a.repaint()
+    }
+
+    /**
+     * A target for the casual run [choose] has just started — the page
+     * calls the two back to back. [choose] clears any old target first,
+     * so a run picked as "standard" never inherits the last one.
+     *
+     * @param kind   "time", "distance" or "clock"
+     * @param value  seconds of moving time, metres, or the wall-clock end
+     *               in epoch ms. The page converts mi/km and 12-hour time;
+     *               Kotlin only ever sees seconds, metres and instants.
+     */
+    @JavascriptInterface fun chooseTarget(kind: String, value: Double) {
+        if (a.dmk || a.workout != WORKOUT || a.route != null || a.planSteps.isNotEmpty()) return
+        val now = System.currentTimeMillis()
+        val t = RunTarget.parse(kind, value, now) ?: run {
+            Log.w(TAG, "target: ignoring $kind=$value")
+            return
+        }
+        a.runTarget = t
+        a.targetArmedAt = now
+        a.targetReached = false
+        a.targetBaseSec = Double.NaN
+        a.targetBaseM = Double.NaN
+        // A warm-up already skipped by the time this lands (it cannot be,
+        // the page calls straight after choose — but a direct ACTIVE start
+        // must still count from somewhere).
+        if (a.session == Session.ACTIVE) {
+            a.targetBaseSec = a.elapsedSec()
+            a.targetBaseM = a.sessionDistance
+        }
+        Log.i(TAG, "target: ${t.describe(a.cfg.metric())} set")
+        a.repaint()
+    }
+
+    /**
+     * Start a guided walk.
+     *
+     * Goes straight to ACTIVE rather than through the two-minute WARMUP
+     * phase: every template opens with its own flat settle segment, and
+     * having both would mean warming up twice. A route has no such segment
+     * and does warm up — see [chooseRoute].
+     *
+     * The plan's stated duration is therefore the whole walk at this end,
+     * closing segment included, which is what a duration selector implies.
+     * Not at the other end: running the timetable out now eases down
+     * through the cool-down rather than stopping dead, so the walk is
+     * `cooldown_min` longer than the number on the selector. That is the
+     * same arithmetic COOL DOWN has always added to a walk ended by hand,
+     * and the closing segment is a settle rather than a cool-down — it
+     * takes the hill off and leaves the pace where it was.
+     */
+    /**
+     * @param minutes  the walk's length, or **0 for an open-ended route** —
+     *                 a [OPEN_LOOP_MIN] circuit walked until STOP, with the
+     *                 hills coming round again rather than running out.
+     */
+    @JavascriptInterface fun chooseGuided(templateId: String, minutes: Int) {
+        if (a.dmk) return
+        val template = Plan.byId(templateId) ?: run {
+            Log.w(TAG, "no such template: $templateId")
+            return
+        }
+        a.clearTarget()
+        a.hiitSteps = emptyList()
+        a.planLoops = minutes <= 0
+        a.planLap = 1
+        a.planElapsed = 0.0
+        // Clamped against what this board actually reports, not what the
+        // template hoped for.
+        a.planSteps = Plan.resolve(template,
+            if (a.planLoops) a.cfg.openLapMin() else minutes, a.minGrade, a.maxGrade)
+        a.planName = template.name
+        a.stepIndex = -1
+        a.baselineKph = 0.0
+        a.inclineAuto = true
+        a.lastInclineMoveAt = 0L
+
+        a.workout = WORKOUT
+        a.planFinished = false
+        a.resetSession()
+        a.session = Session.ACTIVE
+        a.activeSince = SystemClock.elapsedRealtime()
+        a.phaseEndsAt = 0L
+        a.phaseTotalMs = 0L
+        a.targetKph = a.startKph()
+        a.targetGrade = 0.0
+        a.rampReason = ""
+        a.pendingWrite = mapOf(
+            FitPro.Field.GRADE to 0.0,
+            FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
+            FitPro.Field.KPH to a.targetKph,
+        )
+        Log.i(TAG, "guided walk: ${template.name}, " +
+                (if (a.planLoops) "open (${a.cfg.openLapMin()} min circuit)" else "$minutes min") +
+                ", ${a.planSteps.size} segments, grade clamped to ${a.minGrade}..${a.maxGrade}")
+        // The ground is fixed for the whole walk — one lap of it, if this is
+        // a circuit — so it goes over once rather than riding along with
+        // every frame.
+        a.pushPlan()
+        a.repaint()
+    }
+
+    /** Every HIIT workout on this console, presets first — see [Hiit.Store]. */
+    @JavascriptInterface fun hiitList(): String = a.hiitStore.json()
+
+    /**
+     * Insert or replace a HIIT workout. Answers
+     * `{ok, error, id, workouts}` so the editor can say why a save was
+     * refused rather than losing what was typed.
+     */
+    @JavascriptInterface fun hiitSave(json: String): String {
+        val r = try { Hiit.parse(JSONObject(json)) } catch (e: Exception) {
+            Hiit.Result.Bad("not readable")
+        }
+        val out = JSONObject()
+        when (r) {
+            is Hiit.Result.Bad -> {
+                Log.w(TAG, "hiit: save refused — ${r.why}")
+                out.put("ok", false).put("error", r.why)
+            }
+            is Hiit.Result.Ok -> {
+                val saved = a.hiitStore.save(r.workout)
+                Log.i(TAG, "hiit: saved \"${saved.name}\" (${saved.id}), " +
+                    "${saved.phases.size} phases, ${saved.totalSec} s")
+                out.put("ok", true).put("id", saved.id)
+            }
+        }
+        return out.put("workouts", JSONArray(a.hiitStore.json())).toString()
+    }
+
+    /** Remove a workout for everybody. Presets refuse; see [hiitRestore]. */
+    @JavascriptInterface fun hiitDelete(id: String): String {
+        a.hiitStore.delete(id)
+        Log.i(TAG, "hiit: deleted $id")
+        return a.hiitStore.json()
+    }
+
+    /** Put a preset back as it shipped. */
+    @JavascriptInterface fun hiitRestore(id: String): String {
+        a.hiitStore.restore(id)
+        Log.i(TAG, "hiit: restored $id to its default")
+        return a.hiitStore.json()
+    }
+
+    /**
+     * Start a HIIT workout.
+     *
+     * Straight to ACTIVE with no warm-up, and it ends at the summary with
+     * no cool-down. Both are the owner's choice (6 Dec 2026): the run is
+     * exactly the phases, and the presets carry their own warm-up and
+     * cool-down phases.
+     *
+     * Zone targeting is off for the whole run, and [Bridge.setZoneTarget]
+     * refuses. Intervals of 30 s to 2 min end long before the loop's first
+     * answer (HEART_RATE_ZONES.md), and two things writing the belt speed
+     * is one too many.
+     */
+    @JavascriptInterface fun chooseHiit(id: String) {
+        if (a.dmk) return
+        val w = a.hiitStore.byId(id) ?: run {
+            Log.w(TAG, "hiit: no such workout: $id")
+            return
+        }
+        val steps = Hiit.expand(w, a.minKph, a.maxKph, a.minGrade, a.maxGrade)
+        if (steps.isEmpty()) return
+        a.clearPlan()
+        a.hiitSteps = steps
+        a.hiitSpeedDue = false
+        a.planSteps = steps.map { Plan.Step(it.startSec, it.endSec, it.grade, 0.0, it.label, "") }
+        a.planName = w.name
+        a.stepIndex = 0
+        a.planElapsed = 0.0
+        a.inclineAuto = true
+        a.lastInclineMoveAt = 0L
+
+        a.workout = WORKOUT
+        a.planFinished = false
+        a.resetSession()
+        a.session = Session.ACTIVE
+        a.activeSince = SystemClock.elapsedRealtime()
+        a.phaseEndsAt = 0L
+        a.phaseTotalMs = 0L
+        a.targetKph = a.paceKph(steps[0].kph)
+        a.targetGrade = 0.0
+        a.rampReason = ""
+        a.pendingWrite = mapOf(
+            FitPro.Field.GRADE to 0.0,
+            FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
+            FitPro.Field.KPH to a.targetKph,
+        )
+        Log.i(TAG, "hiit: \"${w.name}\", ${steps.size} phases, " +
+            "${"%.0f".format(steps.last().endSec)} s, starting at " +
+            "${"%.1f".format(a.targetKph)} km/h; speed clamped to ${a.minKph}..${a.maxKph}, " +
+            "grade to ${a.minGrade}..${a.maxGrade}")
+        a.pushPlan()
+        a.repaint()
+    }
+
+    /**
+     * The routes cached on this console, for the picker.
+     *
+     * Read from disk at boot, so this answers whether or not there is a
+     * network — which is the whole reason [Routes] writes a file.
+     */
+    @JavascriptInterface fun routes(): String = a.routes.json()
+
+    /**
+     * Go and read the route folder now.
+     *
+     * Returns immediately; the fetch is on its own thread and the picker
+     * re-reads [routes] the next time it is opened. The settings screen
+     * polls [routeSyncStatus] to say how it went.
+     */
+    @JavascriptInterface fun syncRoutes() {
+        a.routeSync.refresh("routes: asked for on the settings screen")
+    }
+
+    /** What the last fetch did, in words, for the settings screen. */
+    @JavascriptInterface fun routeSyncStatus(): String = JSONObject()
+        .put("status", a.routeSync.status)
+        .put("count", a.routes.count())
+        .put("ready", a.cfg.routeFetchReady())
+        .toString()
+
+    /**
+     * Start a walk on a recorded route.
+     *
+     * No `minutes`, unlike [chooseGuided], and that is deliberate rather
+     * than an omission: a route has its own length. Cutting it to fit a
+     * time slot means never reaching the summit, which is the reason for
+     * walking it again.
+     *
+     * @param loop walk it out and then walk it home — see [Route.outAndBack].
+     *             A property of *this* walk, chosen on the picker, not of
+     *             the route: the same 30-minute one-way walk is the right
+     *             length some mornings and half a walk on others.
+     */
+    @JavascriptInterface fun chooseRoute(id: String, loop: Boolean) {
+        if (a.dmk) return
+        val found = a.routes.byId(id) ?: run {
+            Log.w(TAG, "no such route: $id")
+            return
+        }
+        val r = if (loop) found.outAndBack() else found
+
+        a.clearTarget()
+        a.hiitSteps = emptyList()
+        a.route = r
+        a.routeLooped = loop
+        a.planLoops = false
+        a.planLap = 1
+        a.planElapsed = 0.0
+        // Steps carry the same ground so the HUD can draw it, expressed in
+        // metres. Nothing reads them as seconds while a route is active —
+        // routeTick owns the position — but the sparkline and the segment
+        // counter both want the shape.
+        a.planSteps = r.segments.map {
+            Plan.Step(startSec = it.startM, endSec = it.endM,
+                      incline = it.incline.coerceIn(a.minGrade, a.maxGrade),
+                      paceDelta = 0.0, label = r.name, note = "")
+        }
+        a.planName = r.name
+        a.stepIndex = -1
+        a.baselineKph = 0.0
+        a.inclineAuto = true
+        a.lastInclineMoveAt = 0L
+
+        a.workout = WORKOUT
+        a.planFinished = false
+        a.resetSession()
+        // A route gets the warm-up a manual walk gets, and the same one:
+        // same length, same pace, same SKIP, and [beginWorkout] asking the
+        // same [Settings.carryWarmup] question at the end of it — see
+        // [beginWarmup], which both callers share so the two cannot drift.
+        //
+        // Not the reasoning [chooseGuided] gives for skipping it. A
+        // template opens with a flat settle segment of its own, so warming
+        // up as well would be warming up twice; a route's first segment is
+        // the actual ground at the trailhead, and on a real route that can
+        // be the steepest part of the walk.
+        //
+        // The route itself starts from zero metres when the warm-up ends,
+        // so it is walked in full rather than beginning wherever the
+        // warm-up's metres had got to — again [beginWorkout].
+        a.beginWarmup()
+        a.targetGrade = 0.0
+        a.pendingWrite = mapOf(
+            FitPro.Field.GRADE to 0.0,
+            FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
+            FitPro.Field.KPH to a.targetKph,
+        )
+        Log.i(TAG, "route: ${r.name}, ${"%.2f".format(r.distanceM / 1000)} km, " +
+                "${"%.0f".format(r.climbM)} m climb, ${r.segments.size} segments" +
+                if (loop) " (looped)" else "")
+        a.pushPlan()
+        a.repaint()
+    }
+
+    /** Straight to the workout proper, keeping whatever pace is set. */
+    @JavascriptInterface fun skipWarmup() {
+        if (a.session != Session.WARMUP) return
+        a.beginWorkout("warm-up skipped")
+        a.repaint()
+    }
+
+    /** Cool-down is the last thing standing between here and the summary. */
+    @JavascriptInterface fun skipCooldown() {
+        if (a.session != Session.COOLDOWN) return
+        a.guard.requestFinish()
+        a.repaint()
+    }
+
+    /** Belt to a halt, timer held. The board's own Pause is the legal exit
+     *  from Running — writing Idle while running is silently ignored. */
+    @JavascriptInterface fun pause() {
+        val p = SessionRules.onPause(a.session, a.targetKph, a.pausedKph)
+        if (p.leaveMoving) {
+            a.accumulatedMs += SystemClock.elapsedRealtime() - a.activeSince
+            // Before the phase is torn down, because it is the phase that
+            // is being remembered — see holdWarmup.
+            a.holdWarmup()
+            a.session = Session.PAUSED
+            a.phaseEndsAt = 0L
+            a.phaseTotalMs = 0L
+        }
+        // Remember the pace so RESUME can go straight back to it. Taken
+        // before the stop zeroes it.
+        a.pausedKph = p.pausedKph
+        a.guard.stopBelt("stop pressed")
+        a.repaint()
+    }
+
+    /**
+     * Pressing RESUME means "I want to keep going", so it goes back to the
+     * pace you left — at once, not over the next several seconds.
+     *
+     * This used to climb at RAMP_KPH_PER_SEC from wherever the belt was.
+     * The console is not the thing that eases a treadmill up: the board
+     * runs its own motor ramp under whatever setpoint it is handed, and a
+     * setpoint crawling towards a target while that ramp chases it is two
+     * ramps for one press. Handing over the number lets the machine do
+     * the easing once.
+     */
+    @JavascriptInterface fun resume() {
+        val r = SessionRules.onResume(a.dmk, a.session, a.pausedInWarmup,
+            a.hiitSteps.getOrNull(a.stepIndex)?.kph, a.pausedKph, a.cfg.warmupKph()) ?: return
+        // A cool-down is now a phase you can change your mind out of, not
+        // just a countdown to the summary — COOL DOWN is the button that
+        // starts it, and the screen it puts up offers the way back. From a
+        // cool-down the belt is still turning, so this is a ramp back up to
+        // the pace rather than a start from a standstill; the branch below
+        // already handles both.
+        val fromCooldown = r.fromCooldown
+        // Changed their mind about finishing: the cool-down so far becomes
+        // part of the workout, and the next one freezes afresh.
+        if (fromCooldown) a.runTotals = null
+        val now = SystemClock.elapsedRealtime()
+        /*
+         * Back into the warm-up, with what was left of it, if that is what
+         * was interrupted — see [holdWarmup].
+         *
+         * Whichever phase this is coming out of. RESUME inside a cool-down
+         * does mean "I have changed my mind about finishing", but what it
+         * goes back to is only *the workout* if the workout had started;
+         * from a cool-down that interrupted the warm-up there is nothing
+         * yet to go back to, and dropping into ACTIVE there is what left a
+         * route starting 13 m along with the warm-up charged to it.
+         *
+         * No guard on the session needed: this is only reached from PAUSED
+         * or COOLDOWN, and `pausedInWarmup` is false unless a warm-up was
+         * genuinely interrupted.
+         */
+        val toWarmup = r.toWarmup
+        val warmLeftMs = a.pausedWarmupLeftMs
+        /*
+         * Bank the time already served before restarting the clock.
+         *
+         * Out of a PAUSED there is nothing to bank — [pause] did it on the
+         * way in, and the session has not been moving since. Out of a
+         * COOLDOWN the clock never stopped, so `activeSince = now` alone
+         * discards everything from the start of the walk to this press.
+         *
+         * Which it did. On 2026-09-12 a walk of 49 s — warm-up, COOL DOWN
+         * at 15 s, RESUME at 18 s, ended at 49 s — was summarised as
+         * "63 m in 31 s": the 31 s being the interval after the RESUME and
+         * the 63 m being all of it, since the distance is a board counter
+         * and was never in doubt. A summary at odds with itself, claiming a
+         * 7.3 km/h average off a belt that never passed 4.8.
+         */
+        if (r.bank) a.accumulatedMs += now - a.activeSince
+        a.session = r.session
+        a.activeSince = now
+        a.phaseEndsAt = if (toWarmup) now + warmLeftMs else 0L
+        a.phaseTotalMs = if (toWarmup) a.pausedWarmupTotalMs else 0L
+        a.forgetHeldWarmup()
+        a.rampReason = ""
+        // A HIIT run goes back to the speed of the phase it is in, not to
+        // whatever the belt was doing at the press: the interval decides.
+        if (r.hiitPhase) { a.hiitSpeedDue = false; a.inclineAuto = true }
+        a.targetKph = a.paceKph(r.kph)
+        // Mode first, speed behind it — the board ignores a KPH write from
+        // a console it does not think is running, and coming back from a
+        // pause is exactly that case. The poll loop's split is what puts
+        // them in that order.
+        a.pendingWrite = mapOf(
+            FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
+            FitPro.Field.KPH to a.targetKph,
+        )
+        Log.i(TAG, "resuming at ${"%.1f".format(a.targetKph)} km/h" +
+                when {
+                    toWarmup && fromCooldown ->
+                        " (out of the cool-down and back into the warm-up, " +
+                                "${warmLeftMs / 1000}s left)"
+                    toWarmup -> " (back into the warm-up, ${warmLeftMs / 1000}s left)"
+                    fromCooldown -> " (out of the cool-down)"
+                    else -> ""
+                })
+        a.repaint()
+    }
+
+    /**
+     * COOL DOWN, and then END on the screen it puts up.
+     *
+     * One button, two jobs, decided by where the walk already is. From a
+     * walk in progress this *starts* the cool-down: the belt eases to
+     * [Settings.cooldownKph] and the configured cool-down runs down to
+     * zero, at which point [advancePhase] finishes through [requestFinish].
+     * Pressed again from inside that cool-down it means "I have had enough
+     * of this bit" and finishes immediately.
+     *
+     * That second case used to fall through to the code below and set
+     * `session = COOLDOWN` all over again — so END on the cool-down screen
+     * restarted the very countdown it was trying to skip, and the only way
+     * out was to wait it out or press SKIP on a HUD hidden behind the
+     * overlay.
+     */
+    @JavascriptInterface fun end() {
+        when (SessionRules.onEnd(a.session, a.hiitSteps.isNotEmpty())) {
+            SessionRules.End.IGNORE -> return
+            SessionRules.End.FINISH_COOLDOWN_CUT -> {
+                Log.i(TAG, "cool-down ended early")
+                a.guard.requestFinish()
+            }
+            // Ending from a pause means the belt is already stopped. Running a
+            // cool-down from there spins it back up to 2 km/h only to walk it
+            // down again, which is disconcerting and faintly alarming — the
+            // workout was over the moment STOP was pressed.
+            SessionRules.End.FINISH_FROM_PAUSE -> {
+                Log.i(TAG, "ended from a pause — no cool-down, belt already stopped")
+                // The plan is deliberately left standing: the summary is a
+                // summary *of* it, and clearing it here is what used to put
+                // "manual walk" at the top of a guided walk's recap. It goes on
+                // the way out of the summary — see home().
+                a.finishWorkout()
+            }
+            // HIIT has no cool-down (owner, 6 Dec 2026): the workout's own
+            // phases are the cool-down, and ending early means ending.
+            SessionRules.End.FINISH_HIIT -> {
+                Log.i(TAG, "hiit: ended by hand")
+                a.finishWorkout()
+            }
+            SessionRules.End.START_COOLDOWN -> a.beginCooldown("cool down pressed")
+        }
+        a.repaint()
+    }
+
+    /**
+     * Summary → welcome.
+     *
+     * The belt is commanded to a stop here as well as at the end of the
+     * workout. It should already be stopped, and on 31 July it was not —
+     * the console went back to the welcome screen with the belt still
+     * running. `enforceStopped` is the thing that actually guarantees it;
+     * this is the cheap second attempt at the moment the screen changes.
+     */
+    @JavascriptInterface fun home() {
+        a.session = Session.WELCOME
+        // The guest's age was for the walk that just ended. The next person
+        // on the belt gets asked for their own.
+        a.guestAge = 0
+        a.guestAgeAssumed = false
+        a.refreshWalkerZones()
+        a.workout = "none"
+        a.summaryLine = ""
+        a.summaryUrl = ""
+        a.summarySpoken = false
+        a.clearPlan()
+        a.resetSession()
+        // The belt was stopped when the workout ended and the deck was
+        // parked with it — see finishWorkout — so there is nothing to
+        // chase here. This is the transition back to Idle, which is the
+        // state the belt interlock expects the next walk to start from.
+        //
+        // No GRADE: an incline set by hand on the summary screen is a
+        // choice about the next walk, and DONE is not the moment to throw
+        // it away.
+        a.targetKph = 0.0
+        a.pendingWrite = mapOf(
+            FitPro.Field.WORKOUT_MODE to FitPro.Mode.IDLE.toDouble(),
+            FitPro.Field.KPH to 0.0,
+        )
+        a.repaint()
+    }
+
+    @JavascriptInterface fun speed(delta: Double) {
+        if (!Session.isMoving(a.session) || a.dmk) return
+        // A hand on the belt outranks the zone loop, permanently. Before
+        // the clamping below, so that a press refused by the board's own
+        // limits still counts as taking it back: the walker pressed, and
+        // what they meant was "stop steering", not "add a tenth".
+        a.zoneTakenByHand()
+        var next = a.targetKph + delta
+        // Below the machine's minimum there is no "slow", only stopped —
+        // so stepping down out of the bottom of the range means stop, and
+        // stepping up out of zero jumps straight to the minimum.
+        next = if (next < a.minKph) { if (delta > 0) a.minKph else 0.0 } else next
+        a.targetKph = next.coerceIn(0.0, a.maxKph)
+        a.pendingWrite = mapOf(FitPro.Field.KPH to a.targetKph)
+    }
+
+    /**
+     * Take the coach's suggested pace, by tapping it.
+     *
+     * The suggestion was previously read-only — "try 6.8 km/h" and then you
+     * held the + button until you got there. Accepting an offer should be
+     * one tap.
+     *
+     * Still a suggestion: this only runs because somebody touched it. The
+     * plan never sets the belt speed on its own, which is the rule the
+     * whole guided walk is built on.
+     */
+    @JavascriptInterface fun setSpeed(kph: Double) {
+        if (!Session.isMoving(a.session) || a.dmk) return
+        // Taking the coach's suggested pace is a hand on the belt too, and
+        // it is the one that would otherwise be quietly undone twenty
+        // seconds later by a loop that disagreed with the suggestion.
+        a.zoneTakenByHand()
+        a.targetKph = if (kph < a.minKph) 0.0 else kph.coerceIn(0.0, a.maxKph)
+        a.pendingWrite = mapOf(FitPro.Field.KPH to a.targetKph)
+        Log.i(TAG, "pace: took the suggestion, ${"%.1f".format(a.targetKph)} km/h")
+    }
+
+    /** Incline has no interlock — the board services it in any state. */
+    @JavascriptInterface fun incline(delta: Double) {
+        // Touching the hill takes it back from the plan until the next
+        // segment. Same rule as speed abandoning its ramp: the person on the
+        // treadmill outranks the schedule.
+        if (a.inclineAuto) {
+            a.inclineAuto = false
+            Log.i(TAG, "guided: incline taken over by hand for this segment")
+        }
+        // A hand on the incline outranks the levelling nag, exactly as it
+        // outranks the plan. Otherwise setting a slope from the summary
+        // screen would be undone a fifth of a second later.
+        if (a.levelling) {
+            a.levelling = false
+            Log.i(TAG, "levelling abandoned — incline set by hand")
+        }
+        a.targetGrade = (a.targetGrade + delta).coerceIn(a.minGrade, a.maxGrade)
+        a.pendingWrite = mapOf(FitPro.Field.GRADE to a.targetGrade)
+    }
+
+    /**
+     * Point the belt at a heart-rate zone, or switch the loop off.
+     *
+     * `0` is off and so is any zone outside 1..[HrZones.TOP]; the page is
+     * not trusted to have validated its own buttons. Switching on also
+     * hands the belt back, because choosing a zone *is* asking the console
+     * to steer — a walker who picks zone 3 after overriding should not
+     * have to press RESUME as well to make anything happen.
+     *
+     * Refused outright when the walker has no zone ladder. Without an age
+     * or a measured maximum there are no boundaries, and the console does
+     * not invent them — least of all with a motor attached. The page hides
+     * the control in that state; this is the second lock on the same door.
+     */
+    @JavascriptInterface fun setZoneTarget(zone: Int) {
+        if (a.hiitSteps.isNotEmpty()) {
+            Log.i(TAG, "zone: refused — a HIIT workout sets its own speeds")
+            return
+        }
+        if (a.walkerZoneFloors.isEmpty()) {
+            Log.i(TAG, "zone: refused — this walker has no zones to steer to")
+            return
+        }
+        val z = if (zone in 1..HrZones.TOP) zone else 0
+        a.zoneTarget = z
+        a.zoneAuto = z > 0
+        a.zoneControl.reset(SystemClock.elapsedRealtime())
+        Log.i(TAG, if (z > 0) "zone: targeting zone $z (${HrZones.ZONE_NAMES[z]})"
+                   else "zone: targeting off")
+    }
+
+    /**
+     * Hand the belt back to the loop after taking it by hand.
+     *
+     * Does nothing unless a zone is actually targeted, so the button is
+     * inert rather than surprising if it is ever left on screen in a state
+     * the page did not expect. [ZoneControl.reset] means the walker gets a
+     * full dwell at the speed they chose before anything moves: pressing
+     * RESUME is not felt through the belt.
+     */
+    @JavascriptInterface fun zoneResume() {
+        if (a.zoneTarget < 1) return
+        a.zoneAuto = true
+        a.zoneControl.reset(SystemClock.elapsedRealtime())
+        Log.i(TAG, "zone: belt handed back to the loop, target zone ${a.zoneTarget}")
+    }
+
+    /** Off → Low → Medium → High → Auto → Off */
+    @JavascriptInterface fun fan() {
+        a.fanState = (a.fanState + 1) % 5
+        a.pendingWrite = mapOf(FitPro.Field.FAN_STATE to a.fanState.toDouble())
+    }
+
+    @JavascriptInterface fun setFan(level: Int) {
+        a.fanState = level.coerceIn(0, 4)
+        a.pendingWrite = mapOf(FitPro.Field.FAN_STATE to a.fanState.toDouble())
+    }
+
+    @JavascriptInterface fun setWalker(name: String) {
+        a.walker = name
+        // A named walker brings their own birthday, so anything a guest
+        // typed before them is not theirs and must not survive the tap.
+        a.guestAge = 0
+        a.guestAgeAssumed = false
+        a.refreshWalkerZones()
+        Log.i(TAG, "walker: $name")
+    }
+
+    /**
+     * An age for somebody who is not in the person list, good for this
+     * walk only.
+     *
+     * A guest has nowhere to keep a birthday and should not be made to
+     * create a profile to get zones, so the quick-play flow asks once, in
+     * one tap-and-done prompt, and the answer lives in memory until the
+     * walk ends. Nothing is written to Settings: tapping GUEST is not
+     * agreeing to be remembered.
+     *
+     * Zero is a complete answer and not a failure: it leaves [walkerHrMax]
+     * at 0, the page falls back to the average-and-peak summary that needs
+     * nobody's age, and the walk starts either way.
+     *
+     * [assumed] is the SKIP path — nobody said, so the console proceeds on
+     * [HrZones.ASSUMED_AGE] rather than blocking a walk over a form. It is
+     * carried as a flag rather than folded into the number because
+     * everything that draws a zone built on it has to be able to say so:
+     * an assumed maximum is the one place this console knowingly shows a
+     * figure nobody gave it, and the deal is that it never presents that
+     * figure as though somebody had.
+     *
+     * Refused once the belt is moving. Zone boundaries that shift mid-walk
+     * would retroactively re-file the seconds already counted against them,
+     * and with the targeting loop running they would move the belt.
+     */
+    @JavascriptInterface fun setGuestAge(age: Int, assumed: Boolean): Boolean {
+        if (Session.isMoving(a.session)) {
+            Log.i(TAG, "guest age: refused, belt is moving")
+            return false
+        }
+        a.guestAge = if (age in HrZones.AGE_RANGE) age else 0
+        a.guestAgeAssumed = assumed && a.guestAge > 0
+        a.refreshWalkerZones()
+        Log.i(TAG, "guest age: " + when {
+            a.guestAge == 0 -> "not given"
+            a.guestAgeAssumed -> "${a.guestAge}, assumed"
+            else -> "${a.guestAge}"
+        })
+        return true
+    }
+
+    /**
+     * The walker's zones as the page needs them: the bpm each starts at,
+     * the maximum, and whether Karvonen or percent-of-max drew them.
+     *
+     * `floors` is empty when there is no age, which is the page's signal to
+     * draw the HUD without zone colouring at all rather than to colour
+     * everything grey. See ZONES in stride-core.js for the other half.
+     */
+    @JavascriptInterface fun hrZones(): String = JSONObject()
+        .put("floors", JSONArray().apply { a.walkerZoneFloors.forEach { put(it) } })
+        .put("max", a.walkerHrMax)
+        .put("age", a.walkerAge)
+        .put("resting", a.walkerRhr)
+        .put("karvonen", a.walkerRhr in HrZones.RHR_RANGE)
+        // True when the maximum is one the walker measured rather than one
+        // Tanaka guessed from their birthday. Not a caveat to display —
+        // a measured maximum is the better number — but the settings
+        // screen says which it is drawing, so it has to know.
+        .put("maxMeasured", a.walkerMaxHr > 0)
+        // True when the age was typed at the welcome screen rather than
+        // stored, so the page can label the zones as an assumption.
+        .put("guest", a.guestAge > 0 && a.cfg.person(a.walker) == null)
+        // Zones built on an age nobody gave. Draw them, and say so.
+        .put("assumed", a.guestAgeAssumed)
+        .toString()
+
+    /**
+     * The walk's heart rate and pace so far, as points a graph can draw:
+     * `{"bucket":5,"samples":[[elapsedSec, bpm, kph], ...]}`.
+     *
+     * Asked for rather than pushed. The [Snapshot] goes out five times a
+     * second and the trace only gains a point every [HrTrace.bucketSec],
+     * so sending it on the frame would make the largest thing crossing the
+     * bridge the one thing that had not changed. The page pulls it once a
+     * second instead.
+     *
+     * A `bpm` of 0 is a gap and not a beat — the strap was off or the
+     * board's grip field was reading its usual nothing. Whatever draws
+     * this has to break the line there rather than joining across it.
+     *
+     * `bucket` is how much walk each point covers. It starts at five
+     * seconds and doubles as the walk outgrows the buffer, which is worth
+     * knowing for anything that wants to say what it is showing.
+     */
+    @JavascriptInterface fun hrTrace(): String {
+        val pts = JSONArray()
+        for (s in a.walkTrace.samples()) {
+            pts.put(JSONArray().apply {
+                put(Math.round(s.at * 10.0) / 10.0)
+                put(s.bpm)
+                put(Math.round(s.kph * 10.0) / 10.0)
+            })
+        }
+        return JSONObject()
+            .put("bucket", a.walkTrace.bucketSec)
+            .put("samples", pts)
+            .toString()
+    }
+
+    /** "I've put the key back." If it is still out, the next poll re-raises. */
+    @JavascriptInterface fun ackDmk() {
+        a.dmkLatched = false
+        a.dmk = false
+        a.repaint()
+    }
+
+    /**
+     * Dismiss the coach: shut it up mid-sentence and drop anything still in
+     * flight. Silencing the speaker is the point of the tap — clearing the
+     * words while the audio played on would be the worst of both.
+     */
+    @JavascriptInterface fun hushCoach() {
+        a.voice.stop()
+        a.coach.hush()
+    }
+
+    /**
+     * Switch to another interface.
+     *
+     * Reloads the WebView rather than swapping the DOM about. Simpler, and a
+     * 2 GB device would much rather parse one document than hold five. The
+     * session survives it untouched — Kotlin owns all of that and repaints
+     * the new page at the next poll, 200 ms later — and [onPageFinished]
+     * re-sends the plan, which is the one thing that goes over only once.
+     *
+     * Refused while the belt is moving. The reload takes a beat, and during
+     * that beat there is no STOP button on a running treadmill.
+     */
+    @JavascriptInterface fun setUi(name: String) = a.switchUi(name)
+
+    @JavascriptInterface fun currentUi(): String = a.chosenUi()
+
+    /** Only the ones actually in this build, so the settings screen cannot
+     *  offer a blank page. */
+    @JavascriptInterface fun availableUis(): String =
+        org.json.JSONArray(a.available()).toString()
+
+    // --- settings -------------------------------------------------------
+    //
+    // The settings screen is one shared document (assets/ui/stride-settings.js)
+    // rendered into whichever interface is up, so all of this is read and
+    // written through here rather than through five copies of it.
+
+    @JavascriptInterface fun settingsJson(): String = a.cfg.json().toString()
+
+    /**
+     * Who Home Assistant knows about, minus anyone already added here.
+     *
+     * Filtered on the console rather than in the settings screen so the
+     * "already added" test uses the same `haPerson` link the rest of the
+     * app does, instead of matching names in JavaScript.
+     */
+    @JavascriptInterface fun haPeople(): String {
+        val linked = a.cfg.people().map { it.haPerson }.filter { it.isNotEmpty() }.toSet()
+        val taken = a.cfg.people().map { it.name.lowercase() }.toSet()
+        val out = JSONArray()
+        try {
+            val arr = JSONArray(a.haPersons)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (o.optString("entity_id") in linked) continue
+                if (o.optString("first").lowercase() in taken) continue
+                out.put(o)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "persons: cannot parse (${e.message})")
+        }
+        return out.toString()
+    }
+
+    /** Everything arrives as a string; [Settings.set] types it by key. */
+    @JavascriptInterface fun saveSetting(key: String, value: String) {
+        a.cfg.set(key, value)
+        Log.i(TAG, "settings: $key = ${if (key == Settings.MQTT_PASS) "***" else value}")
+        a.applySetting(key)
+    }
+
+    @JavascriptInterface fun addPerson(name: String): String {
+        a.cfg.addPerson(name)?.let { Log.i(TAG, "settings: added ${it.name} (${it.id})") }
+        return a.cfg.json().toString()
+    }
+
+    /** Add somebody from Home Assistant, linked rather than merely named. */
+    @JavascriptInterface fun addHaPerson(entityId: String, first: String): String {
+        a.cfg.addPerson(first, entityId)?.let {
+            Log.i(TAG, "settings: added ${it.name} linked to $entityId")
+        }
+        return a.cfg.json().toString()
+    }
+
+    @JavascriptInterface fun removePerson(name: String): String {
+        a.cfg.savePeople(a.cfg.people().filterNot { it.name == name })
+        // Whoever is mid-walk keeps walking; only the list changed.
+        Log.i(TAG, "settings: removed $name")
+        return a.cfg.json().toString()
+    }
+
+    @JavascriptInterface fun setPersonFlag(name: String, flag: String, on: Boolean): String {
+        a.cfg.savePeople(a.cfg.people().map {
+            if (it.name != name) it
+            else if (flag == "coached") it.copy(coached = on) else it.copy(publish = on)
+        })
+        return a.cfg.json().toString()
+    }
+
+    /**
+     * Set or clear somebody's birthday, as `yyyy-MM-dd`.
+     *
+     * Anything that is not a date the console can read clears it back to
+     * "has not said", which is a supported state and not an error. An
+     * empty string is the settings screen's way of saying exactly that, so
+     * it takes the same path rather than being rejected.
+     *
+     * Validated here as well as in the page. The page is the only caller
+     * today, but a bridge method is reachable from anything running in the
+     * WebView, and a birthday in 2387 would hand the zone loop a negative
+     * heart-rate reserve.
+     *
+     * See Settings.Person.birthday.
+     */
+    @JavascriptInterface fun setPersonBirthday(name: String, birthday: String): String {
+        val clean = if (HrZones.ageOn(birthday) in HrZones.AGE_RANGE) birthday else ""
+        a.cfg.savePeople(a.cfg.people().map {
+            if (it.name == name) it.copy(birthday = clean) else it
+        })
+        // The walker may be the person just edited, and the zones both the
+        // coach and the targeting loop use come off a cached copy.
+        a.refreshWalkerZones()
+        Log.i(TAG, "settings: birthday for $name -> " +
+            if (clean.isNotEmpty()) "$clean (age ${HrZones.ageOn(clean)})" else "not given")
+        return a.cfg.json().toString()
+    }
+
+    /**
+     * Set or clear somebody's resting heart rate.
+     *
+     * Zero, or anything outside what a resting rate plausibly is, clears
+     * it — the walker then gets percent-of-max zones instead of Karvonen
+     * ones, which is a working console and not a degraded one. See
+     * HrZones.RHR_RANGE for why a bad resting rate is worse than none.
+     */
+    @JavascriptInterface fun setPersonRhr(name: String, rhr: Int): String {
+        val clean = if (rhr in HrZones.RHR_RANGE) rhr else 0
+        a.cfg.savePeople(a.cfg.people().map {
+            if (it.name == name) it.copy(restingHr = clean) else it
+        })
+        a.refreshWalkerZones()
+        Log.i(TAG, "settings: resting hr for $name -> " +
+            if (clean > 0) "$clean bpm" else "not given")
+        return a.cfg.json().toString()
+    }
+
+    /**
+     * Set or clear somebody's own maximum heart rate.
+     *
+     * Zero, or anything outside what a maximum plausibly is, goes back to
+     * the formula — see HrZones.MAX_RANGE. That is not a degraded console,
+     * it is the ordinary one: Tanaka is what everybody starts on.
+     *
+     * Refused once the belt is moving, for the same reason setGuestAge is.
+     * Under Karvonen every boundary is a share of `max − resting`, so this
+     * moves all five at once, and the seconds already counted against them
+     * would be retroactively re-filed — with the Phase 3 loop running it
+     * would move the belt as well.
+     */
+    @JavascriptInterface fun setPersonMaxHr(name: String, bpm: Int): String {
+        if (Session.isMoving(a.session)) {
+            Log.i(TAG, "settings: max hr refused, belt is moving")
+            return a.cfg.json().toString()
+        }
+        val clean = if (bpm in HrZones.MAX_RANGE) bpm else 0
+        a.cfg.savePeople(a.cfg.people().map {
+            if (it.name == name) it.copy(maxHr = clean) else it
+        })
+        a.refreshWalkerZones()
+        Log.i(TAG, "settings: max hr for $name -> " +
+            if (clean > 0) "$clean bpm, measured" else "formula")
+        return a.cfg.json().toString()
+    }
+
+    /**
+     * Set the fastest the zone loop may take somebody's belt, km/h; 0 or
+     * anything under the board's minimum clears it.
+     *
+     * Refused once the belt is moving, like [setPersonMaxHr]: a ceiling
+     * that changed under a walk the loop is steering would move the
+     * goalposts mid-climb. Kept within the board's range, because a
+     * ceiling above what the machine can do means nothing.
+     */
+    @JavascriptInterface fun setPersonMaxAutoKph(name: String, kph: Double): String {
+        if (Session.isMoving(a.session)) {
+            Log.i(TAG, "settings: max auto speed refused, belt is moving")
+            return a.cfg.json().toString()
+        }
+        val clean = if (kph.isNaN() || kph < a.minKph) 0.0
+                    else Math.round(kph.coerceAtMost(a.maxKph) * 10.0) / 10.0
+        a.cfg.savePeople(a.cfg.people().map {
+            if (it.name == name) it.copy(maxAutoKph = clean) else it
+        })
+        a.refreshWalkerZones()
+        Log.i(TAG, "settings: max auto speed for $name -> " +
+            if (clean > 0.0) "${"%.1f".format(clean)} km/h" else "the board's maximum")
+        return a.cfg.json().toString()
+    }
+
+    /**
+     * Forget what the console has learned about somebody's heart.
+     *
+     * Refused once the belt is moving, like [setPersonMaxHr]: the walk in
+     * progress was built on the stored model and will merge into it at the
+     * end, and a model that vanished from under it mid-walk would come
+     * back at the summary as if nothing had been asked.
+     */
+    @JavascriptInterface fun resetPersonHrModel(name: String): String {
+        if (Session.isMoving(a.session)) {
+            Log.i(TAG, "settings: heart model reset refused, belt is moving")
+            return a.cfg.json().toString()
+        }
+        a.cfg.person(name)?.let {
+            a.cfg.setHrModel(it.id, null)
+            Log.i(TAG, "settings: heart model for $name reset to the textbook prior")
+        }
+        return a.cfg.json().toString()
+    }
+
+    // --- heart rate strap ---
+    @JavascriptInterface fun hrScan() {
+        // Asking is asynchronous: the dialog is still on screen when this
+        // returns. Scanning through it is the documented way to get an
+        // empty list that looks exactly like "no straps here", so the scan
+        // waits for the answer — see onRequestPermissionsResult.
+        if (a.ensureScanPermission()) a.strap.scan()
+    }
+
+    @JavascriptInterface fun hrFound(): String = JSONArray().apply {
+        a.strap.found().forEach {
+            put(JSONObject().put("address", it.address)
+                .put("name", it.name).put("rssi", it.rssi))
+        }
+    }.toString()
+
+    /**
+     * Remember one more monitor and go and look for it.
+     *
+     * Adds rather than replaces: two people walk on this machine, and with
+     * one slot the second has to delete the first's monitor to pair their
+     * own. Nothing records whose is whose — only one of them is worn at a
+     * time, so the console hunts for all of them and takes whichever is
+     * advertising.
+     */
+    @JavascriptInterface fun hrPair(address: String, name: String) {
+        a.strap.stopScan()
+        a.cfg.addStrap(address, name)
+        Log.i(TAG, "hr: pairing with $name — " +
+                "${a.cfg.knownStraps().size} monitor(s) known")
+        a.applyStrap()
+    }
+
+    /** Forget one monitor, leaving everybody else's alone. */
+    @JavascriptInterface fun hrForget(address: String, name: String) {
+        a.cfg.forgetStrap(address, name)
+        Log.i(TAG, "hr: forgot ${name.ifBlank { address }} — " +
+                "${a.cfg.knownStraps().size} left")
+        // Reconnect against what is left rather than simply dropping the
+        // link: forgetting hers while he is mid-walk should leave his
+        // pulse alone, and the one being forgotten may not be the one
+        // currently connected.
+        a.strap.disconnect()
+        a.applyStrap()
+    }
+
+    @JavascriptInterface fun hrStatus(): String = JSONObject()
+        .put("available", a.strap.available)
+        .put("scanning", a.strap.scanning)
+        .put("connected", a.strap.connected)
+        .put("bpm", a.strap.bpm())
+        .put("battery", a.strap.battery)
+        // Every monitor known, and which one is live. The screen lists them
+        // all so that forgetting is per monitor rather than all-or-nothing.
+        .put("straps", JSONArray().apply {
+            a.cfg.knownStraps().forEach {
+                put(JSONObject()
+                    .put("address", it.addr)
+                    .put("name", it.name)
+                    .put("live", a.strap.connected && a.strap.currentName == it.name))
+            }
+        })
+        .put("name", a.cfg.hrName())
+        .put("address", a.cfg.hrAddr())
+        .toString()
+
+    /**
+     * Connect with whatever is currently saved and say what happened.
+     *
+     * Runs off the UI thread — Paho's connect blocks for up to the
+     * connection timeout, and five seconds of frozen console is not a
+     * diagnostic. The screen polls [mqttStatus] for the answer.
+     */
+    /**
+     * What the map has taken off the console's disk.
+     *
+     * Bytes and a count; the settings screen chooses the units. It used to
+     * send megabytes, computed as `bytes / 1024 / 1024` on a Long, which
+     * reported a real cache of 336 KB as "0 MB" — the arithmetic was right
+     * and the unit was wrong.
+     */
+    @JavascriptInterface fun tileCache(): String {
+        val (count, bytes) = a.tiles.cacheUsage()
+        return JSONObject()
+            .put("tiles", count)
+            .put("bytes", bytes)
+            .put("cap_mb", a.cfg.mapCacheMb())
+            .toString()
+    }
+
+    /** Throws the cached tiles away. Costs the next walk a re-fetch. */
+    @JavascriptInterface fun clearTileCache() {
+        a.tiles.clearCache()
+        Log.i(TAG, "tile cache cleared")
+    }
+
+    @JavascriptInterface fun mqttTest() {
+        Thread {
+            a.applyMqttSettings()
+            Log.i(TAG, "settings: mqtt test — ${if (a.mqtt.connected) "connected" else "failed"}")
+        }.start()
+    }
+
+    @JavascriptInterface fun mqttStatus(): String = JSONObject()
+        .put("enabled", a.cfg.haEnabled())
+        .put("connected", a.mqtt.connected)
+        .put("broker", a.cfg.mqttHost())
+        .toString()
+
+    /** What the board says it can do. Reported, never set — see Settings. */
+    @JavascriptInterface fun boardLimits(): String = JSONObject()
+        .put("minGrade", a.minGrade).put("maxGrade", a.maxGrade)
+        .put("minKph", a.minKph).put("maxKph", a.maxKph)
+        .toString()
+
+    @JavascriptInterface fun about(): String = JSONObject()
+        .put("version", BuildConfig.VERSION_NAME)
+        .put("build", BuildConfig.VERSION_CODE)
+        .put("board", "FitPro · device 0x%02x".format(a.deviceId))
+        .put("android", android.os.Build.VERSION.RELEASE)
+        .toString()
+
+    @JavascriptInterface fun resetSettings(): String {
+        a.cfg.resetSettings()
+        a.applySetting("")
+        Log.i(TAG, "settings: reset to defaults")
+        return a.cfg.json().toString()
+    }
+
+    /** Screen sleep. The panel is the only light in the room at 6am. */
+    @JavascriptInterface fun dim(on: Boolean) {
+        a.runOnUiThread {
+            a.window.attributes = a.window.attributes.apply {
+                screenBrightness = if (on) 0.02f else
+                    WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
+    }
+
+    /**
+     * "awake" | "asleep" | "waking" | "unreachable".
+     *
+     * The sleep screen asks this on the tap that woke it, and keeps asking
+     * while a wake is in flight. "awake" is the ordinary answer and means
+     * the tap was the whole gesture — the question is only put when there
+     * is something to ask about.
+     */
+    @JavascriptInterface fun wakeState(): String = a.board.wakeState()
+
+    /** The second, deliberate half of the tap. See [wakeBoard]. */
+    @JavascriptInterface fun wakeBoard() = a.board.wakeBoard()
+}
