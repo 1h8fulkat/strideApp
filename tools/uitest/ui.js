@@ -1394,7 +1394,7 @@ JSDOM.fromFile(path, {
     check('bpm at each zone floor and speed in the console unit', () => {
       const labs = Array.prototype.map.call($('hvLabels').children, d => d.className + ':' + d.textContent);
       return labs.indexOf('lab bpm:156') >= 0 && labs.indexOf('lab kph unit:km/h') >= 0 &&
-             labs.indexOf('lab t:0 min') >= 0 ? labs.length + ' labels' : '!' + labs.join(' ');
+             labs.indexOf('lab t:0') >= 0 && labs.indexOf('lab t:30 min') >= 0 ? labs.length + ' labels' : '!' + labs.join(' ');
     });
     w.sumGo(-1);
     check('the next view slides in, and the dots follow', () =>

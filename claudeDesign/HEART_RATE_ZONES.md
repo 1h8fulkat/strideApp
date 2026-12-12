@@ -23,7 +23,7 @@ than the diff. Read it before touching anything.
 | Done | **Phase 3** — the zone-targeting control loop. `ZoneControl.kt` + 25 unit tests, wired into the poll loop, the ZONE ribbon and the state badge in `original.html`, the coach silenced on pace nudges, `SAFETY.md` brought up to date. **Owner-walked 23 September 2026: all eleven gate items passed.** The ramp felt slow both ways, so the step was made proportional to zone distance, and the retune was **re-walked the same day and reported good**. |
 | Done | **Predictive control** (branch `hr-predictive-zones`) — the phase 3 decision replaced by a learned per-walker model and a level-off controller. Deployed 25 Nov 2026, retuned and gate-walked 28 Nov 2026, walking/running K deployed 28 Nov and run three times at zone 4 (30 Nov – 4 Dec 2026). Its phase 3 is proposed closed. See below. |
 | Done | **Phase 4** — presets dropped (4 Dec 2026); routes pace with the grade (4c, deployed `de2bdbb`, run 5, 7 and 11 Dec, proposed closed); 4b and a HUD pacing sign dropped by the owner (11 Dec 2026). |
-| **Next** | **Phase 5** — post-workout analytics on the summary screen. Owner's design taken 11 Dec 2026; built and tested in the container, not deployed. See "Phase 5". |
+| **Next** | **Phase 5** — post-workout analytics on the summary screen. Owner's design taken 11 Dec 2026; deployed 11 Dec ~21:00, gate run pending. See "Phase 5". |
 | Then | Phase 6 the other four interfaces |
 
 ### Predictive control (branch `hr-predictive-zones`)
@@ -1488,8 +1488,19 @@ Asked four questions before building; answered the same day:
   and asks for an age.
 
 **Tested:** 193 unit tests and `tools/ui-test.sh all` (13 new summary checks)
-pass. **Not yet seen on the console's Chromium 51**: the slide, the swipe
-and the layout need a look on the machine, and the gate run below.
+pass.
+
+**Deployed 11 Dec 2026 ~21:00** (backups `stride-data-20261211-205701.tar`
+before the first install, `-205902.tar` before the fix; installed md5
+`cf24b3a5…` matches the build). Checked belt-cold on the console with
+`hud_drive.Hud` — renderer parked, a summary frame injected, the bridge's
+`hrTrace`/`hrZones` stubbed with the 11 Dec run bucketed at 5 s and Jeff's
+ladder: both views, the slide, the 10 s turn back to the figures. The
+console showed two layout faults the headless suite cannot see, fixed
+before handing over: an empty `hvNone` kept its 120px margin and pushed the
+zone list into the dots and DONE, and the "bpm"/"mph" units sat on the
+HEART title and the VO2 note (now on the minutes row, with "min" on the last
+tick). **Still to do: the gate run below**, and a real swipe by hand.
 
 **Gate, when deployed:** one zone run with a pulse. The carousel turns every
 10 s and swipes both ways; DONE works from either view. The graph stops at

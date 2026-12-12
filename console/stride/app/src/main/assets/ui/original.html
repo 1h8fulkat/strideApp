@@ -570,8 +570,11 @@ button.pulse{animation:pulse .9s ease-out 2}
 .heart .hvplot .lab.bpm{left:0;width:48px;text-align:right;margin-top:-8px}
 .heart .hvplot .lab.kph{left:1098px;color:var(--accent);margin-top:-8px}
 .heart .hvplot .lab.t{top:296px;width:60px;margin-left:-30px;text-align:center}
-.heart .hvplot .unit{position:absolute;top:-22px;font-size:11px;letter-spacing:.18em;text-transform:uppercase}
-.heart .hvnone{margin-top:120px;text-align:center;font-size:21px;color:var(--ink-dim)}
+.heart .hvplot .lab.unit{top:296px;margin-top:0;font-size:11px;letter-spacing:.18em;text-transform:uppercase}
+/* Shown only with something to say: an empty one kept its margin and pushed
+   the zone list down into DONE on the console. */
+.heart .hvnone{display:none;margin:120px 0 30px;text-align:center;font-size:21px;color:var(--ink-dim)}
+.heart .hvnone.on{display:block}
 .heart .hvbar{margin:6px 0 0 56px;width:1034px;height:16px;border-radius:8px;overflow:hidden;white-space:nowrap;font-size:0}
 .heart .hvbar i{display:inline-block;height:16px}
 .heart .hvzones{margin:12px 0 0 56px;width:1034px;height:84px}
@@ -4084,6 +4087,7 @@ function renderHeart(r){
   $('hvNone').textContent = !zoned
     ? 'Add your age in Settings to see your zones.'
     : hasBeat ? '' : 'No heart-rate trace was kept for this workout.';
+  $('hvNone').classList.toggle('on', !!$('hvNone').textContent);
 
   if (zoned && hasBeat){
     const cv = $('hvCanvas');
@@ -4116,8 +4120,11 @@ function renderHeart(r){
     // Minutes along the bottom.
     if (g.span > 0){
       const st = niceStep(g.span / 60, 6) * 60;
+      // "min" on the last tick, not the first: the first sits under the
+      // "bpm" unit and the two ran together on the console.
+      const last = Math.floor((g.span + 1) / st) * st;
       for (let t = 0; t <= g.span + 1; t += st){
-        lab('t', Math.round(t / 60) + (t === 0 ? ' min' : ''),
+        lab('t', Math.round(t / 60) + (t === last ? ' min' : ''),
             { left: (56 + P + t / g.span * (cv.width - 2 * P)) + 'px' });
       }
     }
