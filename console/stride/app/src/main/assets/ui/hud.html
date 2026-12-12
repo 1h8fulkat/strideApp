@@ -132,8 +132,10 @@ html.light{
 }
 /* A cyan halo round a light numeral is a glow; round a dark one it is a smudge. */
 html.light .lap .n,html.light .phase .pclock,html.light .hiithero .hc{text-shadow:none}
-/* White buttons on a white panel need their edge: Dark gets it from the fill. */
-html.light button{box-shadow:0 1px 2px rgba(var(--shadow-rgb),.12)}
+/* White buttons on a white panel need their edge: Dark gets it from the fill.
+   Not the settings screen's (.sx-b): on Chromium 51 it is in this document,
+   and a shadow under every rail item makes the rail a stack of cards. */
+html.light button:not(.sx-b){box-shadow:0 1px 2px rgba(var(--shadow-rgb),.12)}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{
   width:1280px;height:800px;overflow:hidden;
@@ -587,7 +589,11 @@ button.pulse{animation:pulse .9s ease-out 2}
 .pick .glyph{font-size:66px;line-height:1}
 .pick .name{margin-top:18px;font-size:26px;letter-spacing:.22em;text-transform:uppercase}
 .pick .hint{margin-top:8px;font-size:15px;color:var(--ink-faint)}
-.welcome .foot{position:absolute;bottom:44px;color:var(--ink-faint);font-size:16px}
+/* Edges and text-align stated: an absolute child of a flex column is placed
+   at the left edge on Chromium 51, not centred by align-items, which is where
+   the console drew this line until 11 Dec 2026. Full width, so it lies over
+   SETTINGS: untouchable, or it would take that button's taps. */
+.welcome .foot{position:absolute;left:0;right:0;bottom:44px;text-align:center;pointer-events:none;color:var(--ink-faint);font-size:16px}
 
 /* ---- summary ------------------------------------------------------------ */
 /* Two views, the figures and the heart, in a carousel (phase 5, owner's
