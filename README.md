@@ -2,112 +2,218 @@
 
 **Replace the iFit software on a NordicTrack treadmill. Keep the belt, lose the subscription.**
 
-**Please note**: This is a hobby project by one person and Claude Code, please don't get upset at that. Claude Code is enabling me to be able to do something I've dreamed of doing for a few years but didn't have the ability. Now I'm able to walk/run on my own physical hardware that I bought without it having someone else's subscription software on it. If you don't like that 90% of this was coded with AI tools like Claude Code - then this isn't the project for you. If you want to fork this, put your fingerprints all over it ... please do, I'd welcome that!
+> **This is a fork.** STRIDE was created by Keran McKenzie
+> ([The Idea Works](https://theidea.works)) as [keranm/strideApp](https://github.com/keranm/strideApp), and the jailbreak,
+> the FitPro protocol work, the console app and the Home Assistant side all
+> start there. Read the
+> [original write-up of how the jailbreak works](https://theidea.works/blog/jailbreak-nordictrack-treadmill/)
+> for the story behind it. This fork adapts STRIDE to an older console
+> (Android 7.0) and has since grown a good deal of its own: heart-rate zone
+> targeting that drives the belt, HIIT, run targets, a route map, a single
+> Dark/Light interface and more. See [What this fork changes](#what-this-fork-changes).
+> Problems with anything here belong on
+> [this fork's issues](https://github.com/1h8fulkat/strideApp/issues), not
+> upstream's.
 
-> ### 🍴 This is a fork
->
-> Forked from [keranm/strideApp](https://github.com/keranm/strideApp) and
-> adapted for an older machine. What is different here:
->
-> * **`minSdk` 24 instead of 28**, because this console runs Android 7.0, and
->   `HomeAlias` enabled so STRIDE is the launcher.
-> * **STOP is now COOL DOWN.** It eases the belt to the cool-down pace and
->   runs the configured cool-down down to zero, then ends the walk; END on
->   that screen finishes early. Cool-down speed is its own setting.
-> * **Imperial units everywhere**, on every screen, the summaries, the
->   settings and the coach — not just the one that already had them.
-> * **A stop that actually stops.** On this board the belt would slow and keep
->   running: the write carrying `KPH 0` also carried a mode change the board
->   refused, and the whole frame went with it. Belt-stop writes now travel
->   alone. Then it happened again in a worse way — the board *accepted* a
->   `Pause`, reported itself paused, and ran on at 4.3 km/h for two minutes
->   through six hundred commands. So the console now rotates `Pause`, `Idle`
->   and a speed rather than repeating one command the board has already
->   ignored, falls back to the board's own minimum speed once it has refused
->   zero for five seconds, and — the part that actually matters — **puts a
->   full-screen alarm on the interface** telling you to use the red button.
->   A board that lies about its own motor cannot be argued out of it; the
->   person on the belt is the only reliable actuator, and until now the
->   console was arguing in a log file nobody was reading. See
->   [SAFETY.md](SAFETY.md).
-> * **A route map.** A walk imported from a GPX file can be drawn on
->   OpenStreetMap while you walk it, with a dot moving along the route and the
->   recorded ground running along the bottom of the screen with a line showing
->   how far through you are. Settings → My routes chooses between that and the
->   path-ahead view this console has always drawn; the elevation strip is there
->   either way. The console fetches and caches its own tiles, so a route walked
->   twice only costs the network once. See [docs/ROUTE_MAP.md](docs/ROUTE_MAP.md).
-> * **A route is warmed up to, and every guided walk is cooled down from.**
->   Picking a route off My routes starts the same warm-up a manual walk gets —
->   same length, same pace, SKIP when you are ready — and the route itself
->   starts from zero metres when that ends, so it is walked in full. Reaching
->   the end of a route *or* of a template now eases down through the same
->   cool-down COOL DOWN gives, instead of dropping from working pace to a stop
->   with the summary already up; a guided walk therefore runs `cooldown_min`
->   past the duration on the selector. Templates still skip the warm-up, since
->   they open with a settle segment of their own, where a route opens on
->   whatever the trailhead happens to be.
-> * **A pause during the warm-up goes back to the warm-up.** STOP used to end
->   it, and RESUME dropped you into the workout with the warm-up's minutes and
->   metres counted against it — the re-zeroing that "Carry warm-up into the
->   workout" turns off happens when the warm-up *ends*, and one ended at STOP
->   never reached it. On a route those metres were route already walked. Pulling
->   the safety key holds the warm-up the same way.
-> * **The console fetches its own routes.** At start-up it asks Home Assistant
->   which `.gpx` files are in `www/treadmill/routes/`, fetches them over
->   `/local/` and converts them on the console — so adding a route is putting a
->   file in a folder, and no script has to be run on a third machine. It used to
->   arrive on a *retained* MQTT topic, which holds its last payload forever:
->   this folder had three files and the console was offering two routes, one of
->   them a file renamed weeks earlier, with nothing anywhere saying so. A
->   failure never costs you a route — the cached list stays. The conversion is a
->   port of `stride_gpx.py`'s, held to the original's own output on three real
->   routes by `tools/docker-build.sh test`.
-> * **[docs/DOCKER.md](docs/DOCKER.md)** — build and deploy with nothing
->   installed but Docker.
+> ⚠️ **This drives a motorised treadmill, and it drives the belt speed.** Read
+> [SAFETY.md](SAFETY.md) before you install anything. Upstream STRIDE promised
+> that only the incline was driven and speed was only ever suggested. **This
+> fork withdraws that promise** so the console can hold a heart-rate zone.
+> Zone targeting is off unless you switch it on for a walk. The physical
+> safety key is still the stop that matters, and every commanded speed is
+> clamped to the range the board reports for itself.
 
-> ### 🚧 Early days and factory reset has saved me more than once
->
-> It works, and I walk on it most days, but it works on *my* machine. Nobody
-> else has installed it yet and I've no idea how it behaves on other hardware.
->
-> Nothing here is supported, so use it at your own risk. If it goes wrong a
-> factory reset puts the original software back, and I've done that plenty of
-> times while building this.
->
-> Read the code, take the [protocol notes](protocol/FITPRO_PROTOCOL.md), and
-> tell me what board your treadmill has.
-
-> ⚠️ **This drives a motorised treadmill.** Read [SAFETY.md](SAFETY.md) before
-> you install anything. Your physical safety key is still the stop that matters
-> and it cuts the motor directly. **STRIDE drives both the incline and the belt
-> speed** — it used to promise that it would only ever *suggest* a pace and
-> leave the decision to you, and that promise has been dropped so the console
-> can hold a heart-rate zone. Every commanded speed is still clamped to the
-> range the board reports for itself.
+> 🚧 **Hobby software, one known-good machine.** Nothing here is supported.
+> It is in daily use on one treadmill. A factory reset puts the original
+> software back.
 
 > **Gen 7 / iFit 2.0.** Second-hand reports say this update closes the
-> privileged-mode route everything here depends on. If you know how to do this on Gen 7
-> let us know the steps and we can update this
+> privileged-mode route everything here depends on. Decline it until somebody
+> knows either way.
 
+The console on a NordicTrack is an Android tablet talking to a separate motor
+board. STRIDE replaces what runs on the tablet and leaves the motor board
+alone. The belt and the deck work with no login, no subscription and no
+internet. If you want it, everything the machine knows also turns up in Home
+Assistant as ordinary entities.
 
-I got tired of iFit on my NordicTrack. Manual mode, a 400 m loop, and an
-interface that kept asking me to subscribe. The console turns out to be an
-Android tablet talking to a separate motor board, so I replaced what runs on
-the tablet and left the motor board alone.
+![STRIDE on a NordicTrack console, Dark theme](docs/screenshots/dark-oval-zone.png)
 
-The belt and the deck now work with no login, no subscription and no internet.
-If you want it, everything the machine knows turns up in Home Assistant as
-ordinary entities. I built it with Claude Code alongside me, and there's a
-[full write-up of how the jailbreak works](https://theidea.works/blog/jailbreak-nordictrack-treadmill/)
-if you'd rather read the story than the steps.
+<sub>Rendered from the console's own interface with made-up people and numbers.
+**[Every screen, in Dark and Light →](docs/GALLERY.md)**</sub>
 
-**[v0.8](https://github.com/keranm/strideApp/releases/latest)**, in daily use,
-and it now pairs with Zwift over Bluetooth FTMS.
+---
 
-![STRIDE on a NordicTrack console](docs/screenshots/oval-dark.png)
+## What it does
 
-**[More screenshots →](docs/GALLERY.md)**
+**Four ways to walk or run**, picked per person on the welcome screen:
+
+| | |
+|---|---|
+| **Casual** | You set the pace and the incline. Optionally a **target**: run for a time, a distance, or until a clock time, then cool down on its own. Time and distance count from the end of the warm-up. |
+| **My routes** | An outdoor walk from a GPX file, replayed as incline. The console fetches routes from Home Assistant itself and can draw them on OpenStreetMap while you walk, or show the path ahead. A route can be walked there and back. |
+| **Guided** | Steady, Rolling hills, Pyramid or Long climb, for a set time or open-ended. The console moves the deck; the pace is yours unless zone targeting is on. |
+| **HIIT** | Timed phases of speed and incline, grouped into rounds, built and edited on the treadmill. Beginner, Intermediate and Advanced presets. |
+
+**Heart-rate zones.** Pair one or more Bluetooth chest straps (or use the
+board's handlebar grips, where the machine has them). Five zones are worked
+out per person from age, resting and maximum heart rate. The HUD shows your
+zone and a live heart-rate graph.
+
+**Zone targeting.** Pick a zone from the ZONE control and the console moves
+the belt to keep your pulse in it. It learns how each person's heart answers
+a change of pace (walking and running separately), makes one move at a time
+and waits for your pulse to answer. On a route or guided walk it also changes
+pace with the grade as the deck tilts. It stops climbing and shows NO
+RESPONSE if your pulse does not follow, respects a per-person **max auto
+speed**, and any press of SPEED takes the belt back. Off by default, never
+remembered between walks. [SAFETY.md](SAFETY.md) has the exact rules.
+
+**Starting and stopping.** A warm-up you can skip or pause. **COOL DOWN**
+eases the belt to the cool-down pace and runs the cool-down to zero; routes
+and guided walks end through it too. The summary leaves the cool-down out.
+
+**After the walk.** A summary of time, distance, calories, speed, incline,
+average heart rate and climb, and a Heart view with the pulse and speed over
+the walk, time in each zone, and a VO2 max estimate from that run.
+
+**A stop that stops.** If the belt keeps moving after the console has told it
+to stop, the console works through different stop commands and puts a
+full-screen **Belt still moving** alarm up, telling you to press the red
+button or pull the key. Pulling the safety key during the warm-up holds the
+warm-up rather than skipping it.
+
+**Dark or Light.** One interface in two palettes, picked under Settings →
+Interface. The treadmill behaves identically in both.
+
+**Kilometres or miles** on every screen, summary and published value. The
+board stays metric underneath.
+
+**Bluetooth FTMS.** The console advertises itself as a standard fitness
+machine, so Zwift, Kinomap and similar apps can pair with it directly.
+Telemetry only: they can read the treadmill but cannot drive it.
+
+**Everything is set on the treadmill's own screen.** Who walks, heart rate,
+Home Assistant, treadmill behaviour, routes, the coach, the interface and the
+display. No config files, no rebuild.
+
+---
+
+## Home Assistant needs nothing installed
+
+Enter your MQTT broker in Settings → Home Assistant and a **Treadmill** device
+appears through MQTT discovery: speed, incline, distance, elapsed time, pulse,
+calories, mode, workout, pace, average and maximum speed and incline, climb,
+heart-rate zone, target zone, predicted pulse, walker, zone control, and
+runaway and belt-slip alarms. Each person gets their own device with a **Last
+Run** record of their latest walk.
+
+No integration, no YAML, no custom component. Build whatever dashboard you
+like from those entities.
+
+The [`homeassistant/`](homeassistant) folder holds optional extras: a coach
+that writes its lines with your AI integration, reminders, weekly and monthly
+totals, and a health dashboard.
+
+---
+
+## What this fork changes
+
+Compared with [keranm/strideApp](https://github.com/keranm/strideApp):
+
+* **Runs on Android 7.0.** `minSdk` 24 instead of 28, for an older console,
+  with STRIDE as the home app.
+* **Heart-rate zone targeting that drives the belt**, predictive rather than
+  reactive, with a per-person heart model learned on the console. The
+  "speed is only suggested" rule is withdrawn. See [SAFETY.md](SAFETY.md).
+* **Routes pace with the grade** while zone targeting is on, from a learned
+  per-person hill cost.
+* **HIIT workouts** and **run targets** (time, distance, clock).
+* **Post-walk analytics**: the Heart view, time in zone, a per-run VO2 max
+  estimate, and the cool-down left out of the figures.
+* **COOL DOWN replaces STOP**, and every route and guided walk ends with a
+  cool-down. Routes are warmed up to. Pausing in the warm-up returns to it.
+* **A stop that actually stops**, and a full-screen alarm when it does not.
+  This board accepted a pause, reported itself paused and kept the belt
+  turning. The details are in [SAFETY.md](SAFETY.md#a-belt-that-will-not-stop).
+* **A route map** on OpenStreetMap, with tiles fetched and cached by the
+  console. See [docs/ROUTE_MAP.md](docs/ROUTE_MAP.md).
+* **The console fetches its own routes** from a folder on Home Assistant,
+  instead of waiting for a retained MQTT message.
+* **Imperial units everywhere.**
+* **One interface in Dark and Light.** Upstream's five interfaces became one
+  HUD with two themes, and the settings screen follows the theme.
+* **More in Home Assistant**: pace, zone, predicted pulse, climb, and a
+  retained per-person last-run record.
+* **[docs/DOCKER.md](docs/DOCKER.md)**: build and deploy with nothing installed
+  but Docker.
+
+---
+
+## Will it work on my treadmill?
+
+Maybe. It is proven on two consoles of the same model:
+
+| | This fork | Upstream |
+|---|---|---|
+| Model | NordicTrack C 1750 | NordicTrack C 1750 |
+| Console | Gen 6 embedded, Android 7.0 | Gen 6 embedded "CLASSIC", Android 9 |
+| Motor board | FitPro, device id `0x04` | FitPro, device id `0x04` |
+| Reported ranges | incline −3 to +15 %, speed 0.8 to 19.31 km/h | incline −3 to +12 %, speed 1.6 to 20 km/h |
+
+Other Gen 6 NordicTrack and ProForm consoles on a FitPro board are likely
+candidates, but nobody has tried. You also need a console you can reach with
+`adb`, which is the part that varies most by model and year.
+[`console/usbprobe`](console/usbprobe) asks your board what it is and changes
+nothing. It runs on the console, so it comes after ADB is set up (step 6
+below).
+
+**Please [report your board](https://github.com/1h8fulkat/strideApp/issues/new/choose)**,
+working or not.
+
+---
+
+## Installing
+
+**[docs/INSTALL.md](docs/INSTALL.md)** has the full step-by-step. In outline:
+
+1. **Factory reset the console.** Stay offline afterwards.
+2. **Enable privileged mode.** Tap ten times, wait seven seconds, tap ten more,
+   then answer the challenge code.
+3. **Force stop iFit Admin** (`com.ifit.eru`) and remove its two permissions,
+   then force stop and uninstall iFit (`com.ifit.standalone`).
+4. **Enable ADB over Wi-Fi.**
+5. **Run [`tools/unchain.sh`](tools/unchain.sh)** to disable the iFit packages
+   and install a launcher.
+6. **Identify your board** with [`console/usbprobe`](console/usbprobe).
+7. **Build and install STRIDE from this repository.** The easy way needs only
+   Docker: `tools/docker-build.sh`, then `tools/docker-deploy.sh`. See
+   [docs/DOCKER.md](docs/DOCKER.md). Upstream's signed release APK does not
+   contain this fork's changes, and is signed with a different key, so it
+   cannot be installed over a build of this fork (or the other way round)
+   without uninstalling first and losing your settings.
+8. **Optional:** enter broker details on the console to get the treadmill into
+   Home Assistant, and point it at your routes folder.
+
+Stop after step 7 and you have a treadmill with no subscription.
+
+---
+
+## Configuration
+
+**The console configures itself**, on its own screen, under Settings. See the
+[settings screenshots](docs/GALLERY.md#settings).
+
+**The optional Home Assistant scripts read one file:**
+
+```sh
+cp homeassistant/stride.conf.example homeassistant/stride.conf
+```
+
+Every key is documented in the example. Leave a subject blank and it is simply
+left out. `stride.conf` is gitignored. For weekly and monthly totals, copy
+[`homeassistant/packages/stride.yaml`](homeassistant/packages/stride.yaml) into
+your Home Assistant config.
 
 ---
 
@@ -115,194 +221,58 @@ and it now pairs with Zwift over Bluetooth FTMS.
 
 | | |
 |---|---|
-| **`console/`** | The Android app that replaces iFit on the treadmill's own screen. Talks to the motor board over USB, drives the incline, runs guided walks, and draws one interface in a Dark or a Light theme. |
-| **`homeassistant/`** | Optional scripts for the coach, the reminders and a health dashboard. The treadmill shows up in Home Assistant without any of them. |
-| **`protocol/`** | The [FitPro serial protocol](protocol/FITPRO_PROTOCOL.md), decoded and written down. If you're working on a different machine, start here. |
-
-There used to be an `ios/` folder. That's now its own thing,
-**[AH for HA](https://github.com/keranm/ah-for-ha)**, which pushes Apple Health
-into Home Assistant and has no treadmill in it at all. It grew to 39 metrics,
-rings, sleep stages and workouts, and most people who want that will never own
-a treadmill.
-
-STRIDE kept the half it cares about. An outdoor walk can still become a
-gradient profile the deck replays, because that arrives over MQTT and the
-console has never cared who published it.
-
----
-
-## Home Assistant needs nothing installed
-
-Put your broker details into Settings → Home Assistant on the treadmill and a
-**Treadmill** device shows up, with speed, incline, distance, elapsed, pulse,
-calories, mode and workout, plus a device per person as they walk. The console
-publishes its own MQTT discovery, so there's no integration, no YAML and no
-custom component.
-
-Build whatever dashboard you like from it. There's no STRIDE dashboard you have
-to accept.
-
-The `homeassistant/` scripts are for the extras: the coach, the reminders, and
-an opinionated health dashboard if you want a starting point.
-
----
-
-## Will it work on my treadmill?
-
-Honestly, maybe. It's proven on one machine, mine:
-
-| | |
-|---|---|
-| Model | NordicTrack C 1750 |
-| Generation | Gen 6, the embedded "CLASSIC" console |
-| Motor board | FitPro, device id `0x04` |
-| Reported ranges | incline −3 to +15 %, speed 1.6 to 20 km/h |
-
-Other Gen 6 NordicTrack and ProForm consoles on the same board are probably
-fine, because the protocol looks like a family rather than a single model, but
-nobody has tried. You also need a console you can reach with `adb`, and that's
-the part that varies most by model and year.
-
-[`console/usbprobe`](console/usbprobe) asks your board what it is and changes
-nothing. It's an app you install on the console, so it needs ADB and the iFit
-software out of the way first, which makes it step 6 below rather than
-something you can run today.
-
-**Please open an issue with whatever it tells you,** working or not. A list of
-known-good boards would be the most useful thing this project could have and it
-doesn't exist yet. I'm not buying more treadmills to build one.
-
----
-
-## Installing
-
-**[docs/INSTALL.md](docs/INSTALL.md)** has the full step by step, but read the
-banner at the top of this page first. Nobody who didn't already know the
-answers has followed that guide yet, and it marks its own weak spots.
-
-In outline:
-
-1. **Factory reset the console.** Stay offline afterwards.
-2. **Enable privileged mode.** Tap ten times, wait seven seconds, tap ten more,
-   then answer the challenge code the console gives you.
-3. **Force stop iFit Admin** (`com.ifit.eru`) and take away its two
-   permissions, then force stop and uninstall iFit (`com.ifit.standalone`).
-4. **Enable ADB over Wi-Fi.** Tap Build number seven times, turn on USB
-   debugging, join your network.
-5. **Run [`tools/unchain.sh`](tools/unchain.sh).** Disables the iFit packages
-   and installs the launcher.
-6. **Identify your board** with [`console/usbprobe`](console/usbprobe), which
-   reads and changes nothing. Report what it says.
-7. **Install the console app**, then set it up on its own screen. Either grab
-   the signed APK from [the latest release](https://github.com/keranm/strideApp/releases/latest)
-   and `adb install -r` it, or build your own — with `console/stride/run.sh` if
-   you have a JDK and the Android SDK, or with
-   [`tools/docker-build.sh`](tools/docker-build.sh) if you would rather install
-   nothing but Docker. See **[docs/DOCKER.md](docs/DOCKER.md)**.
-   Pick one and stay on it — they're signed with different keys, so swapping
-   later means uninstalling and losing your settings.
-8. **Optional:** enter broker details on the console to get the treadmill into
-   Home Assistant, then add the coach.
-
-Stop after step 7 and you've got a treadmill with no subscription. Steps 1 to 7
-need nothing installed on the Home Assistant side.
-
-If you'd rather not drive it by hand, point Claude Code at this repo, give
-it the treadmill's IP address, and ask it to follow the install guide over ADB.
-That's how most of my own installs have gone.
-
----
-
-## Configuration
-
-**The console configures itself.** Broker details, who walks, units, warm-up,
-coach, heart rate, display: all of it lives in Settings on the treadmill's own
-screen. No config files, no rebuild.
-
-**The Home Assistant side reads one file:**
-
-```sh
-cp homeassistant/stride.conf.example homeassistant/stride.conf
-```
-
-Every key is documented in the example. Leave anything blank and that subject
-is simply absent, so no scale, no blood-pressure cuff, no phone. The coach says
-nothing about what it wasn't given rather than guessing at it.
-
-`coach_ai_task` has no default, because which AI entity you have depends on
-which integration you set up.
-
-**For weekly and monthly totals**, copy
-[`homeassistant/packages/stride.yaml`](homeassistant/packages/stride.yaml) into
-your Home Assistant config. The console's distance counter resets every walk,
-so the accumulating has to happen in HA. That file also creates the helpers the
-coach and reminders need.
+| [`console/stride`](console/stride) | The Android app: Kotlin for the treadmill, HTML for the screen. |
+| [`console/usbprobe`](console/usbprobe) | Reads the motor board's identity and ranges. Changes nothing. |
+| [`homeassistant/`](homeassistant) | Optional scripts: coach, reminders, totals, dashboard, route tools. |
+| [`protocol/`](protocol) | The [FitPro serial protocol](protocol/FITPRO_PROTOCOL.md), decoded and written down. Start here for a different machine. |
+| [`tools/`](tools) | Install, build, deploy and test scripts. `tools/ui-test.sh all` runs the interface tests headlessly; `tools/screenshots.sh` re-renders the gallery. |
+| [`docs/`](docs) | Install guide, Docker build, route map, gallery. |
 
 ---
 
 ## How it's put together
 
-A few decisions that will save you reading the code to find them.
+- **Kotlin owns the treadmill, HTML owns the screen.** The interface is one
+  HTML page in the console's WebView. A tap on SPEED+ goes through Kotlin,
+  which clamps it to what the board says it can do.
+- **The console is old.** Android 7.0 ships a Chromium 51 WebView with no way
+  to update it, so the page is held to ES2015 and to the CSS that engine
+  understands. `tools/ui-test.sh es` enforces it.
+- **Every decision about moving the belt on its own is in pure, tested Kotlin**
+  (`ZoneControl.kt`, `HillPace.kt`), with simulated hearts in the unit tests.
+- **The coach decides when to speak, Home Assistant decides what it says.** With
+  Home Assistant unreachable it still marks your kilometres with built-in lines.
+- **Coaching and recording are per person.** Guests get neither.
 
-- **Kotlin owns the treadmill, HTML owns the screen.** The interface is
-  HTML in a WebView, so you can design it in a browser. Tap SPEED+ and the
-  belt speeds up, but the request goes through Kotlin first, which clamps it to
-  whatever the board says it can do. A bad layout can't outrun the machine.
-- **The coach decides when to speak, Home Assistant decides what it says.**
-  With HA unreachable it still marks your kilometres, using a set of lines
-  built into the console.
-- **Never hand over a number without its age.** Health metrics that reset at
-  midnight are withheld entirely if they haven't changed since midnight, rather
-  than being passed on as today's. This one came from a real incident: the
-  sensors hold yesterday's closing total and look exactly like today's running
-  total, so the coach quoted yesterday's numbers back at me as though they were
-  fresh.
-- **Coaching and recording are per person, not per console.** Guests get
-  neither. They're summarised at the end of a walk and then forgotten.
-
----
-
-## Fork it
-
-Please do. STRIDE is [Apache-2.0](LICENSE), so you can change it, ship it, sell
-it and build something else out of it without asking me. There's no CLA and you
-keep the copyright on whatever you write.
-
-The thing I'd most like back is **what board your treadmill has**, working or
-not. That list is one machine long today and it can only grow from other
-people's treadmills. There's an
-[issue template](https://github.com/keranm/strideApp/issues/new/choose) for it.
-
-[CONTRIBUTING.md](CONTRIBUTING.md) covers getting set up, where things live,
-how to redesign an interface in a browser without touching a treadmill, and the
-rules I'd ask you to keep if you're changing anything that moves the belt.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the layout, testing in a browser,
+and the rules for anything that moves the belt.
 
 ---
 
 ## Thanks
 
-**[nordictrack-ftms-bridge](https://github.com/ciarancoffey/nordictrack-ftms-bridge)**
-by @[ciarancoffey](https://github.com/ciarancoffey). A couple of folks on reddit asked whether STRIDE could speak FTMS, which is the
-standard Bluetooth service Zwift and friends use to talk to a treadmill, and
-I took a look at Ciaran's project. This showed that YES an iFit Android console can be a Bluetooth LE *peripheral*, not just a
-central. Using that as inspiration I coded up a working FTMS implementation
+**[keranm/strideApp](https://github.com/keranm/strideApp)** by Keran McKenzie,
+which this is a fork of: the jailbreak, the FitPro protocol notes, the console
+app, the Home Assistant side and most of the install guide.
 
+**[nordictrack-ftms-bridge](https://github.com/ciarancoffey/nordictrack-ftms-bridge)**
+by [ciarancoffey](https://github.com/ciarancoffey) showed upstream that an iFit
+console can be a Bluetooth LE peripheral, which is what makes FTMS possible.
 That project is AGPL-3.0 and STRIDE is Apache-2.0, so no code moves between
-them. FTMS is a published Bluetooth SIG specification, and anything built here
-gets built from the spec.
+them; STRIDE's FTMS is built from the published Bluetooth SIG specification.
 
 The install guide's [own credit](docs/INSTALL.md#credit) covers the community
-Gen 6 modding guide that steps 1.1 to 1.4 follow.
+Gen 6 modding guide its first steps follow.
 
 ---
 
 ## Licence
 
-[Apache-2.0](LICENSE). No warranty, and see [SAFETY.md](SAFETY.md).
+[Apache-2.0](LICENSE), as upstream; the upstream copyright notice is kept in
+[NOTICE](NOTICE). No warranty; see [SAFETY.md](SAFETY.md).
 
 STRIDE is an independent project, built for compatibility with hardware its
 authors own. Not affiliated with or endorsed by iFIT, ICON Health & Fitness,
 NordicTrack, ProForm, Apple or Home Assistant. Trademarks belong to their
-owners and are used here only to say what this works with.
-
-This repository contains no code from any of those companies.
+owners and are used here only to say what this works with. This repository
+contains no code from any of those companies.

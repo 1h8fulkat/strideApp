@@ -1,60 +1,182 @@
 # Screenshots
 
-1280×800, straight off the console. Mocked-up numbers, made-up names.
+Every picture here is the console's own interface (`hud.html`) at its native
+1280×800, rendered headlessly with **made-up people, routes and numbers**.
+Nothing was taken from a real treadmill or a real person. Re-render them with
+[`tools/screenshots.sh`](../tools/screenshots.sh).
 
-## The interface
+STRIDE has one interface in two themes, **Dark** and **Light**, picked under
+Settings → Interface. Most screens are shown in Dark; a few are shown in both.
 
-One layout in two themes, picked under Settings → Interface. The treadmill
-behaves the same in both.
+- [Starting a walk](#starting-a-walk)
+- [During a walk](#during-a-walk)
+- [After a walk](#after-a-walk)
+- [Alarms](#alarms)
+- [Settings](#settings)
 
-### Dark
-Navy and cyan. A 400 m oval, lap count in the middle.
+---
 
-![Dark](screenshots/oval-dark.png)
+## Starting a walk
 
-### Light
-The same screen on white and light grey, for a bright room.
+### Who's walking?
+Everyone on the console gets their own card, plus Guest if guest walks are
+allowed. The reminder at the bottom is there because the belt starts as soon
+as you choose.
 
-## A guided walk
+![Welcome, Dark](screenshots/dark-welcome.png)
 
-The oval is replaced by the ground ahead — the profile, where you are on it,
-and the next segment. STRIDE moves the incline; "lift to 6.4 km/h" is a
-suggestion, and the belt only sets its own speed when a target heart-rate zone
-is switched on.
+![Welcome, Light](screenshots/light-welcome.png)
 
-![Dark, guided walk](screenshots/ui-dark.png)
+### On your own, or guided?
+Casual (you choose everything, with an optional time, distance or clock
+target), My routes, Guided and HIIT.
+
+![Choose a workout, Dark](screenshots/dark-choose.png)
+
+![Choose a workout, Light](screenshots/light-choose.png)
+
+### Which route?
+Routes come from a folder on Home Assistant. Each card shows the length, the
+climb and the elevation profile. The loop button turns a route into a there
+and back.
+
+![Pick a route](screenshots/dark-routes-pick.png)
+
+---
+
+## During a walk
+
+### Casual, with zone targeting
+The 400 m oval with the lap count, incline on the left, speed on the right,
+and the heart-rate strip along the bottom with the current zone and the pulse
+so far. **AUTO Z4** under the speed means zone targeting is driving the belt
+towards zone 4.
+
+![Casual walk with zone targeting, Dark](screenshots/dark-oval-zone.png)
+
+![Casual walk with zone targeting, Light](screenshots/light-oval-zone.png)
+
+### The ZONE control
+OFF, a zone from Z1 to Z5, or RESUME after a press of SPEED has taken the belt
+back.
+
+![Zone menu](screenshots/dark-zone-menu.png)
+
+### A guided walk
+The oval is replaced by the ground ahead. STRIDE moves the incline; the line
+under the path suggests a pace, and the belt only follows it on its own when
+a target zone is switched on.
+
+![Guided walk](screenshots/dark-guided-path.png)
+
+### A route
+The same path-ahead view, with the route's elevation along the bottom and a
+marker for where you are on it. Settings → My routes can switch this to a map
+of the route on OpenStreetMap.
+
+![Walking a route, Dark](screenshots/dark-route-path.png)
+
+![Walking a route, Light](screenshots/light-route-path.png)
+
+### HIIT
+The current phase and its countdown, the round, and what comes next. END
+finishes the workout straight to the summary.
+
+![HIIT](screenshots/dark-hiit.png)
+
+---
+
+## After a walk
+
+### The summary
+Time, distance, calories, speed, incline, average heart rate and climb. The
+cool-down is left out of the figures. The summary moves between this and the
+Heart view on its own, or with a swipe.
+
+![Summary](screenshots/dark-summary.png)
+
+### The Heart view
+Pulse and belt speed over the walk on the zone bands, time spent in each zone,
+average and peak heart rate, and a VO2 max estimate from this run.
+
+![Heart view, Dark](screenshots/dark-summary-heart.png)
+
+![Heart view, Light](screenshots/light-summary-heart.png)
+
+---
+
+## Alarms
+
+### Belt still moving
+Shown when the console has told the treadmill to stop and the belt has not.
+See [SAFETY.md](../SAFETY.md#a-belt-that-will-not-stop).
+
+![Belt still moving](screenshots/dark-alarm-runaway.png)
+
+### Safety key removed
+Pulling the key stops the belt in hardware; the console notices and shows this
+until the key is back in.
+
+![Safety key removed](screenshots/dark-alarm-key.png)
+
+---
 
 ## Settings
 
-On the treadmill's own screen. No config files, no rebuild.
+All on the treadmill's own screen, in the same theme as the rest of the
+interface. No config files, no rebuild.
 
 ### Who walks
-Everyone gets their own totals. Coaching and recording are per person, and can
-be linked to a Home Assistant `person`.
+Each person keeps their own totals and history, can be linked to a Home
+Assistant person, and chooses whether they are coached and recorded. Inside a
+person: date of birth, resting and maximum heart rate, their zones, what the
+console has learned about their heart, and their max auto speed.
 
-![Who walks](screenshots/settings-who-walks.png)
+![Who walks, Dark](screenshots/dark-settings-people.png)
+
+![Who walks, Light](screenshots/light-settings-people.png)
 
 ### Heart rate
-Bluetooth chest straps, using the standard heart rate service — the scan
-filters on service UUID, not brand, so most straps work.
+Where the pulse comes from (a strap, the board's grips, or whichever is
+there), and the paired straps. Any monitor using the standard Bluetooth heart
+rate service works, and more than one can be paired.
 
-![Heart rate](screenshots/settings-heart-rate.png)
+![Heart rate](screenshots/dark-settings-hr.png)
+
+### Home Assistant
+The MQTT broker the treadmill publishes to, and where the console reads its
+routes from. All optional.
+
+![Home Assistant](screenshots/dark-settings-ha.png)
+
+### Treadmill
+Warm-up and cool-down length and speed, how quickly the deck moves, the open
+lap, and the range the board reports.
+
+![Treadmill](screenshots/dark-settings-deck.png)
+
+### My routes
+The routes on the console, and whether a route shows the path ahead or the map,
+which basemap, and how many tiles to keep.
+
+![My routes](screenshots/dark-settings-routes.png)
+
+### Coach
+How much it talks, in what voice, and whether Home Assistant writes the lines.
+
+![Coach](screenshots/dark-settings-coach.png)
+
+### Interface
+Dark or Light. The treadmill behaves identically in both.
+
+![Interface](screenshots/dark-settings-ui.png)
 
 ### Display
-Kilometres or miles, and everything that comes with living with a screen
-that's on all day. Units change every screen and everything published; the
-board stays metric underneath either way.
+Kilometres or miles everywhere, sleep, clock, brightness.
 
-![Display](screenshots/settings-display.png)
+![Display](screenshots/dark-settings-screen.png)
 
 ### About
-The board line is read over USB at startup.
+The app version, and the motor board read over USB at start-up.
 
-![About](screenshots/settings-about.png)
-
-## Welcome
-
-Nobody is set up out of the box, so it offers a guest walk until you add
-people.
-
-![Welcome](screenshots/welcome.png)
+![About](screenshots/dark-settings-about.png)

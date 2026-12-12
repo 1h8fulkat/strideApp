@@ -454,6 +454,15 @@ JSDOM.fromFile(path, {
       : '!lap ' + s.session.laps + ' at 4800 m and ' + just.session.laps +
         ' at 4799 m, expected 12 and 11';
   });
+  /* A route card prints its length beside " km · " or " mi · ". The metric side
+     used to hand back metres, so a 3 km route read "3000 km" — never seen on
+     a console set to miles, which is why it is pinned here in both units. */
+  check('a route card reads its length in the unit it names', () => {
+    const km = w.displayDistance(3000, false), mi = w.displayDistance(3000, true);
+    return km === '3.00' && mi === '1.86'
+      ? '3 km reads ' + km + ' km and ' + mi + ' mi'
+      : '!3 km reads "' + km + '" km and "' + mi + '" mi, expected 3.00 and 1.86';
+  });
   check('the ring and the counter measure the same lap', () => {
     /* The fault was never the arithmetic on its own — it was two places doing
        it. The oval places the walker and the counter counts, and if they take

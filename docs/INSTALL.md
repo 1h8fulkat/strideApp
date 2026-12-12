@@ -1,7 +1,12 @@
 # Installing STRIDE
 
+This guide is for this fork, [1h8fulkat/strideApp](https://github.com/1h8fulkat/strideApp).
+It follows upstream [keranm/strideApp](https://github.com/keranm/strideApp)'s
+guide, with installation changed to building from this repository, because
+upstream's released APK does not contain this fork's changes.
+
 > 🚧 **DRAFT.** Nobody has followed this page end to end on a factory-reset
-> machine. [Report anything that does not match](https://github.com/keranm/strideApp/issues).
+> machine. [Report anything that does not match](https://github.com/1h8fulkat/strideApp/issues).
 
 **Read [SAFETY.md](../SAFETY.md) before you start.** This software drives a
 motorised treadmill.
@@ -20,8 +25,9 @@ To undo everything: factory reset the console.
 | | |
 |---|---|
 | A treadmill | NordicTrack or ProForm, FitPro motor board, Android console. Check [Step 0](#step-0-check-your-treadmill). |
-| A computer | macOS or Linux, with `adb` and Python 3.9+. |
-| JDK 17 + Android SDK | Only if you build it yourself. There is a [signed APK](https://github.com/keranm/strideApp/releases/latest) if you would rather not — see [1.7](#17-install-stride). |
+| A computer | macOS or Linux, with `adb`, and Python 3.9+ for the optional Home Assistant scripts. |
+| Docker | To build STRIDE with nothing else installed — see [1.7](#17-install-stride). Or JDK 17 and the Android SDK instead. |
+| A Bluetooth heart-rate strap | Optional, for zones and zone targeting, unless your treadmill's handlebar grips report a pulse. |
 | Home Assistant | Optional. Needs an MQTT broker. |
 | An iPhone | Optional. Apple Health only. |
 
@@ -34,17 +40,18 @@ subscription.
 
 ## Step 0. Check your treadmill
 
-STRIDE is confirmed on one machine:
+STRIDE is confirmed on two consoles of the same model:
 
-| | |
-|---|---|
-| Model | NordicTrack C 1750 |
-| Generation | Gen 6, the "CLASSIC" embedded console |
-| GlassOS | 8.51.7.1070 |
-| System version | EKA2_20221110 |
-| Firmware | 84.121 |
-| Motor board | FitPro, device id `0x04` |
-| Ranges reported | incline -3 to +12 %, speed 1.6 to 20 km/h |
+| | This fork | Upstream |
+|---|---|---|
+| Model | NordicTrack C 1750 | NordicTrack C 1750 |
+| Generation | Gen 6, embedded console | Gen 6, the "CLASSIC" embedded console |
+| Android | 7.0 | 9 |
+| System version | | EKA2_20221110 |
+| Motor board | FitPro, device id `0x04` | FitPro, device id `0x04` |
+| Ranges reported | incline −3 to +15 %, speed 0.8 to 19.31 km/h | incline −3 to +12 %, speed 1.6 to 20 km/h |
+
+This fork needs Android 7.0 or later. Upstream needs Android 9.
 
 - **Likely to work:** other Gen 6 NordicTrack and ProForm consoles on a FitPro board.
 - **Unknown:** Gen 7 / iFit 2.0. Reported not to work, untested here.
@@ -53,13 +60,13 @@ STRIDE is confirmed on one machine:
 What you can check right now, on the console's own screen:
 
 1. Go to **Settings → About tablet**.
-2. Read **Build number**. This machine reports `EKA2_20221110`.
-3. Read **Android version**. This machine is on Android 9.
+2. Read **Build number**.
+3. Read **Android version**. 7.0 or later is needed.
 
 You cannot identify the motor board yet. That needs ADB and the iFit software
 out of the way, so it happens in [step 1.6](#16-identify-the-motor-board).
 
-[Open an issue](https://github.com/keranm/strideApp/issues) with what you find,
+[Open an issue](https://github.com/1h8fulkat/strideApp/issues) with what you find,
 working or not.
 
 ---
@@ -185,51 +192,35 @@ cd console/usbprobe
 
 Read the result on the console's screen.
 
-✅ It names a board and a device id. This machine reports FitPro, device `0x04`,
-incline -3 to +12 %, speed 1.6 to 20 km/h.
+✅ It names a board and a device id. Both known consoles report FitPro, device
+`0x04`; the ranges differ (see [Step 0](#step-0-check-your-treadmill)).
 
 If it says the device is claimed, `com.ifit.eru` is running again. Re-run
 `tools/unchain.sh`.
 
-**[Open an issue](https://github.com/keranm/strideApp/issues) with what it
+**[Open an issue](https://github.com/1h8fulkat/strideApp/issues/new/choose) with what it
 says,** working or not. A list of known-good boards is the most useful thing
 this project could have and it does not exist yet.
 
 ### 1.7 Install STRIDE
 
-Two ways in. They end at the same screen, so take whichever suits — but read
-the last paragraph before picking, because moving between them later costs you
-your settings.
+You build STRIDE from this repository. Upstream publishes a signed APK, but it
+is upstream's app without this fork's changes, and it is signed with a
+different key (see the end of this step).
 
-#### Option A — install the released APK
-
-Nothing to build. You need `adb`, which you already have from step 1.4.
-
-Download the APK from
-[the latest release](https://github.com/keranm/strideApp/releases/latest), then:
+#### Option A — with Docker (nothing else to install)
 
 ```sh
-adb install -r stride-*.apk
-adb shell am start -n dev.stride.hud/.MainActivity
+tools/docker-build.sh
+STRIDE_DEVICE=<console-ip>:5555 tools/docker-deploy.sh
 ```
 
-To check what you downloaded, use the certificate rather than a file hash. The
-hash changes every release; the certificate does not. Every build published
-here is signed by `CN=STRIDE, O=The Idea Works, C=AU`, SHA-256
-`274a6f2e308df50e1e4219f5bd1f4aca5fda8ccd5feccc7c52579c0c8dd302e8`:
+The first build downloads the toolchain and takes a few minutes; after that a
+build takes seconds. `docker-deploy.sh` installs, launches, and tails the log
+until you stop it. [DOCKER.md](DOCKER.md) has the details, including how the
+container signs the APK.
 
-```sh
-apksigner verify --print-certs stride-*.apk
-```
-
-Anything else did not come from here.
-
-It ships with no broker credentials of anyone's — they are compiled out, and
-the console is where you set your own in step 2.1.
-
-#### Option B — build it yourself
-
-You need JDK 17 and the Android SDK.
+#### Option B — with a JDK and the Android SDK
 
 ```sh
 cd console/stride
@@ -239,36 +230,62 @@ cd console/stride
 `run.sh` builds, installs, launches, and tails the log. It finds the Android
 SDK via `ANDROID_HOME` or `~/Library/Android/sdk`.
 
-**Read what it prints.** Without a signing key in `local.properties` it builds
-a *debug* APK and says so. A debug build is `debuggable`, which lets anything
-else on the console read this app's stored settings — broker password
-included — and it opens the WebView DevTools socket. That is fine on a bench
-and is not what you want on a machine that sits in a hallway for years. To
-build the same thing the release is, generate a key and use `./run.sh release`;
-the four properties are documented at the top of
-`console/stride/app/build.gradle.kts`.
+#### Debug or release
 
-#### Pick one and stay on it
+**Read what the build prints.** Without a signing key in
+`console/stride/local.properties` either option builds a *debug* APK and says
+so. A debug build is `debuggable`, which lets anything else on the console
+read this app's stored settings (broker password included), and it opens the
+WebView DevTools socket. That is fine on a bench, not on a machine that sits
+in a hallway for years. Generate a key and build with
+`tools/docker-build.sh release` or `./run.sh release`; the four properties are
+documented at the top of `console/stride/app/build.gradle.kts`.
 
-Android identifies an app by its signing key, so a build of yours and the
-released APK are different apps as far as the console is concerned. Installing
-one over the other fails with a signature mismatch, and the only way across is
-`adb uninstall dev.stride.hud` first — which takes your settings, your people
-and your workout history with it.
+`local.properties` can also hold your broker details and Home Assistant
+address, which are then compiled into the APK as first-run defaults. It is
+gitignored. Do not share an APK built with them in place.
 
-✅ Either way: the console shows the STRIDE welcome screen, and the log prints
+#### Keep the same signing key
+
+Android identifies an app by its signing key. A build signed with a different
+key (upstream's release, or a build from another machine with its own debug
+key) will not install over the one on the console; the only way across is
+`adb uninstall dev.stride.hud` first, which takes your settings, your people,
+your workout history and what the console has learned about each person's
+heart with it. Back up the keystore you build with.
+[DOCKER.md](DOCKER.md#the-signing-key-which-matters-more-than-it-looks-like-it-should)
+explains how to keep it stable.
+
+✅ The console shows the STRIDE welcome screen, and the log prints
 `limits: <min>..<max> km/h, <min>..<max> %`.
 
 ### 1.8 Set up STRIDE
 
-Everything is on the treadmill's own screen. There are no config files.
+Everything is on the treadmill's own screen: tap **SETTINGS** on the welcome
+screen. There are no config files. The [gallery](GALLERY.md#settings) shows
+every page.
 
-- **Settings → Who walks.** Add yourself. Nobody is pre-configured.
-- **Settings → Treadmill.** Units, warm-up, cool-down, guided-walk speed limit.
-- **Settings → Interface.** Dark (the default) or Light. Same screen, two palettes.
+- **Who walks.** Add each person. Nobody is pre-configured; until you add
+  someone, only a guest walk is offered. Open a person to set their **date of
+  birth** and **resting heart rate** (their zones are worked out from these,
+  or set a measured **maximum heart rate**), and their **max auto speed**,
+  the fastest zone targeting may take the belt for them.
+- **Heart rate.** Tap **SCAN** with your strap on, and pick it. More than one
+  strap can be paired. **Source** chooses between a strap and the board's
+  handlebar grips. Many machines do not wire their grips to the board, and on
+  those only a strap will work.
+- **Treadmill.** Warm-up and cool-down length and speed, how quickly the deck
+  moves, and the board's reported ranges.
+- **Display.** Kilometres or miles, sleep, clock and brightness.
+- **Interface.** Dark (the default) or Light.
 
-✅ Clip the safety key, choose a workout, and check the belt starts and the
-distance climbs.
+✅ Clip the safety key, choose a person and Casual, and check the belt starts
+at the warm-up pace and the distance climbs. With a strap on, the heart-rate
+strip along the bottom shows your pulse and zone.
+
+**Before relying on zone targeting**, read
+[SAFETY.md](../SAFETY.md#the-belt-speed-is-the-consoles). It is off on every
+walk until you pick a zone from the ZONE control.
 
 **Stop here if you do not use Home Assistant.**
 
@@ -282,17 +299,51 @@ Requires the [MQTT integration](https://www.home-assistant.io/integrations/mqtt/
 and a broker. Nothing from this repository is installed for this step.
 
 1. On the console, go to **Settings → Home Assistant**.
-2. Enter broker host, port, username, password.
-3. Tap **Test**.
+2. Turn on **Publish to Home Assistant**.
+3. Enter broker host, port, username, password. Leave **Use TLS** off unless
+   your broker needs it (see [SECURITY.md](../SECURITY.md)).
+4. Tap **Test the connection**.
 
-✅ A **Treadmill** device appears under Settings → Devices with speed, incline,
-distance, elapsed, pulse, calories, mode and workout. A second device appears
-per person the first time they walk.
+✅ A **Treadmill** device appears under Settings → Devices & services → MQTT,
+with speed, incline, distance, elapsed, pulse, calories, mode, workout, pace,
+average and maximum speed and incline, climb, heart-rate zone, target zone,
+predicted pulse, walker, zone control, and runaway and belt-slip alarms. A
+device named **STRIDE — <name>** appears per person the first time they walk,
+with a **Last Run** sensor whose attributes are their latest walk.
+
+Each person chooses under Settings → Who walks whether their walks are
+recorded to Home Assistant at all. Guests never are.
 
 Build whatever dashboard you like from those entities. There is no custom
 component to install.
 
-### 2.2 Optional: weekly and monthly totals
+### 2.2 Optional: routes
+
+The console reads `.gpx` files from `www/treadmill/routes/` on Home Assistant,
+converts them itself, and keeps them, so they still work with the network
+down.
+
+1. Put your `.gpx` files in `/config/www/treadmill/routes/`.
+2. Tell the console what is in the folder, either:
+   - **no credential:** an `index.json` beside them listing the files, e.g.
+     `["lakeside.gpx", "hills.gpx"]`; or
+   - **automatic:** a Home Assistant `folder` sensor and a long-lived access
+     token entered on the console.
+
+   [ROUTE_MAP.md](ROUTE_MAP.md#where-routes-come-from) has both, step by step,
+   and an importable Node-RED flow that writes the list for you.
+3. On the console, under **Settings → Home Assistant**, turn on **Read routes
+   from Home Assistant**, enter the Home Assistant address (and token, if you
+   chose that), and tap **Fetch them now**.
+
+✅ The routes appear under **Settings → My routes** and on the welcome screen
+under **My routes**. My routes also chooses between the path-ahead view and a
+map of the route on OpenStreetMap.
+
+Note that Home Assistant serves `/local/` without authentication; see
+[ROUTE_MAP.md](ROUTE_MAP.md#privacy-since-it-is-now-a-real-question).
+
+### 2.3 Optional: weekly and monthly totals
 
 The console's distance counter resets every walk, so totals accumulate in Home
 Assistant.
@@ -317,7 +368,7 @@ the package to match.
 > **Gap:** this file is valid YAML and mirrors a working configuration, but has
 > not been installed on a clean Home Assistant.
 
-### 2.3 Optional: the coach and reminders
+### 2.4 Optional: the coach and reminders
 
 ```sh
 cd homeassistant
@@ -352,8 +403,10 @@ Use **[AH for HA](https://github.com/keranm/ah-for-ha)**, which is a separate
 project with its own guide. There is nothing in this repository to install for
 it.
 
-AH for HA also publishes outdoor walks as gradient profiles over MQTT, which
-STRIDE replays on the deck.
+For outdoor walks to replay on the deck, export them as `.gpx` files into the
+routes folder from [2.2](#22-optional-routes). (STRIDE still accepts routes on
+the retained `stride/routes` MQTT topic, but ignores it once a Home Assistant
+address is set; see [ROUTE_MAP.md](ROUTE_MAP.md#the-old-way-still-works-and-why-it-was-not-enough).)
 
 > `homeassistant/stride_health_webhook.py` is frozen. Setting this up for the
 > first time? You do not need it.
@@ -371,10 +424,13 @@ STRIDE replays on the deck.
 
 ## Credit
 
+This guide is adapted from upstream
+[keranm/strideApp](https://github.com/keranm/strideApp)'s install guide.
+
 Steps 1.1 to 1.4 follow a community *NordicTrack Gen 6 modding guide*. That
 guide heads towards QZ Companion. STRIDE goes a different way after 1.4.
 
-If you know who wrote it, [tell us](https://github.com/keranm/strideApp/issues).
+If you know who wrote it, [tell us](https://github.com/1h8fulkat/strideApp/issues).
 
 ---
 
@@ -384,7 +440,7 @@ Most likely to be wrong:
 
 - **Steps 1.1 to 1.4.** Written up after the fact. Nobody has followed this page
   on a freshly reset machine.
-- **Step 2.2.** Never installed on a clean Home Assistant.
+- **Step 2.3.** Never installed on a clean Home Assistant.
 - **Every ✅ check.** If one does not happen, that is the bug.
 - **Anything you had to work out that is not written down.**
 

@@ -11,8 +11,9 @@ standing on it.
 ## What can hurt you
 
 **The belt and deck can move without you touching anything.** A guided walk
-changes the incline on its own, a warm-up ramps the belt up when a workout
-starts, and heart-rate zone targeting changes the belt speed throughout a walk
+or a route changes the incline on its own, a warm-up ramps the belt up when a
+workout starts, a HIIT workout changes speed and incline at every phase, and
+heart-rate zone targeting changes the belt speed throughout a walk
 — see [The belt speed is the console's](#the-belt-speed-is-the-consoles) below,
 which is new and which replaces a promise this project used to make.
 
@@ -30,11 +31,11 @@ motor, belt and deck are unchanged.
 was "incline is driven, speed is suggested": a guided walk moved the deck on
 its own, but the belt only ever did what you asked it to, and a plan that
 wanted you going faster put a number on the screen and left the decision with
-you. It was stated in this file, in the README, in `CONTRIBUTING.md` and in the
-header of `Plan.kt`.
+you. It came from upstream
+[keranm/strideApp](https://github.com/keranm/strideApp).
 
-**That guarantee is withdrawn.** It was dropped deliberately, by the owner of
-the machine STRIDE was built on, so the console can hold a heart-rate zone —
+**In this fork that guarantee is withdrawn.** It was dropped deliberately, by
+the owner of the machine this fork runs on, so the console can hold a heart-rate zone —
 which it cannot do without commanding belt speed, because the belt is what
 changes your heart rate. If you are here because you liked that promise: it is
 gone, and nothing replaces it.
@@ -43,7 +44,12 @@ What it means in practice:
 
 * **The console already set belt speed without being asked, at the edges.**
   START takes the belt to your warm-up pace, the warm-up and cool-down ramp it,
-  and ending a walk eases it down.
+  and ending a walk eases it down. A Casual run with a time, distance or clock
+  target starts the cool-down by itself when the target is reached.
+* **A HIIT workout sets the belt speed at the start of every phase**, from the
+  phase you built, and moves the deck at least at the Quick rate. A press of
+  SPEED holds your speed until the next phase starts. Zone targeting is refused
+  during HIIT.
 * **Zone targeting drives it continuously.** Give the console a target zone and
   it raises and lowers the belt for as long as the walk lasts to keep your pulse
   in a band. It makes one move and then waits at least 100 seconds for your
@@ -53,35 +59,31 @@ What it means in practice:
 * **A manual speed press takes the belt back** for the rest of the walk, with a
   control to hand it back deliberately.
 
-**Where this actually stands, so this file does not promise something that is
-not built.** The targeting loop **is in the code** as of this commit, in
-`ZoneControl.kt`, and the paragraphs above now describe a console that exists
-rather than one that is planned. It is **off unless you switch it on**: every
+**Zone targeting is off unless you switch it on.** The loop is in
+`ZoneControl.kt` and is in daily use on this fork's machine. Every
 walk starts with no target zone, nothing is remembered from the last walk, and
 until you pick a zone from the ZONE control the belt behaves exactly as it did
 before this feature — driven only at the edges described above.
 
-What it does when it is on, in the numbers it actually uses (rewritten 25
-November 2026 — the "level-off" controller). It aims at the **middle of your
+What it does when it is on, in the numbers it actually uses. It aims at the **middle of your
 target zone** and leaves the belt alone while your pulse, averaged over **30
 seconds**, is inside the zone with a 2 bpm margin at each end. Outside that it
 makes **one move**, sized from how much your own heart answers a change of
 pace (learned by the console from your walks, separately for walking and
-running speeds from 28 November 2026), **never more than 1.0 km/h** —
+running speeds), **never more than 1.0 km/h** —
 **0.5 km/h** for a guest or anyone the console has not learned yet. Then it
 **waits for your pulse to answer**: at least **100 seconds**, and until your
 pulse has levelled off, or **three minutes** at most. The first move after you
 switch it on or press RESUME comes 20 seconds in — or, if you (or a warm-up
 ending) changed the speed in the last few minutes, only once your pulse has
 answered that change by the same rule: at least 100 seconds after it and
-levelled off, or three minutes at most (28 November 2026). Up and down follow the same
+levelled off, or three minutes at most. Up and down follow the same
 rule; it never cuts faster than it climbs. It will not start a stopped belt and
 it will not stop a moving one. Each walker can set a **max auto speed** in
 Settings: the loop will not take the belt above it, and says AT LIMIT when it
 gets there. It never slows you down if you are already going faster by hand.
 
-**On a route or a guided plan, the pace also follows the hills** (December
-2026). While zone targeting is driving a walk whose incline the route or plan
+**On a route or a guided plan, the pace also follows the hills.** While zone targeting is driving a walk whose incline the route or plan
 is moving, and you are running (the loop's speed is 7.0 km/h or more), the
 belt changes pace **at the same moment the deck tilts** — never before a hill
 starts: slower on a climb and faster on a descent, by what that grade costs at
@@ -101,22 +103,17 @@ started — the loop climbs until it has added **1.5 km/h** without your pulse
 showing even a third of the rise it expected, then stops climbing and shows
 **NO RESPONSE**. The most it can add before that is **1.5 km/h plus one more
 move: 2.5 km/h, at no more than one move every 100 seconds**, and then it stops
-and says so. (Before 25 November it was up to 1.8 km/h a minute for as long as
-the reading stayed wrong.) One press of SPEED — on the screen or on the
+and says so. One press of SPEED — on the screen or on the
 treadmill's own keys, quick keys included — takes the belt back for the rest
 of the walk. The safety key still stops it outright and is still the stop of
 record.
-
-The guarantee was recorded as withdrawn here one phase *before* this code
-landed, rather than alongside it, because a safety document that grants a
-guarantee it is about to take away is worse than one that never gave it.
 
 **What has not changed, and was never part of that decision:**
 
 * The **safety key is still the emergency stop**, and it is hardware.
 * **Every commanded speed is still clamped** to the range the board reports for
-  itself — on the console this was built against, 0.8 to 19.31 km/h. No
-  interface, plan, zone or setting can raise it.
+  itself — on this fork's console, 0.8 to 19.31 km/h. No plan, zone, workout
+  or setting can raise it.
 * Nothing in software is the last line. See below.
 
 ---
@@ -140,7 +137,7 @@ numbers.
 
 ## A belt that will not stop
 
-**This has happened, twice, on the machine STRIDE was built on.** It is the one
+**This has happened, twice, on the machine this fork runs on.** It is the one
 failure worth reading about in advance, because the thing that fixes it is you.
 
 On 31 July a guided walk finished, the console showed the summary, and the belt
@@ -164,7 +161,7 @@ running it will:
   achieves nothing, while 0.8 km/h is accepted and is a shuffle you can step
   off. A command that is obeyed and helps beats one that is refused because its
   number is lower;
-* **put a full-screen alarm on every interface**, saying the belt is still
+* **put a full-screen alarm on the screen** ("Belt still moving"), saying the belt is still
   moving, how fast, and to use the red stop button or the safety key. Until
   September this was reported only to a log file, which is not where somebody
   standing on a moving belt is looking;
@@ -199,7 +196,7 @@ heart rate sensors. If a number looks alarming, believe your body and a doctor.
   starting, not while stuck halfway.
 
 **It's reversible.** A factory reset restores the manufacturer's software,
-verified on the machine STRIDE was built against. You are replacing the screen
+verified on the machines STRIDE has been built against. You are replacing the screen
 on the front, not the motor controller.
 
 That is not the same as supported — nothing here is supported by anybody, and a
@@ -227,8 +224,10 @@ and set up iFit again.
 ## Reporting a safety problem
 
 Please open a
-[security advisory](https://github.com/keranm/strideApp/security/advisories/new)
+[private security advisory on this fork](https://github.com/1h8fulkat/strideApp/security/advisories/new)
 rather than a public issue, so it can be looked at before it is widely known.
+If the problem is also in upstream STRIDE, report it to
+[keranm/strideApp](https://github.com/keranm/strideApp/security) as well.
 
 Anything that moves the belt or deck in a way the person on it didn't expect is
 a safety problem, not a bug.

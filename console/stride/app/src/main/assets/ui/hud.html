@@ -3462,8 +3462,11 @@ function displaySpeed(value, imperial){
   return (imperial ? value * 0.621371 : value).toFixed(1);
 }
 
+/* A route's length, from metres, in the unit its label names: "3.00 km" or
+   "1.86 mi". The metric side used to print metres beside the "km" label (a
+   3 km route read "3000 km"), unseen because the console ran in miles. */
 function displayDistance(value, imperial){
-  return imperial ? (value / 1609.344).toFixed(2) : Math.round(value).toString();
+  return (imperial ? value / 1609.344 : value / 1000).toFixed(2);
 }
 
 /* Distance walked, truncated rather than rounded, the way an odometer reads.
