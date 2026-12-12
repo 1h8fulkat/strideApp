@@ -35,6 +35,16 @@ target), My routes, Guided and HIIT.
 
 ![Choose a workout, Light](screenshots/light-choose.png)
 
+### History
+HISTORY, in the corner of that screen, opens the walker's recorded walks:
+distance per week and the VO2 max estimate over the last twelve weeks, and
+every walk underneath with its date, kind, time, distance, average pulse and
+VO2. Guests are not recorded, so they are not offered it.
+
+![History, Dark](screenshots/dark-history.png)
+
+![History, Light](screenshots/light-history.png)
+
 ### Which route?
 Routes come from a folder on Home Assistant. Each card shows the length, the
 climb and the elevation profile. The loop button turns a route into a there

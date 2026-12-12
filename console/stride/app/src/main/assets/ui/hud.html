@@ -952,6 +952,45 @@ button.pulse{animation:pulse .9s ease-out 2}
 #sleep{background:#000;z-index:80}
 #sleep .t{font-size:112px;font-weight:100;color:#1d2a4d;font-variant-numeric:tabular-nums}
 #sleep .w{margin-top:26px;font-size:17px;color:#16203c;letter-spacing:.3em;text-transform:uppercase}
+/* ---- History --------------------------------------------------------------
+   One walker's recorded walks, over the whole panel like the HIIT editor
+   (12 Dec 2026). Two plots — distance per week, VO2 per walk, over the same
+   twelve weeks — and the walks under them. The list scrolls by dragging
+   only: no scrollbar is drawn. Every size explicit, no flexbox `gap`, no
+   `position:sticky`, for Chromium 51. */
+.hist{position:absolute;top:0;right:0;bottom:0;left:0;z-index:60;display:none;background:var(--bg-0)}
+.hist.on{display:block}
+.histtop{position:absolute;left:40px;right:40px;top:26px;height:64px;display:flex;align-items:flex-end}
+.histname{flex:1;min-width:0;font-size:44px;font-weight:200;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.histsum{flex:none;font-size:17px;color:var(--ink-dim);padding-bottom:8px}
+.histplots{position:absolute;left:40px;right:40px;top:110px;height:196px;display:flex;justify-content:space-between}
+.histplot{flex:none;width:590px;height:196px;border-radius:22px;border:2px solid var(--track-line);
+          background:rgba(var(--panel-rgb),.35);position:relative}
+.histplot .k{position:absolute;left:22px;top:14px;font-size:12px;letter-spacing:.2em;
+             text-transform:uppercase;color:var(--ink-faint)}
+.histplot .n{position:absolute;right:22px;top:12px;font-size:14px;color:var(--ink-dim)}
+.histplot canvas{position:absolute;left:18px;top:40px;display:block}
+.histplot .none{position:absolute;left:0;right:0;top:92px;text-align:center;font-size:16px;color:var(--ink-faint);display:none}
+.histhead{position:absolute;left:40px;right:40px;top:322px;height:24px;display:flex;align-items:center;
+          font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
+.histlist{position:absolute;left:40px;right:40px;top:350px;height:318px;overflow-y:auto;overflow-x:hidden;
+          -webkit-overflow-scrolling:touch}
+.histlist::-webkit-scrollbar{display:none;width:0;height:0}
+.histrow{display:flex;align-items:center;height:60px;margin:0 0 8px;border-radius:18px;
+         border:2px solid var(--track-line);background:rgba(var(--panel-rgb),.45);font-size:19px}
+.histrow div, .histhead div{flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-date{width:170px;padding-left:22px}
+.hc-kind{width:50px;text-align:center}
+.histrow .hc-plan, .histhead .hc-plan{flex:1;min-width:0;padding-right:12px}
+.histrow .hc-plan{color:var(--ink-dim)}
+.hc-time{width:120px;text-align:right}
+.hc-dist{width:150px;text-align:right}
+.hc-hr{width:120px;text-align:right}
+.hc-vo2{width:130px;text-align:right;padding-right:22px}
+.histrow small{font-size:13px;color:var(--ink-faint);margin-left:4px}
+.histempty{position:absolute;left:40px;right:40px;top:440px;text-align:center;font-size:19px;
+           color:var(--ink-dim);display:none}
+
 /* ---- HIIT ----------------------------------------------------------------
    A fourth way to walk (owner, 6 Dec 2026): intervals the walker builds on
    the treadmill, shared by everybody on it. Three screens: the list (step 6
@@ -1189,6 +1228,9 @@ button.pulse{animation:pulse .9s ease-out 2}
     <button id="btnBack" class="back" style="display:none">← BACK</button>
     <button id="btnBegin" class="back begin" style="display:none">BEGIN →</button>
     <button id="btnSettings" class="gear">SETTINGS</button>
+    <!-- Step 2's counterpart to SETTINGS on step 1, in the same quiet corner.
+         Only for a walker with a profile: guests are not recorded. -->
+    <button id="btnHistory" class="gear" style="display:none">HISTORY</button>
   </div>
 </div>
 
@@ -1237,6 +1279,30 @@ button.pulse{animation:pulse .9s ease-out 2}
     </div>
   </div>
   <div class="hkb" id="hkb"></div>
+</div>
+
+<!-- History, over the whole panel: drawn by the page from Stride.history,
+     with no session behind it. Opened from step 2 for a walker with a profile. -->
+<div class="hist" id="screenHistory">
+  <div class="histtop">
+    <div class="histname" id="histName">History</div>
+    <div class="histsum" id="histSum"></div>
+  </div>
+  <div class="histplots">
+    <div class="histplot"><div class="k">Distance per week</div><div class="n" id="histWeekN"></div>
+      <canvas id="histWeeks" width="554" height="140"></canvas></div>
+    <div class="histplot"><div class="k">VO2 max</div><div class="n" id="histVo2N"></div>
+      <canvas id="histVo2" width="554" height="140"></canvas>
+      <div class="none" id="histVo2None">No estimates yet. A run gives one after 10 min steady in zone 2 or above.</div></div>
+  </div>
+  <div class="histhead">
+    <div class="hc-date">Date</div><div class="hc-kind"></div><div class="hc-plan">Workout</div>
+    <div class="hc-time">Time</div><div class="hc-dist" id="histDistH">Distance</div>
+    <div class="hc-hr">Avg HR</div><div class="hc-vo2">VO2</div>
+  </div>
+  <div class="histlist" id="histList"></div>
+  <div class="histempty" id="histEmpty">No walks recorded yet. Every walk of 300 m or more is kept here.</div>
+  <button id="histBack" class="back">← BACK</button>
 </div>
 
 <!-- ======================= WORKOUT ==================================== -->
@@ -1686,6 +1752,7 @@ function showStep(n){
   // The interface question belongs with "who is walking", not halfway into
   // choosing a plan.
   $('btnSettings').style.display = n === 1 ? 'block' : 'none';
+  $('btnHistory').style.display = (n === 2 && walker) ? 'block' : 'none';
 }
 
 function sparkline(cv, pts){
@@ -2597,7 +2664,139 @@ tap($('pickCasual'), () => { planMode = 'casual'; tgtKind = 'standard';
 tap($('pickGuided'), () => { planMode = 'shapes'; chosenRoute = null; chosenLoop = false;
                              buildGuidedStep(); showStep(3); });
 tap($('pickRoutes'), () => { planMode = 'routes'; buildGuidedStep(); showStep(3); });
+
+/* ---- History ---------------------------------------------------------------
+   The walker's recorded walks (12 Dec 2026), read once from Stride.history when
+   the screen opens. Nothing here touches the session or the belt. */
+const HIST_WEEKS = 12;
+const WEEK_MS = 7 * 86400000;
+const KIND_GLYPH = { casual: '🚶', route: '🗺️', guided: '⛰️', hiit: '🔥' };
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/* Midnight on the Monday that starts the week holding `ms`, local time. */
+function weekStart(ms){
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  return d.getTime();
+}
+function histDate(ms){
+  if (!ms) return '—';          // undated: walked before the clock was set
+  const d = new Date(ms);
+  return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+}
+function histDuration(sec){
+  const s = Math.round(sec || 0), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? h + ':' + (m < 10 ? '0' : '') + m + ':' + ('0' + s % 60).slice(-2) : mmss(s);
+}
+
+function historyWalks(){
+  try { return JSON.parse(Stride.history ? Stride.history(walker, 100) : '[]') || []; }
+  catch (e) { return []; }
+}
+
+function openHistory(){
+  if (!walker) return;
+  const walks = historyWalks();
+  const now = Date.now();
+  const from = weekStart(now) - (HIST_WEEKS - 1) * WEEK_MS;
+  const unit = IMPERIAL ? 'mi' : 'km';
+  const inUnit = m => IMPERIAL ? m / 1609.344 : m / 1000;
+
+  $('histName').textContent = walker;
+  const recent = walks.filter(w => w.startedAt >= from);
+  const total = recent.reduce((a, w) => a + (w.distance || 0), 0);
+  $('histSum').textContent = recent.length
+    ? recent.length + (recent.length === 1 ? ' walk' : ' walks') + ' · ' +
+      inUnit(total).toFixed(1) + ' ' + unit + ' in ' + HIST_WEEKS + ' weeks'
+    : '';
+  $('histDistH').textContent = 'Distance';
+
+  /* Distance per week, oldest on the left, this week on the right. */
+  const weeks = [];
+  for (let i = 0; i < HIST_WEEKS; i++) weeks.push(0);
+  recent.forEach(w => {
+    const i = Math.floor((weekStart(w.startedAt) - from) / WEEK_MS + 0.5);
+    if (i >= 0 && i < HIST_WEEKS) weeks[i] += inUnit(w.distance || 0);
+  });
+  drawHistWeeks($('histWeeks'), weeks);
+  $('histWeekN').textContent = inUnit(total / HIST_WEEKS).toFixed(1) + ' ' + unit + ' a week';
+
+  /* VO2 per walk across the same span, only where a run gave an estimate. */
+  const vo2 = recent.filter(w => w.vo2max > 0)
+                    .map(w => ({ t: (w.startedAt - from) / (HIST_WEEKS * WEEK_MS), v: w.vo2max }))
+                    .sort((a, b) => a.t - b.t);
+  $('histVo2None').style.display = vo2.length ? 'none' : 'block';
+  $('histVo2N').textContent = vo2.length ? 'latest ' + vo2[vo2.length - 1].v.toFixed(1) : '';
+  drawHistVo2($('histVo2'), vo2);
+
+  /* Every walk handed over, newest first. */
+  const list = $('histList');
+  list.innerHTML = '';
+  list.scrollTop = 0;
+  walks.forEach(w => {
+    const row = document.createElement('div');
+    row.className = 'histrow';
+    const kind = w.kind || 'casual';
+    const plan = w.plan || (kind === 'casual' ? 'Casual' : kind === 'hiit' ? 'HIIT' : '');
+    row.innerHTML =
+      '<div class="hc-date">' + histDate(w.startedAt) + '</div>' +
+      '<div class="hc-kind">' + (KIND_GLYPH[kind] || '') + '</div>' +
+      '<div class="hc-plan">' + STRIDE.esc(plan) + '</div>' +
+      '<div class="hc-time">' + histDuration(w.elapsed) + '</div>' +
+      '<div class="hc-dist">' + inUnit(w.distance || 0).toFixed(2) + '<small>' + unit + '</small></div>' +
+      '<div class="hc-hr">' + (w.avgPulse > 0 ? w.avgPulse + '<small>bpm</small>' : '—') + '</div>' +
+      '<div class="hc-vo2">' + (w.vo2max > 0 ? w.vo2max.toFixed(1) : '—') + '</div>';
+    list.appendChild(row);
+  });
+  $('histEmpty').style.display = walks.length ? 'none' : 'block';
+  $('screenHistory').classList.add('on');
+}
+function closeHistory(){ $('screenHistory').classList.remove('on'); }
+
+function drawHistWeeks(cv, weeks){
+  const c = cv.getContext('2d'), w = cv.width, h = cv.height;
+  c.clearRect(0, 0, w, h);
+  const max = Math.max.apply(null, weeks.concat([0.1]));
+  const slot = w / weeks.length, bw = slot * 0.62, base = h - 18;
+  c.strokeStyle = PAL.level; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(0, base + 0.5); c.lineTo(w, base + 0.5); c.stroke();
+  weeks.forEach((v, i) => {
+    const bh = v / max * (base - 8);
+    c.fillStyle = i === weeks.length - 1 ? PAL.barHot : PAL.barCool;
+    c.fillRect(i * slot + (slot - bw) / 2, base - bh, bw, bh);
+  });
+  c.fillStyle = PAL.level; c.font = '12px sans-serif'; c.textBaseline = 'bottom';
+  c.textAlign = 'left';  c.fillText(HIST_WEEKS + ' weeks ago', 0, h);
+  c.textAlign = 'right'; c.fillText('this week', w, h);
+}
+
+function drawHistVo2(cv, pts){
+  const c = cv.getContext('2d'), w = cv.width, h = cv.height;
+  c.clearRect(0, 0, w, h);
+  if (!pts.length) return;
+  const vs = pts.map(p => p.v);
+  const lo = Math.floor(Math.min.apply(null, vs) - 2), hi = Math.ceil(Math.max.apply(null, vs) + 2);
+  const top = 8, base = h - 18, pad = 8;
+  const x = t => pad + Math.max(0, Math.min(1, t)) * (w - 2 * pad);
+  const y = v => base - (v - lo) / (hi - lo) * (base - top);
+  c.strokeStyle = PAL.level; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(0, base + 0.5); c.lineTo(w, base + 0.5); c.stroke();
+  c.strokeStyle = 'rgba(' + PAL.warmRgb + ',.9)'; c.lineWidth = 2;
+  c.beginPath();
+  pts.forEach((p, i) => i ? c.lineTo(x(p.t), y(p.v)) : c.moveTo(x(p.t), y(p.v)));
+  c.stroke();
+  c.fillStyle = 'rgba(' + PAL.warmRgb + ',1)';
+  pts.forEach(p => { c.beginPath(); c.arc(x(p.t), y(p.v), 3.5, 0, Math.PI * 2); c.fill(); });
+  c.fillStyle = PAL.level; c.font = '12px sans-serif'; c.textBaseline = 'bottom';
+  c.textAlign = 'left';  c.fillText(lo + '–' + hi + ' mL/kg/min', 0, h);
+  c.textAlign = 'right'; c.fillText('this week', w, h);
+}
+
 tap($('pickHiit'), () => { planMode = 'hiit'; buildHiitStep(); showStep(6); });
+tap($('btnHistory'), openHistory);
+tap($('histBack'), closeHistory);
 tap($('btnBack'), () => {
   // From the age prompt, back to whichever step pushed it — and drop the
   // pending walk, or BACK would arm the belt on the way past.
@@ -2803,6 +3002,7 @@ function showScreen(mode){
   if (mode !== 'welcome') STRIDE_SETTINGS.close();
   // Back to the first question whenever we land on the welcome screen, so a
   // finished walk never leaves a half-made choice sitting there.
+  if (mode !== 'welcome') closeHistory();
   if (mode === 'welcome') showStep(1);
   /* Changing screen counts as activity. Without this, finishing a workout drops
      straight onto the summary with half an hour of "idle" already banked — the

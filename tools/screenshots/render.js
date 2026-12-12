@@ -78,7 +78,23 @@ async function page(b, theme, opts) {
       tileCache: () => '{"tiles":420,"bytes":7340032,"cap_mb":128}',
       routeSyncStatus: () => '{"status":"3 route(s)","count":3,"ready":true}',
       haPeople: () => '[]', hrFound: () => '[]', setWalker: n => { walker = n; },
-      hiitList: () => window.__hiit || '[]'
+      hiitList: () => window.__hiit || '[]',
+      // A made-up history: about three walks a week of every kind, a VO2
+      // estimate on the longer ones, newest first.
+      history: (who) => {
+        const out = [], day = 86400000, now = Date.now();
+        const kinds = ['casual', 'route', 'guided', 'casual', 'hiit'];
+        const plans = { casual: '', route: 'Hilly 5k', guided: 'Rolling hills', hiit: 'Intermediate' };
+        for (let i = 0; i < 40; i++) {
+          const kind = kinds[i % 5], km = kind === 'route' ? 5.0 : 2.4 + (i * 7 % 13) / 5;
+          const mins = kind === 'hiit' ? 28 : km * 11;
+          out.push({ who, startedAt: now - Math.round(i * 2.3 * day) - 3600000 * (i % 5),
+            elapsed: Math.round(mins * 60), distance: Math.round(km * 1000),
+            avgPulse: i % 6 === 5 ? 0 : 128 + (i * 11 % 19), plan: plans[kind], kind,
+            vo2max: mins >= 25 && i % 3 !== 1 ? Math.round((44 - i * 0.12 + (i % 4) * 0.4) * 10) / 10 : 0 });
+        }
+        return JSON.stringify(out);
+      }
     };
     window.Stride = new Proxy({ pause() {} }, { get: (t, k) => answers[k] || t[k] || (() => {}) });
   }, [SETTINGS, TRACE, ROUTES, theme, opts || {}]);
@@ -104,6 +120,10 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
     await shot(p, `${theme}-welcome`);
     await p.evaluate(() => pickWalker('Alex'));
     await shot(p, `${theme}-choose`);
+    // History, from the stub's made-up walks (stride-core stub().history).
+    await p.evaluate(() => openHistory());
+    await shot(p, `${theme}-history`);
+    await p.evaluate(() => closeHistory());
     await p.evaluate(() => $('pickRoutes').click());
     await shot(p, `${theme}-routes-pick`);
 

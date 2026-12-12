@@ -1987,6 +1987,30 @@ function stub() {
     pretendHiit = pretendHiit.map(function (w) { return w.id === id ? hiitPreset() : w; });
     return JSON.stringify(pretendHiit);
   };
+  /* A made-up walker's history for a desktop browser: about three walks a
+     week over the last fourteen weeks, of every kind, newest first, with a
+     VO2 estimate on the longer ones and a slow rise in it. The console reads
+     the real thing from history.json — see Bridge.history. */
+  s.history = function (who, limit) {
+    if (!who) return '[]';
+    var out = [], day = 86400000, now = Date.now(), i, t, kind, km, mins;
+    var kinds = ['casual', 'route', 'guided', 'casual', 'hiit'];
+    var plans = { casual: '', route: 'Hilly 5k', guided: 'Rolling hills', hiit: 'Intermediate' };
+    for (i = 0; i < 42 && out.length < (limit || 100); i++) {
+      t = now - Math.round(i * 2.3 * day) - 3600000 * (i % 5);
+      kind = kinds[i % kinds.length];
+      km = kind === 'route' ? 5.0 : 2.4 + (i * 7 % 13) / 5;
+      mins = kind === 'hiit' ? 28 : km * 11;
+      out.push({ who: who, startedAt: t, elapsed: Math.round(mins * 60),
+                 distance: Math.round(km * 1000), calories: Math.round(km * 62),
+                 climbM: kind === 'route' ? 34 : 0, avgSpeed: Math.round(km / mins * 600) / 10,
+                 maxSpeed: 7.2, maxIncline: 4, avgPulse: i % 6 === 5 ? 0 : 128 + (i * 11 % 19),
+                 maxPulse: 150, plan: plans[kind], kind: i > 36 ? '' : kind,
+                 routeKey: kind === 'route' ? 'r1' : '',
+                 vo2max: mins >= 25 && i % 3 !== 1 ? Math.round((44 - i * 0.12 + (i % 4) * 0.4) * 10) / 10 : 0 });
+    }
+    return JSON.stringify(out);
+  };
   s.boardLimits = function () { return '{"minKph":1.6,"maxKph":19,"minGrade":-3,"maxGrade":12}'; };
 
   var pretendUi = 'dark';

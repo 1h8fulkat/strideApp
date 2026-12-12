@@ -1495,6 +1495,83 @@ JSDOM.fromFile(path, {
     w.Stride = real;
   }
 
+  /* ---- History (history-and-bests, 12 Dec 2026) ---------------------------
+     Opened from step 2 for a walker with a profile, drawn from Stride.history
+     alone. A recording bridge with made-up walks. */
+  {
+    const real = w.Stride, asked = [];
+    const day = 86400000, now = Date.now();
+    let walks = [
+      { who:'Sam', startedAt: now - day, elapsed: 1830, distance: 5021, avgPulse: 141,
+        plan: 'Hilly 5k', kind: 'route', routeKey: 'r1', vo2max: 43.2 },
+      { who:'Sam', startedAt: now - 3 * day, elapsed: 1200, distance: 2400, avgPulse: 0,
+        plan: '', kind: 'casual', routeKey: '', vo2max: 0 },
+      { who:'Sam', startedAt: now - 9 * day, elapsed: 1680, distance: 3100, avgPulse: 150,
+        plan: 'Intermediate', kind: 'hiit', routeKey: '', vo2max: 42.6 },
+      { who:'Sam', startedAt: 0, elapsed: 900, distance: 1500, avgPulse: 120,
+        plan: '', kind: '', routeKey: '', vo2max: 0 }
+    ];
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (k === 'history') return (who, limit) => { asked.push(who + ',' + limit); return JSON.stringify(walks); };
+      if (k === 'settingsJson') return () => '{"units":"km"}';
+      if (k === 'routes') return () => '[]';
+      return real[k];
+    }});
+    const $ = id => w.document.getElementById(id);
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    w.render({ mode: 'welcome' });
+
+    w.pickWalker('');
+    check('a guest is not offered HISTORY', () =>
+      $('btnHistory').style.display === 'none' ? 'hidden' : '!shown');
+    w.pickWalker('Sam');
+    check('a walker with a profile is, on step 2 only', () =>
+      $('btnHistory').style.display === 'block' && $('btnSettings').style.display === 'none'
+        ? 'HISTORY shown, SETTINGS not' : '!' + $('btnHistory').style.display);
+    click($('btnHistory'));
+    const rows = () => [...$('histList').children];
+    check('HISTORY opens the screen for that walker', () =>
+      $('screenHistory').classList.contains('on') && asked[0] === 'Sam,100' &&
+      $('histName').textContent === 'Sam' ? 'asked for ' + asked[0] : '!asked ' + asked.join(';'));
+    check('one row per walk, newest first, in the console unit', () => {
+      const r = rows();
+      const first = r[0] && r[0].textContent;
+      return r.length === 4 && /Hilly 5k/.test(first) && /5\.02km/.test(first) &&
+             /141bpm/.test(first) && /43\.2/.test(first) ? first : '!' + r.length + ' ' + first;
+    });
+    check('a walk with no pulse or estimate shows a dash', () => {
+      const c = rows()[1];
+      return c.querySelector('.hc-hr').textContent === '—' && c.querySelector('.hc-vo2').textContent === '—' &&
+             /Casual/.test(c.textContent) ? c.textContent : '!' + c.textContent;
+    });
+    check('an undated walk from before the clock was set says so', () =>
+      rows()[3].querySelector('.hc-date').textContent === '—' ? 'dash' : '!' + rows()[3].textContent);
+    check('the VO2 plot is drawn when there are estimates', () =>
+      $('histVo2None').style.display === 'none' && /latest 43\.2/.test($('histVo2N').textContent)
+        ? $('histVo2N').textContent : '!' + $('histVo2N').textContent);
+    check('the strip sums twelve weeks', () =>
+      /3 walks · 10\.5 km in 12 weeks/.test($('histSum').textContent)
+        ? $('histSum').textContent : '!' + $('histSum').textContent);
+    check('no scrollbar on the list', () =>
+      /\.histlist::-webkit-scrollbar\{display:none/.test(w.document.documentElement.innerHTML)
+        ? 'hidden' : '!no rule');
+    click($('histBack'));
+    check('BACK returns to step 2', () =>
+      !$('screenHistory').classList.contains('on') && $('step2').classList.contains('on')
+        ? 'step 2' : '!still open');
+
+    walks = [];
+    click($('btnHistory'));
+    check('nobody\'s walks yet: the empty state, and no VO2 line', () =>
+      rows().length === 0 && $('histEmpty').style.display === 'block' &&
+      $('histVo2None').style.display === 'block' ? $('histEmpty').textContent : '!');
+    w.render({ mode: 'running' });
+    check('a walk starting under it closes the screen', () =>
+      !$('screenHistory').classList.contains('on') ? 'closed' : '!still over the HUD');
+    w.render({ mode: 'welcome' });
+    w.Stride = real;
+  }
+
   if (errors.length) { console.log('\nUNCAUGHT:'); errors.forEach(e=>console.log('  '+e)); }
   console.log(fails.length || errors.length ? '\nFAILURES: ' + (fails.join(', ') || '(uncaught errors)') : '\nall checks passed');
   process.exit(fails.length || errors.length ? 1 : 0);

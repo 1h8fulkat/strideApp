@@ -1209,7 +1209,7 @@ class MainActivity : Activity() {
     internal val tiles by lazy { Tiles(this, cfg) }
 
     /** Every walk this console has recorded — see History. */
-    private val history by lazy { History(this) }
+    internal val history by lazy { History(this) }
 
     /** The session's average pulse so far, or 0 if nothing ever read. */
     private fun avgPulseNow(): Int =

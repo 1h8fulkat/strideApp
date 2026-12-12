@@ -21,6 +21,11 @@ import kotlin.concurrent.thread
  */
 class Bridge(private val a: MainActivity) {
 
+    private companion object {
+        /** The most walks [history] hands the page in one go. */
+        const val HISTORY_MAX = 100
+    }
+
     /**
      * Welcome screen → straight into a warm-up, the way iFit did it:
      * choosing a workout *is* starting it, and the belt goes to the
@@ -154,6 +159,19 @@ class Bridge(private val a: MainActivity) {
         // every frame.
         a.pushPlan()
         a.repaint()
+    }
+
+    /**
+     * One walker's recorded walks, newest first, for the History screen —
+     * at most [HISTORY_MAX], which is twelve weeks of walking every day with
+     * room over. The page draws it on its own: no session state is involved,
+     * and a guest has nothing here (History does not record guests).
+     */
+    @JavascriptInterface fun history(who: String, limit: Int): String {
+        val arr = JSONArray()
+        if (who.isBlank()) return arr.toString()
+        a.history.recent(who, limit.coerceIn(1, HISTORY_MAX)).forEach { arr.put(it.json()) }
+        return arr.toString()
     }
 
     /** Every HIIT workout on this console, presets first — see [Hiit.Store]. */
