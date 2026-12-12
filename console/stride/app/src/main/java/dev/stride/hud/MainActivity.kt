@@ -2198,6 +2198,11 @@ class MainActivity : Activity() {
         try {
             mqtt.publishLastRun(person, payload)
             Log.i(TAG, "mqtt: last run published for ${person.name}")
+            // Only a run that gave an estimate moves the VO2 max sensor.
+            if (run.vo2max > 0.0) {
+                mqtt.publishVo2(person, run.vo2max)
+                Log.i(TAG, "mqtt: vo2 max ${"%.1f".format(run.vo2max)} published for ${person.name}")
+            }
         } catch (e: Exception) {
             Log.w(TAG, "mqtt: last run not published: ${e.message}")
         }

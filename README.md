@@ -106,7 +106,9 @@ appears through MQTT discovery: speed, incline, distance, elapsed time, pulse,
 calories, mode, workout, pace, average and maximum speed and incline, climb,
 heart-rate zone, target zone, predicted pulse, walker, zone control, and
 runaway and belt-slip alarms. Each person gets their own device with a **Last
-Run** record of their latest walk.
+Run** record of their latest walk, and a **VO2 Max** sensor that takes each
+run's estimate when the run gives one, so Home Assistant's statistics draw the
+trend.
 
 No integration, no YAML, no custom component. Build whatever dashboard you
 like from those entities.
@@ -143,8 +145,8 @@ Compared with [keranm/strideApp](https://github.com/keranm/strideApp):
 * **Imperial units everywhere.**
 * **One interface in Dark and Light.** Upstream's five interfaces became one
   HUD with two themes, and the settings screen follows the theme.
-* **More in Home Assistant**: pace, zone, predicted pulse, climb, and a
-  retained per-person last-run record.
+* **More in Home Assistant**: pace, zone, predicted pulse, climb, a
+  retained per-person last-run record, and a per-person VO2 max trend.
 * **[docs/DOCKER.md](docs/DOCKER.md)**: build and deploy with nothing installed
   but Docker.
 

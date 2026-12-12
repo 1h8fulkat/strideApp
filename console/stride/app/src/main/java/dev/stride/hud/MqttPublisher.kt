@@ -600,6 +600,25 @@ class MqttPublisher(
         publishRaw("$personTopic/$id/last_run", json, retained = true)
     }
 
+    /**
+     * The run's VO2 max estimate, on a retained topic of its own and only when
+     * the run gave one (12 Dec 2026).
+     *
+     * Not a template on `last_run`, which every run replaces: a short walk
+     * gives no estimate, and a sensor reading the 0 it carries would go
+     * unknown and break the line. Publishing only real estimates leaves the
+     * last one standing, and HA's long-term statistics draw the trend from
+     * these with no YAML.
+     */
+    fun publishVo2(person: Settings.Person, vo2max: Double) {
+        if (!connected || vo2max <= 0.0) return
+        val id = person.id
+        if (id.isEmpty()) return
+        if (announced.add(id)) publishPersonDiscovery(person)
+        publishRaw("$personTopic/$id/vo2max",
+            "{\"vo2max\":${"%.1f".format(java.util.Locale.US, vo2max)}}", retained = true)
+    }
+
     private fun publishLastRunDiscovery(person: Settings.Person, device: String,
                                         deviceId: String) {
         val topic = "$personTopic/${person.id}/last_run"
@@ -644,6 +663,13 @@ class MqttPublisher(
             publishRaw("homeassistant/sensor/$deviceId/${m.key}/config",
                 metricConfig(m, topic, deviceId, device, false), retained = true)
         }
+        // See publishVo2: its own topic, so a run without an estimate leaves
+        // the last one standing.
+        val vo2 = Metric("vo2max", "VO2 Max", "{{ value_json.vo2max }}",
+            "mL/kg/min", null, "mdi:heart-flash")
+        publishRaw("homeassistant/sensor/$deviceId/${vo2.key}/config",
+            metricConfig(vo2, "$personTopic/${person.id}/vo2max", deviceId, device, false),
+            retained = true)
     }
 
     /**
