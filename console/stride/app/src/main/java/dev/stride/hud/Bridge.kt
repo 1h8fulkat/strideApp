@@ -38,6 +38,7 @@ class Bridge(private val a: MainActivity) {
         if (a.dmk) return
         a.workout = WORKOUT
         a.clearPlan()
+        a.kind = "casual"
         a.resetSession()
         // Straight to the warm-up pace, not a ramp towards it — see
         // [startKph]. The mode still travels on its own and ahead of the
@@ -123,6 +124,8 @@ class Bridge(private val a: MainActivity) {
         a.planSteps = Plan.resolve(template,
             if (a.planLoops) a.cfg.openLapMin() else minutes, a.minGrade, a.maxGrade)
         a.planName = template.name
+        a.kind = "guided"
+        a.routeKey = ""
         a.stepIndex = -1
         a.baselineKph = 0.0
         a.inclineAuto = true
@@ -221,6 +224,7 @@ class Bridge(private val a: MainActivity) {
         a.hiitSpeedDue = false
         a.planSteps = steps.map { Plan.Step(it.startSec, it.endSec, it.grade, 0.0, it.label, "") }
         a.planName = w.name
+        a.kind = "hiit"
         a.stepIndex = 0
         a.planElapsed = 0.0
         a.inclineAuto = true
@@ -313,6 +317,8 @@ class Bridge(private val a: MainActivity) {
                       paceDelta = 0.0, label = r.name, note = "")
         }
         a.planName = r.name
+        a.kind = "route"
+        a.routeKey = if (loop) found.id + ":loop" else found.id
         a.stepIndex = -1
         a.baselineKph = 0.0
         a.inclineAuto = true

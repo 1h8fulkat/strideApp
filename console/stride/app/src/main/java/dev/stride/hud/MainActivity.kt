@@ -634,6 +634,14 @@ class MainActivity : Activity() {
     /** Empty on a casual walk. Set once at START and never rewritten mid-walk. */
     @Volatile internal var planName = ""
     /**
+     * casual, guided, route or hiit — what [History] records the walk as, so
+     * records compare like with like. Set beside [planName] by each pick.
+     */
+    @Volatile internal var kind = ""
+    /** The route walked, `<route id>` or `<route id>:loop`; empty off a route.
+     *  What a route best is kept against. */
+    @Volatile internal var routeKey = ""
+    /**
      * The route being walked, if this is a route rather than a template.
      *
      * Held alongside `planSteps` rather than replacing it: the HUD's sparkline
@@ -1293,6 +1301,9 @@ class MainActivity : Activity() {
             avgPulse = run.avgPulse,
             maxPulse = run.maxPulse,
             plan = planName,
+            kind = kind,
+            routeKey = routeKey,
+            vo2max = run.vo2max,
         ))
         publishLastRun(run, whole)
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
@@ -1352,6 +1363,8 @@ class MainActivity : Activity() {
         routeLooped = false
         planFinished = false
         planName = ""
+        kind = ""
+        routeKey = ""
         planSteps = emptyList()
         hiitSteps = emptyList()
         hiitSpeedDue = false

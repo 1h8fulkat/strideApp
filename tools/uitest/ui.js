@@ -397,6 +397,26 @@ JSDOM.fromFile(path, {
     return t('sumTime') === '30:30' && t('sumHr') === '—'
       ? 'time=' + t('sumTime') + ' hr=' + t('sumHr') : '!time=' + t('sumTime') + ' hr=' + t('sumHr');
   });
+  /* What this walk beat, from History.record: up to three pills under the
+     coach's line, and nothing at all when there is nothing. */
+  check('the summary shows what the walk beat, three at most', () => {
+    w.render({ mode:'summary', units:'km', workout:'workout', who:'Sam',
+               elapsed:1830, distance:5021, calories:342, avgSpeed:6.2,
+               achievements:['Furthest you have gone', 'Longest time on the belt',
+                             '3 workouts this week', 'a fourth that must not show'] });
+    const el = w.document.getElementById('sumWins');
+    const pills = [...el.querySelectorAll('span')].map(s => s.textContent);
+    return el.classList.contains('on') && pills.length === 3 &&
+           pills[0] === 'Furthest you have gone'
+      ? pills.join(' | ') : '!shown=' + el.classList.contains('on') + ' ' + pills.join(' | ');
+  });
+  check('and no row at all when it beat nothing', () => {
+    w.render({ mode:'summary', units:'km', workout:'workout', who:'',
+               elapsed:600, distance:900, calories:50, avgSpeed:5.4, achievements:[] });
+    const el = w.document.getElementById('sumWins');
+    return !el.classList.contains('on') && el.children.length === 0
+      ? 'hidden, empty' : '!still shown with ' + el.children.length;
+  });
   check('a loop\'s climb is its ascent, not its net rise', () => {
     /* Out 30 m and back down 30 m, as the belt would report it: the grade
        arrives on the frame, the distance only goes up. Net is zero; climbed is

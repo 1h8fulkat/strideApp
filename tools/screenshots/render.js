@@ -155,7 +155,9 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
     const runTot = { elapsed: 1800, distance: 4630, calories: 352, climbM: 24, avgSpeed: 9.3, maxSpeed: 10.0,
       avgIncline: 1.0, maxIncline: 2.0, avgPulse: 147, maxPulse: 161, zoneSecs: [0, 180, 260, 690, 640, 30], vo2max: 46.2 };
     await p.evaluate(rt => { window.render({ mode: 'welcome' }); window.render({ mode: 'summary', units: 'km', workout: 'run',
-      who: 'Alex', elapsed: 2100, distance: 4980, calories: 381, avgPulse: 143, run: rt }); }, runTot);
+      who: 'Alex', elapsed: 2100, distance: 4980, calories: 381, avgPulse: 143, run: rt,
+      summaryLine: 'Steady all the way through the last kilometre.',
+      achievements: ['Furthest you have gone', 'Fastest average pace', '3 workouts this week'] }); }, runTot);
     await shot(p, `${theme}-summary`);
     await p.evaluate(rt => { sumGo(1); }, runTot);
     await p.waitForTimeout(900);

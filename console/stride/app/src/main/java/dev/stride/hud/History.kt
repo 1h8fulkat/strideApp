@@ -28,9 +28,14 @@ import java.io.File
  * to and nobody who has agreed to be remembered, so it is summarised and then
  * forgotten. See [record].
  */
-class History(context: Context) {
+class History(
+    private val file: File,
+    /** Where the log lines go: logcat on the console, nowhere in a JVM test. */
+    private val log: (warn: Boolean, line: String) -> Unit =
+        { warn, line -> if (warn) Log.w(TAG, line) else Log.i(TAG, line) },
+) {
 
-    private val file = File(context.filesDir, "history.json")
+    constructor(context: Context) : this(File(context.filesDir, "history.json"))
 
     /**
      * Newest first, so the reads that matter — "the last few walks" — are the
@@ -60,6 +65,17 @@ class History(context: Context) {
         val avgPulse: Int,
         val maxPulse: Int,
         val plan: String,
+        /**
+         * casual, guided, route or hiit; empty for a walk recorded before
+         * 12 Dec 2026, which [kindOf] counts as casual. Records are only ever
+         * compared within one kind: a HIIT run's pace and a route's climb are
+         * not the same contest as a casual walk's.
+         */
+        val kind: String = "",
+        /** The route's id, with ":loop" for there-and-back; empty off a route. */
+        val routeKey: String = "",
+        /** The run's own VO2 max estimate, mL/kg/min; 0 when it gave none. */
+        val vo2max: Double = 0.0,
     ) {
         fun json(): JSONObject = JSONObject()
             .put("who", who)
@@ -74,6 +90,9 @@ class History(context: Context) {
             .put("avgPulse", avgPulse)
             .put("maxPulse", maxPulse)
             .put("plan", plan)
+            .put("kind", kind)
+            .put("routeKey", routeKey)
+            .put("vo2max", round1(vo2max))
 
         companion object {
             private fun round1(v: Double) = Math.round(v * 10.0) / 10.0
@@ -91,6 +110,11 @@ class History(context: Context) {
                 avgPulse = o.optInt("avgPulse", 0),
                 maxPulse = o.optInt("maxPulse", 0),
                 plan = o.optString("plan"),
+                // Absent from every walk recorded before 12 Dec 2026, so each
+                // has a default and an old history.json still loads whole.
+                kind = o.optString("kind", ""),
+                routeKey = o.optString("routeKey", ""),
+                vo2max = o.optDouble("vo2max", 0.0).let { if (it.isNaN()) 0.0 else it },
             )
         }
     }
@@ -99,10 +123,10 @@ class History(context: Context) {
         walks = try {
             if (file.exists()) parse(file.readText()) else emptyList()
         } catch (e: Exception) {
-            Log.w(TAG, "history unreadable (${e.message}) — starting empty")
+            log(true, "history unreadable (${e.message}) — starting empty")
             emptyList()
         }
-        Log.i(TAG, "loaded ${walks.size} recorded walk(s)")
+        log(false, "loaded ${walks.size} recorded walk(s)")
     }
 
     private fun parse(text: String): List<Walk> {
@@ -126,19 +150,19 @@ class History(context: Context) {
     @Synchronized
     fun record(walk: Walk): List<String> {
         if (walk.who.isBlank()) {
-            Log.i(TAG, "guest walk — summarised but not recorded")
+            log(false, "guest walk — summarised but not recorded")
             return emptyList()
         }
         if (walk.distance < MIN_DISTANCE_M || walk.elapsed < MIN_ELAPSED_S) {
-            Log.i(TAG, "walk too short to record (${"%.0f".format(walk.distance)} m)")
+            log(false, "walk too short to record (${"%.0f".format(walk.distance)} m)")
             return emptyList()
         }
         val previous = walks.filter { it.who == walk.who }
-        val earned = achievements(walk, previous)
+        val earned = achievements(walk, previous.filter { kindOf(it) == kindOf(walk) })
 
         walks = (listOf(walk) + walks).take(KEEP)
         save()
-        Log.i(TAG, "recorded walk for ${walk.who} " +
+        log(false, "recorded walk for ${walk.who} " +
                 "(${previous.size + 1} total), ${earned.size} achievement(s)")
         return earned
     }
@@ -155,6 +179,11 @@ class History(context: Context) {
      * record-breaking lines. Everything is a personal best when there is one
      * walk to compare against, and being told so is worth nothing — so early
      * sessions get the consistency lines instead, which are true from the start.
+     *
+     * [previous] is this walker's walks **of the same kind** (since 12 Dec
+     * 2026): records and the same-pace line compare like with like, and
+     * [MIN_FOR_RECORDS] counts walks of that kind. The streak and "this week"
+     * lines still count every kind — a HIIT run is still a workout this week.
      */
     private fun achievements(walk: Walk, previous: List<Walk>): List<String> {
         val out = ArrayList<String>()
@@ -255,7 +284,7 @@ class History(context: Context) {
                 tmp.delete()
             }
         } catch (e: Exception) {
-            Log.w(TAG, "could not save history (${e.message})")
+            log(true, "could not save history (${e.message})")
         }
     }
 
@@ -285,6 +314,9 @@ class History(context: Context) {
         const val HR_IMPROVEMENT_BPM = 4.0
 
         const val MAX_SHOWN = 3
+
+        /** A walk's kind for comparing, old walks with none counting as casual. */
+        fun kindOf(w: Walk): String = w.kind.ifEmpty { "casual" }
         const val WEEK_MS = 7 * 24 * 60 * 60 * 1000L
     }
 }

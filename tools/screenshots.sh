@@ -31,7 +31,7 @@ DARK="welcome choose routes-pick oval-zone zone-menu guided-path route-path hiit
       summary summary-heart alarm-runaway alarm-key settings-people settings-hr
       settings-ha settings-deck settings-routes settings-coach settings-ui
       settings-screen settings-about"
-LIGHT="welcome choose oval-zone route-path summary-heart settings-people"
+LIGHT="welcome choose oval-zone route-path summary summary-heart settings-people"
 DARK="$(echo $DARK)"   # one line: it is spliced into the sh -c below
 
 docker run --rm -e HOME=/tmp -e npm_config_cache=/tmp/.npm \

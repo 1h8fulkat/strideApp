@@ -90,10 +90,14 @@ finishes the workout straight to the summary.
 
 ### The summary
 Time, distance, calories, speed, incline, average heart rate and climb. The
-cool-down is left out of the figures. The summary moves between this and the
-Heart view on its own, or with a swipe.
+cool-down is left out of the figures. Under the coach's line, up to three
+things this walk beat: a record against earlier walks of the same kind, or a
+streak. The summary moves between this and the Heart view on its own, or with
+a swipe.
 
-![Summary](screenshots/dark-summary.png)
+![Summary, Dark](screenshots/dark-summary.png)
+
+![Summary, Light](screenshots/light-summary.png)
 
 ### The Heart view
 Pulse and belt speed over the walk on the zone bands, time spent in each zone,
