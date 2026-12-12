@@ -11,14 +11,113 @@ standing on it.
 ## What can hurt you
 
 **The belt and deck can move without you touching anything.** A guided walk
-changes the incline on its own, and a warm-up ramps the belt up when a workout
-starts.
+changes the incline on its own, a warm-up ramps the belt up when a workout
+starts, and heart-rate zone targeting changes the belt speed throughout a walk
+— see [The belt speed is the console's](#the-belt-speed-is-the-consoles) below,
+which is new and which replaces a promise this project used to make.
 
 **The incline deck moves under load** — flat to nine percent shifts real weight
 while you're on it.
 
 **Everything that was dangerous about the treadmill before still is.** The
 motor, belt and deck are unchanged.
+
+---
+
+## The belt speed is the console's
+
+**This project used to promise that it would never choose your pace.** The rule
+was "incline is driven, speed is suggested": a guided walk moved the deck on
+its own, but the belt only ever did what you asked it to, and a plan that
+wanted you going faster put a number on the screen and left the decision with
+you. It was stated in this file, in the README, in `CONTRIBUTING.md` and in the
+header of `Plan.kt`.
+
+**That guarantee is withdrawn.** It was dropped deliberately, by the owner of
+the machine STRIDE was built on, so the console can hold a heart-rate zone —
+which it cannot do without commanding belt speed, because the belt is what
+changes your heart rate. If you are here because you liked that promise: it is
+gone, and nothing replaces it.
+
+What it means in practice:
+
+* **The console already set belt speed without being asked, at the edges.**
+  START takes the belt to your warm-up pace, the warm-up and cool-down ramp it,
+  and ending a walk eases it down.
+* **Zone targeting drives it continuously.** Give the console a target zone and
+  it raises and lowers the belt for as long as the walk lasts to keep your pulse
+  in a band. It makes one move and then waits at least 100 seconds for your
+  heart to answer before moving again, so it is not chasing a transient (the
+  numbers are below). A pulse of zero is read as a monitor that has come off rather than
+  as a resting heart, and the belt holds its speed until a real reading returns.
+* **A manual speed press takes the belt back** for the rest of the walk, with a
+  control to hand it back deliberately.
+
+**Where this actually stands, so this file does not promise something that is
+not built.** The targeting loop **is in the code** as of this commit, in
+`ZoneControl.kt`, and the paragraphs above now describe a console that exists
+rather than one that is planned. It is **off unless you switch it on**: every
+walk starts with no target zone, nothing is remembered from the last walk, and
+until you pick a zone from the ZONE control the belt behaves exactly as it did
+before this feature — driven only at the edges described above.
+
+What it does when it is on, in the numbers it actually uses (rewritten 25
+November 2026 — the "level-off" controller). It aims at the **middle of your
+target zone** and leaves the belt alone while your pulse, averaged over **30
+seconds**, is inside the zone with a 2 bpm margin at each end. Outside that it
+makes **one move**, sized from how much your own heart answers a change of
+pace (learned by the console from your walks, separately for walking and
+running speeds from 28 November 2026), **never more than 1.0 km/h** —
+**0.5 km/h** for a guest or anyone the console has not learned yet. Then it
+**waits for your pulse to answer**: at least **100 seconds**, and until your
+pulse has levelled off, or **three minutes** at most. The first move after you
+switch it on or press RESUME comes 20 seconds in — or, if you (or a warm-up
+ending) changed the speed in the last few minutes, only once your pulse has
+answered that change by the same rule: at least 100 seconds after it and
+levelled off, or three minutes at most (28 November 2026). Up and down follow the same
+rule; it never cuts faster than it climbs. It will not start a stopped belt and
+it will not stop a moving one. Each walker can set a **max auto speed** in
+Settings: the loop will not take the belt above it, and says AT LIMIT when it
+gets there. It never slows you down if you are already going faster by hand.
+
+**On a route or a guided plan, the pace also follows the hills** (December
+2026). While zone targeting is driving a walk whose incline the route or plan
+is moving, and you are running (the loop's speed is 7.0 km/h or more), the
+belt changes pace **at the same moment the deck tilts** — never before a hill
+starts: slower on a climb and faster on a descent, by what that grade costs at
+that speed for your heart (learned from your route runs; a textbook figure
+until two have taught it). These pace changes do **not** wait the 100 seconds
+the zone loop's own moves do, because they are the hill, not a correction.
+They are bounded: **never below 7.0 km/h** while you are running (a climb that
+needs more slowing lets your pulse ride above the zone instead), **never more
+than 1.0 km/h above** the loop's own speed on a descent, **never above your
+max auto speed**. At walking pace the hills are not paced at all. Changing the
+incline yourself stops the pacing for that segment, and a press of SPEED takes
+the whole belt back as always.
+
+**The worst case, stated so nobody has to work it out.** If your monitor reads
+low and never answers — a strap on somebody else, a reading stuck where it
+started — the loop climbs until it has added **1.5 km/h** without your pulse
+showing even a third of the rise it expected, then stops climbing and shows
+**NO RESPONSE**. The most it can add before that is **1.5 km/h plus one more
+move: 2.5 km/h, at no more than one move every 100 seconds**, and then it stops
+and says so. (Before 25 November it was up to 1.8 km/h a minute for as long as
+the reading stayed wrong.) One press of SPEED — on the screen or on the
+treadmill's own keys, quick keys included — takes the belt back for the rest
+of the walk. The safety key still stops it outright and is still the stop of
+record.
+
+The guarantee was recorded as withdrawn here one phase *before* this code
+landed, rather than alongside it, because a safety document that grants a
+guarantee it is about to take away is worse than one that never gave it.
+
+**What has not changed, and was never part of that decision:**
+
+* The **safety key is still the emergency stop**, and it is hardware.
+* **Every commanded speed is still clamped** to the range the board reports for
+  itself — on the console this was built against, 0.8 to 19.31 km/h. No
+  interface, plan, zone or setting can raise it.
+* Nothing in software is the last line. See below.
 
 ---
 

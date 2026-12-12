@@ -499,6 +499,18 @@ class Coach {
                 "in about ${s.ahead(s.segmentLeft)}"
             else
                 "in about ${s.segmentLeft.toInt()} seconds"
+            // A HIIT phase is a speed first and a grade second, and its name
+            // ("Sprint", "Walk") is what the walker built it to be called.
+            if (s.hiit) {
+                val next = if (s.nextKph > 0.0) "the belt goes to ${s.speedWords(s.nextKph)}" +
+                    (if (Math.abs(s.nextIncline - s.targetIncline) >= 0.5)
+                        " and the incline to ${"%.1f".format(s.nextIncline)}%" else "")
+                    else "the workout ends"
+                return Moment("segment",
+                    "$where the interval changes to \"${s.nextLabel}\", phase " +
+                    "${s.segment + 1} of ${s.segments}: $next. Tell him what is coming, " +
+                    "short and sharp — it is an interval workout")
+            }
             val what = if (s.segmentLeftIsDistance) "the workout reaches a point where"
                        else "the workout moves into \"${s.nextLabel}\", segment " +
                             "${s.segment + 1} of ${s.segments}, where"
@@ -567,7 +579,25 @@ class Coach {
         // floor is an invitation and comes with a pace to try. Over the ceiling
         // is about form first — stride, breathing — and pace second, because
         // "slow down" is the advice a walker has already thought of.
-        if (moving && s.pulse > 0 && s.hrMax > 0 && s.elapsed >= HR_SETTLED_AFTER_S) {
+        //
+        // **Silent while the belt is steering itself.** Both of these lines
+        // end in a pace to try, and both of them are answers to a question
+        // the zone loop is already answering with the motor: "a touch more
+        // pace if you have it" said while the console is itself adding a
+        // touch more pace is at best redundant and at worst an instruction to
+        // fight it. The owner chose to have the coach stay quiet on pace
+        // nudges rather than narrate the adjustments — see the phase 3
+        // section of claudeDesign/HEART_RATE_ZONES.md.
+        //
+        // Only these two. Everything else the coach says — milestones,
+        // check-ins, hr_climb, hr_settled, the closing line — carries on
+        // untouched, because none of it asks the walker to change pace. And
+        // the moment they take the belt back by hand, zoneAuto goes false and
+        // the nudges return on their own: the advice is useful again exactly
+        // when it is theirs to act on.
+        val beltSteering = s.zoneAuto && s.zoneTarget > 0
+        if (moving && !beltSteering && s.pulse > 0 && s.hrMax > 0 &&
+            s.elapsed >= HR_SETTLED_AFTER_S) {
             val share = s.pulse.toDouble() / s.hrMax
             val zone = zoneOf(share)
 
@@ -743,6 +773,9 @@ class Coach {
      *
      * `Snapshot.units` is the setting; "mi" is the only imperial value. */
     private fun Snapshot.mi() = units == "mi"
+    private fun Snapshot.speedWords(kph: Double): String =
+        if (mi()) "${"%.1f".format(kph / 1.609344).removeSuffix(".0")} miles an hour"
+        else "${"%.1f".format(kph).removeSuffix(".0")} kilometres an hour"
 
     /** A pace, with its unit. */
     private fun Snapshot.pace(kph: Double): String =
@@ -793,7 +826,10 @@ class Coach {
         // 6.0 reads as "6", 6.5 stays "6.5". A hill is not a measurement.
         fun pct(v: Double) = "%.1f".format(v).removeSuffix(".0")
         return when (kind) {
-            "segment" -> {
+            "segment" -> if (s.hiit) {
+                "${s.nextLabel} in ${s.segmentLeft.toInt()} seconds, " +
+                    "${s.speedWords(s.nextKph)}. Get ready."
+            } else {
                 val where = if (s.segmentLeftIsDistance)
                     "In about ${s.ahead(s.segmentLeft)}"
                 else

@@ -1,7 +1,7 @@
 /* ===========================================================================
    The interface, driven headlessly.
 
-   Runs `original.html` in jsdom with a fake bridge, pushes the frames Kotlin
+   Runs `hud.html` in jsdom with a fake bridge, pushes the frames Kotlin
    would push, and asserts on the DOM that comes out. It is not a substitute
    for walking on the thing, but it catches the class of fault that is most
    expensive to find there: a hero that draws the wrong view, a progress line
@@ -25,7 +25,7 @@ const path_ = require('path');
 const UI = path_.resolve(__dirname, '../../console/stride/app/src/main/assets/ui') + '/';
 
 const { JSDOM } = require('jsdom');
-const path = UI + 'original.html';
+const path = UI + 'hud.html';
 
 /* A canvas stub: jsdom has no 2D context and the perspective path is 300 lines
    of drawing calls. Nothing here needs to produce pixels — the point is to run
@@ -48,10 +48,14 @@ const mode = process.argv[2] || 'path';
 /* 'console' is the branch that matters most and the one a desktop browser can
    never reach on its own: with a bridge present, STRIDE.stub() returns false
    and the page must ask the tile interceptor rather than a tile server. */
-const asConsole = mode === 'console';
+/* 'light' is 'console' with the bridge answering that the Light theme is
+   chosen — the path the page takes on the treadmill — so the whole suite runs
+   once in each palette. */
+const light = mode === 'light';
+const asConsole = mode === 'console' || light;
 /* Both 'map' and 'console' put the map up; only the tile source differs. */
 const mapView = mode !== 'path';
-const url = 'file://' + UI + 'original.html' +
+const url = 'file://' + UI + 'hud.html' +
             (mode === 'path' ? '' : '?route=map');
 
 /* Shaped exactly as stride_gpx.py publishes it: segments for the deck, then
@@ -89,8 +93,8 @@ JSDOM.fromFile(path, {
              path, so this is the shape the console really asks for. */
           map_tiles_tag: 'tile.openstreetmap.org-96db88'
         }),
-        currentUi: () => 'original',
-        availableUis: () => '["original"]',
+        currentUi: () => light ? 'light' : 'dark',
+        availableUis: () => '["dark","light"]',
         wakeState: () => 'awake',
         boardLimits: () => '{"min":-3,"max":12}',
         about: () => '{}', hrStatus: () => '{}', mqttStatus: () => '{}',
@@ -135,6 +139,11 @@ JSDOM.fromFile(path, {
   };
 
   console.log('view =', mode, '| L loaded:', !!w.L, '| STRIDE_ROUTE:', !!w.STRIDE_ROUTE);
+
+  check('theme follows the bridge: ' + (light ? 'Light' : 'Dark'), () =>
+    w.document.documentElement.classList.contains('light') === light);
+  check('the canvases draw in the same theme', () =>
+    w.eval('PAL.accent') === (light ? '#0791bd' : '#39e0ff'));
 
   const routes = JSON.parse(w.Stride.routes());
   const r = routes[0];
@@ -364,6 +373,30 @@ JSDOM.fromFile(path, {
     const zero = got.filter(t => /=(0|0\.0|0:00|-0\.0)$/.test(t));
     return zero.length ? '!left at zero: ' + zero.join(' ') : got.join(' ');
   });
+  /* The cool-down is not part of the run (owner, 4 Dec 2026). Kotlin freezes
+     `run` when the cool-down begins and keeps the top-level figures counting
+     through it; the summary must read the frozen ones, Avg HR included, and
+     climb in feet whatever the units. */
+  check('the summary reports the run without its cool-down', () => {
+    w.render({ mode:'summary', units:'km', workout:'workout', who:'Sam',
+               elapsed:2130, distance:5356, calories:372, avgSpeed:9.1,
+               maxSpeed:11.3, avgIncline:1.6, maxIncline:3.0, avgPulse:150,
+               run:{ elapsed:1830, distance:5021, calories:342, climbM:34.2,
+                     avgSpeed:9.9, maxSpeed:11.3, avgIncline:1.6, maxIncline:3.0,
+                     avgPulse:158, maxPulse:172, zoneSecs:[] } });
+    const t = id => w.document.getElementById(id).textContent;
+    const got = 'time=' + t('sumTime') + ' hr=' + t('sumHr') + ' climb=' + t('sumClimb');
+    return t('sumTime') === '30:30' && t('sumHr') === '158' && t('sumClimb') === '112'
+      ? got : '!' + got;
+  });
+  check('a summary frame without `run` still draws the top-level figures', () => {
+    w.render({ mode:'summary', units:'km', workout:'workout', who:'Sam',
+               elapsed:1830, distance:5021, calories:342, avgSpeed:6.2,
+               maxSpeed:7.4, avgIncline:1.6, maxIncline:3.0, avgPulse:0 });
+    const t = id => w.document.getElementById(id).textContent;
+    return t('sumTime') === '30:30' && t('sumHr') === '—'
+      ? 'time=' + t('sumTime') + ' hr=' + t('sumHr') : '!time=' + t('sumTime') + ' hr=' + t('sumHr');
+  });
   check('a loop\'s climb is its ascent, not its net rise', () => {
     /* Out 30 m and back down 30 m, as the belt would report it: the grade
        arrives on the frame, the distance only goes up. Net is zero; climbed is
@@ -498,6 +531,17 @@ JSDOM.fromFile(path, {
     w.document.getElementById('confirm').classList.contains('show')
       && w.document.getElementById('confirmTitle').textContent === 'Cool down'
       ? 'Cool down' : '!title is "' + w.document.getElementById('confirmTitle').textContent + '"');
+  /* The overlay covers the HUD's own pulse readout, so the cool-down
+     carries its own (owner, 4 Dec 2026) — and only the cool-down. */
+  check('route cool-down: the current pulse is on the overlay', () => {
+    w.render({ ...frame(r.distance_m, 1800), mode: 'cooldown', phaseLeft: 61,
+               phaseTotal: 120, pulse: 141 });
+    const box = w.document.getElementById('cdPulse');
+    const v = w.document.getElementById('cdPulseV').textContent;
+    return box.classList.contains('show') && v === '141'
+      ? v + ' bpm' : '!shown=' + box.classList.contains('show') + ' reads "' + v + '"';
+  });
+  w.render({ ...frame(r.distance_m, 1800), mode: 'cooldown', phaseLeft: 62, phaseTotal: 120 });
   check('route cool-down: it says how long is left', () =>
     w.document.getElementById('pausedWhere').textContent.indexOf('1:02 left') === 0
       ? w.document.getElementById('pausedWhere').textContent
@@ -513,6 +557,9 @@ JSDOM.fromFile(path, {
     const t = w.document.getElementById('pausedWhere').textContent;
     return /\b0 of\b|\bsegment 0\b|-1 /.test(t) ? '!overlay reads "' + t + '"' : t;
   });
+  check('a pause does not carry the cool-down pulse', () =>
+    w.document.getElementById('cdPulse').classList.contains('show')
+      ? '!pulse box still shown' : 'hidden');
   check('and a stretch under way is still reported', () => {
     w.render({ ...frame(600, 360), mode: 'paused', segment: 3 });
     const t = w.document.getElementById('pausedWhere').textContent;
@@ -588,6 +635,813 @@ JSDOM.fromFile(path, {
     return w.document.getElementById('confirm').classList.contains('show')
       ? '!still up on the summary' : 'gone';
   });
+
+  /* ---- heart-rate zones on the HUD --------------------------------------
+     Jeff's real numbers, off the console as configured: born 1983, resting
+     60, so Tanaka gives a maximum of 178 and Karvonen puts the floors at
+     119/131/143/154/166. Using the live fixture rather than round numbers
+     means a boundary that moves shows up here as well as in the arithmetic
+     tests, and means these assertions can be read against the table in
+     claudeDesign/HEART_RATE_ZONES.md. */
+  const FLOORS = [60, 119, 131, 143, 154, 166];
+  const HRMAX = 178;
+  const hrFrame = (pulse, zone, secs) => ({
+    mode: 'running', units: 'km', speed: 6.0, incline: 1, distance: 1200,
+    elapsed: secs == null ? 600 : secs, calories: 90, fan: 0, dmk: false,
+    segments: 0, pulse: pulse, hrMax: HRMAX, zoneFloors: FLOORS, zone: zone,
+    zoneFrom: zone > 0 ? FLOORS[zone] : 0,
+    zoneTo: zone > 0 ? (zone >= 5 ? HRMAX : FLOORS[zone + 1] - 1) : 0
+  });
+  /* jsdom normalises a hex colour to rgb() on the way into a style property,
+     so the expectation has to be converted rather than compared as written. */
+  const rgb = h => 'rgb(' + [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)).join(', ') + ')';
+  /* The legend is four stacked divs, so its textContent carries the newlines
+     between them and printed as a blank line in the check detail. */
+  const legend = () => w.document.getElementById('hrgZone')
+    .textContent.replace(/\s+/g, ' ').trim();
+
+  w.render(hrFrame(148, 3));
+  /* The canvas's pixel size is an attribute and its box is CSS, and Chromium
+     scales one to the other silently — a mismatch is a blurred line slightly
+     out of register with the rules behind it, which is hard to see and easy to
+     introduce. The comment in hud.html says the numbers have to agree;
+     this is what makes that true. */
+  check('the canvas is exactly the size of the box it is drawn in', () => {
+    const box = w.document.getElementById('hrg');
+    const cv = w.document.getElementById('hrgCanvas');
+    const cs = w.getComputedStyle(box), cc = w.getComputedStyle(cv);
+    const bw = parseFloat(cs.borderTopWidth) || 0;
+    const innerW = 1280 - parseFloat(cs.left) - parseFloat(cs.right) - 2 * bw;
+    const innerH = parseFloat(cs.height) - 2 * bw;
+    const left = parseFloat(cc.left) || 0;
+    const got = left + cv.width;
+    if (got !== innerW) return '!legend ' + left + ' + canvas ' + cv.width +
+      ' = ' + got + ', box is ' + innerW + ' wide';
+    return cv.height === innerH ? cv.width + '×' + cv.height + ' in ' +
+      innerW + '×' + innerH
+      : '!canvas is ' + cv.height + 'px tall in a ' + innerH + 'px box';
+  });
+  /* And it must clear its neighbours: the hero and the elevation strip both
+     end at 576, and the control buttons start at 684 — the row is at 678 and
+     centres a 76px button in 88px. The band is taller than the coach's, which
+     is only allowed because the two are never up together. */
+  check('the band clears the hero above it and the buttons below it', () => {
+    const cs = w.getComputedStyle(w.document.getElementById('hrg'));
+    const top = parseFloat(cs.top), h = parseFloat(cs.height);
+    return top >= 576 && top + h <= 684
+      ? top + '–' + (top + h) + ', inside 576–684'
+      : '!' + top + '–' + (top + h) + ' overruns 576–684';
+  });
+
+  check('the trace band appears once there are zones to draw', () =>
+    w.document.getElementById('hrg').classList.contains('on')
+      ? 'up' : '!no band with floors on the frame');
+  check('the caption names the zone and its band', () => {
+    const t = legend();
+    return /Zone 3/.test(t) && /Aerobic/.test(t) && /143/.test(t) && /153/.test(t)
+      ? t : '!caption reads "' + t + '"';
+  });
+  /* Zone 0 reads "under 119" rather than "60-118". floors[0] is where the
+     walker's range starts and not a boundary — zoneOf puts a pulse of 45 in
+     zone 0 too — so a printed floor would be claiming something the zone does
+     not have. Both open-ended zones are drawn open-ended. */
+  check('zone 0 is drawn open-ended downwards, not floored at the resting rate', () => {
+    w.render(hrFrame(100, 0, 605));
+    const t = legend();
+    return /under 119 bpm/.test(t) && t.indexOf('\u2013') < 0
+      ? t : '!caption reads "' + t + '"';
+  });
+
+  /* People pass their formula maximum routinely, so the top band is drawn as
+     open-ended rather than as a ceiling somebody has broken. */
+  check('zone 5 is drawn open-ended, not capped at the formula maximum', () => {
+    w.render(hrFrame(171, 5, 601));
+    const t = legend();
+    return /166\+/.test(t) ? t : '!caption reads "' + t + '"';
+  });
+  check('the BPM box takes the colour of the zone it is in', () => {
+    w.render(hrFrame(148, 3, 602));
+    const got = w.document.getElementById('pulseBox').style.borderColor;
+    return got === rgb(w.STRIDE.ZONES[3].colour) ? got
+      : '!border is ' + got + ', wanted ' + rgb(w.STRIDE.ZONES[3].colour);
+  });
+  /* The distinction the whole feature rests on, at the place a walker sees
+     it. A pulse of 0 is the strap saying nothing; painting the box the zone 0
+     grey would draw a disconnected strap as a resting heart. */
+  check('and loses it when the strap drops out, rather than going grey', () => {
+    w.render(hrFrame(0, -1, 603));
+    const got = w.document.getElementById('pulseBox').style.borderColor;
+    return got === 'transparent' ? got
+      : '!border is ' + got + ', wanted transparent';
+  });
+  check('and the caption says there is no reading rather than naming a zone', () => {
+    const t = legend();
+    return /waiting/i.test(t) && !/Zone \d/.test(t) ? t : '!caption reads "' + t + '"';
+  });
+  /* One answer to "which zone is this", and the border has to be reading it.
+     The frame below carries a pulse of 100 — zone 0 on this ladder — with zone
+     3 stamped on it, which is a state the console cannot produce and a test
+     can: if the box re-derives the zone from the pulse it goes grey under a
+     caption that says Aerobic. Phase 3 steers the belt off the same field, so
+     the HUD had better be showing it. */
+  check('the BPM box reads the frame\'s zone, not one re-derived from the pulse', () => {
+    w.render(hrFrame(100, 3, 606));
+    const got = w.document.getElementById('pulseBox').style.borderColor;
+    const t = legend();
+    return got === rgb(w.STRIDE.ZONES[3].colour) && /Aerobic/.test(t)
+      ? 'border and caption agree on zone 3'
+      : '!border ' + got + ' under "' + t + '"';
+  });
+
+  /* The coach owns that band when it speaks. Found on the console: the
+     ribbon's background is rgba(...,.96), deliberately short of opaque so a
+     ghost of the walk shows through it, and with the trace behind it an
+     uppercase "ZONE 4 · ANAEROBIC · 154–165 BPM" and a heart-rate line came
+     through the middle of the coach's sentence. */
+  check('the trace yields the band to the coach, rather than being ghosted by it', () => {
+    w.render(hrFrame(148, 3, 610));
+    const before = w.document.getElementById('hrg').classList.contains('on');
+    w.coach({ line: 'That climb put you in zone four — ease off at the top.' });
+    w.render(hrFrame(148, 3, 611));
+    const during = w.document.getElementById('hrg').classList.contains('on');
+    w.document.getElementById('coach').classList.remove('show');
+    w.render(hrFrame(148, 3, 612));
+    const after = w.document.getElementById('hrg').classList.contains('on');
+    return before && !during && after ? 'up, away for the coach, back after'
+      : '!before=' + before + ' during=' + during + ' after=' + after;
+  });
+
+  /* No age is no zones. Not default ones, and not a grey graph either. */
+  check('no floors means no band and no colour at all', () => {
+    w.render({ ...hrFrame(148, -1, 604), zoneFloors: [], hrMax: 0, zone: -1 });
+    const shown = w.document.getElementById('hrg').classList.contains('on');
+    const border = w.document.getElementById('pulseBox').style.borderColor;
+    return !shown && border === 'transparent' ? 'hidden, box uncoloured'
+      : '!band shown=' + shown + ' border=' + border;
+  });
+
+  /* ---- Phase 3: the belt steering itself --------------------------------
+     What the walker can see about a treadmill that changes speed on its own.
+     The control loop's own arithmetic is pinned in ZoneControlTest.kt; these
+     are about the screen, and specifically about the one question the plan
+     document calls out — "the walker must be able to tell at a glance whether
+     the belt is steering itself". A wrong answer here is somebody standing on
+     a belt they think they are driving. */
+  const zf = (over) => ({ ...hrFrame(148, 3, 700), ...over });
+  const badge = () => w.document.getElementById('zoneBadge');
+  const badgeOn = () => badge().classList.contains('on');
+
+  check('nothing is said about the belt when nothing is targeting it', () => {
+    w.render(zf({ zoneTarget: 0, zoneAuto: false }));
+    return !badgeOn() && badge().textContent === ''
+      ? 'no badge on an ordinary walk'
+      : '!badge "' + badge().textContent + '" on a walk with no target';
+  });
+
+  check('the badge names the zone the belt is steering to', () => {
+    w.render(zf({ zoneTarget: 4, zoneAuto: true, zone: 2, elapsed: 701 }));
+    const t = badge().textContent;
+    return badgeOn() && /Z4/.test(t) ? t : '!badge reads "' + t + '"';
+  });
+
+  /* The colour is the *target* zone's, not the one the walker is in. This is
+     the only element on the HUD where that is true, and it is the difference
+     between "where you are" and "where this is taking you" — the BPM box six
+     inches away is already showing the first. */
+  check('and takes the target zone colour, not the current one', () => {
+    w.render(zf({ zoneTarget: 4, zoneAuto: true, zone: 2, elapsed: 702 }));
+    const got = badge().style.color;
+    return got === rgb(w.STRIDE.ZONES[4].colour) ? got
+      : '!badge is ' + got + ', wanted zone 4 ' + rgb(w.STRIDE.ZONES[4].colour);
+  });
+
+  /* An override has to be unmistakable and must not look like a fault. The
+     walker chose it; the console confirms it and says nothing further. */
+  check('taking the belt by hand says so, plainly', () => {
+    w.render(zf({ zoneTarget: 4, zoneAuto: false, zone: 2, elapsed: 703 }));
+    const t = badge().textContent;
+    return badgeOn() && /MANUAL/.test(t) &&
+           badge().classList.contains('manual')
+      ? t : '!badge reads "' + t + '" manual=' +
+            badge().classList.contains('manual');
+  });
+
+  /* The treadmill gate's own case, at the screen. A strap coming off holds
+     the belt — that is ZoneControl's job — but the walker has to be told, or
+     a belt that has quietly stopped responding reads as one that is broken. */
+  check('a dropped strap says the belt is holding, not that it is steering', () => {
+    w.render(zf({ zoneTarget: 4, zoneAuto: true, zone: -1, pulse: 0, elapsed: 704 }));
+    const t = badge().textContent;
+    return /HOLDING/.test(t) ? t : '!badge reads "' + t + '"';
+  });
+
+  check('a belt out of range says so rather than going quiet', () => {
+    w.render(zf({ zoneTarget: 5, zoneAuto: true, zone: 2,
+                  zoneAtLimit: true, elapsed: 705 }));
+    const t = badge().textContent;
+    return /LIMIT/.test(t) ? t : '!badge reads "' + t + '"';
+  });
+
+  /* Phase 2's no-answer guard: the loop has stopped climbing. It must say
+     so, or a belt that will not go faster reads as a broken feature. */
+  check('a pulse that does not answer says NO RESPONSE', () => {
+    w.render(zf({ zoneTarget: 3, zoneAuto: true, zone: 1,
+                  zoneNoResponse: true, elapsed: 720 }));
+    const t = badge().textContent;
+    const n = w.document.getElementById('hrgNote').textContent;
+    return /NO RESPONSE/.test(t) && n.length <= 24 ? t + ' / ' + n
+      : '!badge reads "' + t + '", note "' + n + '"';
+  });
+  check('waiting for the pulse to settle says settling, in words that fit', () => {
+    w.render(zf({ zoneTarget: 3, zoneAuto: true, zone: 1,
+                  zoneWaiting: true, elapsed: 721 }));
+    const n = w.document.getElementById('hrgNote').textContent;
+    return /settling/.test(n) && n.length <= 24 ? n
+      : '!note reads "' + n + '" (' + n.length + ' chars)';
+  });
+
+  /* The badge is absolutely positioned out of the gauge's flow precisely so
+     it cannot push the tick column down into the heart-rate band at 582.
+     Chromium 51 would not complain if it did — it would just draw tick marks
+     through the graph — so the geometry is asserted rather than eyeballed. */
+  check('the badge clears the trace band below it', () => {
+    w.render(zf({ zoneTarget: 4, zoneAuto: true, zone: 2, elapsed: 706 }));
+    const side = w.getComputedStyle(w.document.getElementById('speedTicks').parentNode);
+    const cs = w.getComputedStyle(badge());
+    const top = parseFloat(side.top) + parseFloat(cs.top);
+    const bot = top + parseFloat(cs.height) + 2 * (parseFloat(cs.borderTopWidth) || 0);
+    return bot <= 582 ? top + '–' + bot + ', clear of the band at 582'
+      : '!badge runs to ' + bot + ', through the trace band at 582';
+  });
+
+  /* No ladder, no steering, and therefore no button offering it. Bridge
+     .setZoneTarget refuses the call as well; this is the half the walker sees. */
+  check('a walker with no zones is not offered the control at all', () => {
+    w.render({ ...hrFrame(148, -1, 707), zoneFloors: [], hrMax: 0, zone: -1 });
+    const shown = w.document.getElementById('btnZone').style.display !== 'none';
+    return !shown && !badgeOn() ? 'no ZONE button, no badge'
+      : '!button shown=' + shown + ' badge=' + badgeOn();
+  });
+  check('and is offered it again as soon as there are zones', () => {
+    w.render(zf({ zoneTarget: 0, elapsed: 708 }));
+    return w.document.getElementById('btnZone').style.display !== 'none'
+      ? 'ZONE button back' : '!no ZONE button for a walker who has zones';
+  });
+
+  /* The ribbon is seven buttons in a 72px-tall box, and button{} in
+     hud.html sets height:76px on every button in the document. A chip
+     that forgot to state its own height renders its label outside its own
+     border — the one visible bug of Phase 1, which is why this is a test and
+     not a comment. */
+  check('every chip in the zone ribbon states its own height', () => {
+    const menu = w.document.getElementById('zonemenu');
+    const tall = [...menu.querySelectorAll('button')]
+      .filter(b => parseFloat(w.getComputedStyle(b).height) > 56);
+    const box = parseFloat(w.getComputedStyle(menu).height) ||
+                52 + 2 * parseFloat(w.getComputedStyle(menu).paddingTop);
+    return tall.length === 0
+      ? 'seven chips at 52px in a ' + box + 'px ribbon'
+      : '!' + tall.length + ' chip(s) taller than the ribbon that holds them';
+  });
+
+  /* The selected chip is lit in its own zone's colour — the same colour the
+     graph below is drawing that band in, which is the point of using the
+     palette here rather than the accent. */
+  check('the ribbon lights the chosen zone in its own colour', () => {
+    w.render(zf({ zoneTarget: 2, zoneAuto: true, zone: 2, elapsed: 709 }));
+    const chips = [...w.document.getElementById('zonemenu')
+      .querySelectorAll('button[data-zone]')];
+    const lit = chips.filter(b => b.classList.contains('on'));
+    if (lit.length !== 1) return '!' + lit.length + ' chips lit, expected 1';
+    if (lit[0].dataset.zone !== '2') return '!chip ' + lit[0].dataset.zone + ' lit';
+    return lit[0].style.color === rgb(w.STRIDE.ZONES[2].colour)
+      ? 'Z2 lit in ' + lit[0].style.color
+      : '!Z2 lit in ' + lit[0].style.color;
+  });
+
+  /* RESUME is inert unless there is something to resume. Muted rather than
+     removed: a button that comes and goes in a seven-item row moves the other
+     six under a finger already on its way to one of them. */
+  check('RESUME is live only after the belt has been taken by hand', () => {
+    w.render(zf({ zoneTarget: 3, zoneAuto: true, zone: 3, elapsed: 710 }));
+    const whileAuto = w.document.getElementById('btnZoneResume')
+      .classList.contains('muted');
+    w.render(zf({ zoneTarget: 3, zoneAuto: false, zone: 3, elapsed: 711 }));
+    const whileManual = w.document.getElementById('btnZoneResume')
+      .classList.contains('muted');
+    return whileAuto && !whileManual
+      ? 'muted while steering, live after an override'
+      : '!muted auto=' + whileAuto + ' manual=' + whileManual;
+  });
+
+  /* The legend line carries the readable half. It is 212px wide at 10px with
+     wide letter-spacing, so the strings zoneAutoNote produces have a length
+     budget — this pins it, because the failure mode is a caption that wraps
+     onto the canvas rather than one that throws. */
+  check('the legend says what the belt is doing, in words that fit', () => {
+    w.render(zf({ zoneTarget: 4, zoneAuto: true, zone: 2, elapsed: 712 }));
+    const t = w.document.getElementById('hrgNote').textContent;
+    return /zone 4/.test(t) && t.length <= 24 ? t
+      : '!note reads "' + t + '" (' + t.length + ' chars)';
+  });
+
+  /* stride-core owns the words so the four interfaces ported in Phase 6 say
+     the same ones. Held here rather than trusting hud.html's copy. */
+  check('stride-core keeps the belt state out of the interfaces', () => {
+    const off = w.STRIDE.zoneAutoNote({ zoneTarget: 0 });
+    const auto = w.STRIDE.zoneAutoNote({ zoneTarget: 3, zoneAuto: true, zone: 1 });
+    const hand = w.STRIDE.zoneAutoNote({ zoneTarget: 3, zoneAuto: false, zone: 1 });
+    if (off.on) return '!an untargeted walk reported as steering';
+    if (!(auto.auto && /up/.test(auto.text))) return '!climbing reads "' + auto.text + '"';
+    if (hand.auto) return '!an overridden belt reported as steering';
+    return 'off, "' + auto.text + '", "' + hand.text + '"';
+  });
+
+  /* ---- the renderer itself ----------------------------------------------
+     A canvas that draws nothing can still be asked what it drew, which is
+     what hrGraph's return value is for. */
+  /* Zone 0 is everything under the bottom of zone 1, and it gets a grey field
+     rather than a rule because it has no boundary below it. The owner asked
+     for it specifically, and the part worth pinning is that it is there even
+     when the walk never dropped into it — otherwise the band only appears once
+     somebody's pulse falls, which is exactly when you are not looking for an
+     explanation of a new stripe. */
+  check('zone 0 is a grey field, drawn whether or not the walk went there', () => {
+    const above = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 140, 5], [600, 152, 5]], { floors: FLOORS });
+    if (!(above.zeroPx > 0)) return '!no zone 0 field on a walk that stayed above it';
+    if (above.lo > FLOORS[1] - 10) return '!floor at ' + above.lo +
+      ', leaves no room under the zone 1 rule at ' + FLOORS[1];
+    /* And a walk that does drop into it pulls the floor down, so the grey
+       grows to cover what actually happened rather than clipping it. */
+    const into = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 72, 5], [600, 152, 5]], { floors: FLOORS });
+    return into.lo <= 68 && into.zeroPx > above.zeroPx
+      ? 'field ' + above.zeroPx + 'px normally, ' + into.zeroPx +
+        'px when the walk drops to 72'
+      : '!floor ' + into.lo + ', field ' + into.zeroPx + 'px';
+  });
+  check('a pulse below the resting rate is still drawn, and drawn grey', () => {
+    /* floors[0] is where the range starts, not a boundary. 45 bpm on somebody
+       resting at 60 is a low reading, and it is zone 0 — not off the chart and
+       not an unknown. */
+    const g = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 45, 5], [30, 50, 5]], { floors: FLOORS });
+    return g.drawn === 1 && g.zones[0] === 1 && g.lo <= 41
+      ? 'one grey piece, floor at ' + g.lo
+      : '!drawn=' + g.drawn + ' zones=' + g.zones.join(',') + ' lo=' + g.lo;
+  });
+  check('the line is split at the boundary, not at the sample', () => {
+    /* One minute, 100 bpm to 170. Five boundaries lie strictly between, so
+       six pieces come out of one segment — and each split has to sit at the
+       bpm of the boundary, at the time the line actually reaches it. */
+    const g = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 100, 5], [60, 170, 5]], { floors: FLOORS });
+    if (g.drawn !== 6) return '!drew ' + g.drawn + ' pieces, expected 6';
+    const at = g.splits.map(s => s[1]).join(',');
+    if (at !== '119,131,143,154,166') return '!split at ' + at;
+    // 119 is 19 of the 70 bpm climbed, so it is reached 16.3 s in.
+    const t = g.splits[0][0];
+    return Math.abs(t - 16.29) < 0.05
+      ? 'six pieces, first crossing at ' + t.toFixed(2) + 's'
+      : '!first crossing at ' + t.toFixed(2) + 's, expected 16.29';
+  });
+  check('each piece is drawn in the zone it is actually in', () => {
+    const g = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 100, 5], [60, 170, 5]], { floors: FLOORS });
+    return g.zones.join(',') === '1,1,1,1,1,1'
+      ? 'one piece per zone' : '!pieces per zone: ' + g.zones.join(',');
+  });
+  check('a line inside one zone is one piece', () => {
+    const g = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 135, 5], [30, 140, 5]], { floors: FLOORS });
+    return g.drawn === 1 && g.splits.length === 0 && g.zones[2] === 1
+      ? 'one piece in zone 2' : '!drawn=' + g.drawn + ' zones=' + g.zones.join(',');
+  });
+  /* A dropout is a hole in the trace, not a dive to zero. Joining across it
+     draws beats nobody measured, in a shape that looks deliberate. */
+  check('a dropout breaks the line instead of drawing through it', () => {
+    const g = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 140, 5], [5, 0, 5], [10, 0, 5], [15, 138, 5]],
+      { floors: FLOORS });
+    return g.drawn === 0 && g.gaps === 3
+      ? 'three gaps, nothing drawn across them'
+      : '!drawn=' + g.drawn + ' gaps=' + g.gaps;
+  });
+  check('the head sits on the last real reading, not on the dropout', () => {
+    const g = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 140, 5], [5, 152, 5], [10, 0, 5]], { floors: FLOORS });
+    return g.head && g.head[1] === 152 ? 'head at ' + g.head[1] + ' bpm'
+      : '!head at ' + (g.head ? g.head[1] : 'nothing');
+  });
+  check('a pulse above the formula maximum is drawn, not clipped to it', () => {
+    const g = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 170, 5], [30, 191, 5]], { floors: FLOORS });
+    return g.hi >= 191 ? 'range tops out at ' + g.hi
+      : '!range tops out at ' + g.hi + ', below the 191 that was read';
+  });
+  /* The top of the range is zone 5's *floor*, not the formula maximum. Above
+     the last rule there is no boundary to draw — the top of zone 5 is open —
+     and reserving 178-to-166 of headroom for it cost a fifth of the plot and
+     squeezed the five rules into the middle. Jeff's ladder is 119..166, so a
+     walk inside it must come out at 115..170 and not 115..182. */
+  check('the range stops at the top rule, not at the formula maximum', () => {
+    const g = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 130, 5], [600, 158, 5]], { floors: FLOORS });
+    if (g.hi !== FLOORS[5] + 4) return '!range tops out at ' + g.hi +
+      ', expected ' + (FLOORS[5] + 4);
+    /* And the point of it: the ladder has to fill most of the plot. */
+    const share = (FLOORS[5] - FLOORS[1]) / (g.hi - g.lo);
+    return share > 0.7 ? 'ladder fills ' + Math.round(share * 100) + '% of the plot'
+      : '!ladder fills only ' + Math.round(share * 100) + '%';
+  });
+  check('no floors draws nothing rather than guessing a ladder', () => {
+    const g = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 140, 5], [30, 150, 5]], { floors: [] });
+    return g.drawn === 0 ? 'nothing drawn' : '!drew ' + g.drawn + ' pieces';
+  });
+  /* The axis fills in rather than stretching: a trace a minute old drawn
+     across the full width reads as a walk that is over. */
+  check('a young trace fills the width in rather than stretching to it', () => {
+    const g = w.STRIDE.hrGraph(w.document.getElementById('hrgCanvas'),
+      [[0, 140, 5], [45, 150, 5]], { floors: FLOORS });
+    return g.span === 300 ? 'span held at ' + g.span + 's'
+      : '!span ' + g.span + 's after 45s of walk';
+  });
+
+  /* And the shared state the other four interfaces will read in Phase 6. The
+     `|| -1` trap is the reason this is checked: zone 0 is a real answer. */
+  check('stride-core keeps zone 0 apart from no reading at all', () => {
+    const resting = w.STRIDE.adapt(hrFrame(105, 0)).session;
+    const none = w.STRIDE.adapt(hrFrame(0, -1)).session;
+    const absent = w.STRIDE.adapt({ mode: 'running', units: 'km' }).session;
+    return resting.zone === 0 && none.zone === -1 && absent.zone === -1 &&
+           resting.zoneFloors.length === 6 && absent.zoneFloors.length === 0
+      ? 'zone 0 stayed 0, no reading stayed -1'
+      : '!resting=' + resting.zone + ' none=' + none.zone + ' absent=' + absent.zone;
+  });
+  check('and carries the band in force', () => {
+    const b = w.STRIDE.adapt(hrFrame(148, 3)).session.zoneBand;
+    return b.from === 143 && b.to === 153 ? b.from + '-' + b.to
+      : '!band ' + b.from + '-' + b.to;
+  });
+  w.STRIDE.resetDerived();
+
+  /* ---- a casual run's Target step (run-targets, Dec 2026) -----------------
+     Casual no longer starts the belt on the tap: it opens the Target step,
+     which defaults to Standard and sends exactly what Casual always did. The
+     other three add one chooseTarget() *after* choose() — choose() clears any
+     old target, so the order is the contract. A recording bridge stands in
+     for the real one, with zones present so the age prompt stays out of it. */
+  {
+    const real = w.Stride, calls = [];
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (k === 'hrZones') return () => '{"floors":[60,119,131,143,154,166]}';
+      if (k === 'choose' || k === 'chooseTarget')
+        return (...a) => calls.push(k + (a.length ? '(' + a.join(',') + ')' : ''));
+      return real[k];
+    }});
+    const $ = id => w.document.getElementById(id);
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    const kind = label => Array.prototype.find.call($('tgtKinds').children,
+      b => b.textContent === label);
+    const shown = () => STEPS_ON();
+    const STEPS_ON = () => ['step1','step2','step3','step4','step5']
+      .filter(id => $(id).classList.contains('on')).join(',');
+
+    click($('pickCasual'));
+    check('Casual opens the Target step instead of starting the belt', () =>
+      shown() === 'step5' && !calls.length && $('btnBegin').style.display === 'block'
+        ? 'step5, BEGIN shown, nothing sent' : '!' + shown() + ' calls=' + calls);
+    check('and it starts on Standard', () =>
+      kind('Standard').classList.contains('on') ? 'Standard' : '!not Standard');
+    click($('btnBegin'));
+    check('Standard sends what Casual always did', () =>
+      calls.join(';') === 'choose' ? 'choose()' : '!' + calls.join(';'));
+
+    calls.length = 0;
+    click($('pickCasual'));
+    click(kind('Timed'));
+    // One tap on − from 0:30: a tap is the fine step.
+    $('tgtDown').dispatchEvent(new w.MouseEvent('mousedown'));
+    $('tgtDown').dispatchEvent(new w.MouseEvent('mouseup'));
+    check('Timed reads h:mm', () =>
+      $('tgtVal').textContent === '00:29' ? '00:29' : '!' + $('tgtVal').textContent);
+    click($('btnBegin'));
+    check('Timed sends seconds after choose()', () =>
+      calls.join(';') === 'choose;chooseTarget(time,1740)' ? calls.join(';') : '!' + calls.join(';'));
+
+    calls.length = 0;
+    click($('pickCasual'));
+    click(kind('Distance'));
+    const u0 = $('tgtUnit').textContent;
+    click($('tgtUnit'));
+    check('the unit flips on a tap', () =>
+      $('tgtUnit').textContent !== u0 ? u0 + '→' + $('tgtUnit').textContent : '!stuck on ' + u0);
+    if ($('tgtUnit').textContent !== 'KM') click($('tgtUnit'));
+    click($('btnBegin'));
+    check('Distance in km goes over as metres', () =>
+      calls.join(';') === 'choose;chooseTarget(distance,2000)' ? calls.join(';') : '!' + calls.join(';'));
+
+    calls.length = 0;
+    click($('pickCasual'));
+    click(kind('Clock'));
+    const before = $('tgtUnit').textContent;
+    click($('tgtUnit'));
+    check('AM/PM flips on a tap', () =>
+      $('tgtUnit').textContent !== before ? before + '→' + $('tgtUnit').textContent : '!stuck');
+    click($('btnBegin'));
+    check('Clock goes over as a future instant within a day', () => {
+      const m = /^choose;chooseTarget\(clock,(\d+)\)$/.exec(calls.join(';'));
+      const dt = m ? +m[1] - Date.now() : NaN;
+      return dt > 0 && dt <= 864e5 ? 'in ' + Math.round(dt / 60000) + ' min' : '!' + calls.join(';');
+    });
+
+    click($('pickCasual'));
+    click($('btnBack'));
+    check('BACK from Target returns to Casual/Guided', () =>
+      shown() === 'step2' ? 'step2' : '!' + shown());
+
+    // The HUD: counting down in the boxes that would count up.
+    w.render({ ...frame(500, 300), target: 'time', targetLeft: 1500, targetTotal: 1800 });
+    check('a timed run shows Remaining', () =>
+      $('elapsedK').textContent === 'Remaining' && $('elapsed').textContent === '25:00'
+        ? 'Remaining 25:00' : '!' + $('elapsedK').textContent + ' ' + $('elapsed').textContent);
+    w.render({ ...frame(500, 300), target: 'distance', targetLeft: 4000, targetTotal: 5000 });
+    check('a distance run shows To go', () =>
+      $('distanceK').textContent === 'To go' && $('elapsedK').textContent === 'Elapsed'
+        ? 'To go ' + $('distance').textContent : '!' + $('distanceK').textContent);
+    w.render({ ...frame(500, 300) });
+    check('a standard run is unchanged', () =>
+      $('elapsedK').textContent === 'Elapsed' && $('distanceK').textContent === 'Distance'
+        ? 'Elapsed / Distance' : '!' + $('elapsedK').textContent + '/' + $('distanceK').textContent);
+    w.Stride = real;
+  }
+
+  /* ---- HIIT (hiit, Dec 2026) ----------------------------------------------
+     The fourth pick on the welcome screen: a list of everybody's workouts,
+     an editor built entirely from the treadmill's own controls, and a HUD
+     hero that counts the phase down. A recording bridge again, with the
+     console set to miles so the editor's unit is the one the owner walks in. */
+  {
+    const real = w.Stride, calls = [];
+    const MPH = 1.609344;
+    let saved = null;
+    const list = [
+      { id: 'preset-beginner', name: 'Beginner', preset: 'beginner', totalSec: 1260, items: [
+        { type: 'phase', name: 'Warm-up', sec: 300, kph: 5.23, grade: 0 },
+        { type: 'group', name: 'Intervals', rounds: 6, phases: [
+          { type: 'phase', name: 'Jog', sec: 30, kph: 8.047, grade: 0 },
+          { type: 'phase', name: 'Walk', sec: 90, kph: 4.426, grade: 0 }] }] },
+      { id: 'w1', name: 'Mine', preset: null, totalSec: 60, items: [
+        { type: 'phase', name: '', sec: 60, kph: 6, grade: 2 }] }
+    ];
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (k === 'hrZones') return () => '{"floors":[60,119,131,143,154,166]}';
+      if (k === 'settingsJson') return () => '{"units":"mi"}';
+      if (k === 'boardLimits') return () => '{"minKph":1.6,"maxKph":19,"minGrade":-3,"maxGrade":12}';
+      if (k === 'hiitList') return () => JSON.stringify(list);
+      if (k === 'hiitSave') return json => {
+        saved = JSON.parse(json);
+        return JSON.stringify({ ok: true, id: 'w2', workouts: list.concat([Object.assign({}, saved, { id: 'w2' })]) });
+      };
+      if (k === 'chooseHiit' || k === 'choose')
+        return (...a) => calls.push(k + (a.length ? '(' + a.join(',') + ')' : ''));
+      return real[k];
+    }});
+    const $ = id => w.document.getElementById(id);
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    const press = el => { el.dispatchEvent(new w.MouseEvent('mousedown')); el.dispatchEvent(new w.MouseEvent('mouseup')); };
+    const shown = () => ['step1','step2','step3','step4','step5','step6']
+      .filter(id => $(id).classList.contains('on')).join(',');
+    const rows = () => Array.prototype.filter.call($('hiitList').children, r => r.dataset.id);
+    const edNames = () => Array.prototype.map.call(
+      $('hedList').querySelectorAll('.pn'), e => e.textContent).join('|');
+
+    click($('pickHiit'));
+    check('HIIT opens its list instead of starting the belt', () =>
+      shown() === 'step6' && !calls.length && $('btnBegin').style.display === 'block'
+        ? 'step6, BEGIN shown, nothing sent' : '!' + shown() + ' calls=' + calls);
+    check('the list shows every workout, presets first, in miles', () => {
+      const r = rows();
+      const hs = r[0] && r[0].querySelector('.hs').textContent;
+      return r.length === 2 && /17:00/.test(hs) && /2\.75–5\.0 mph/.test(hs)
+        ? hs : '!' + r.length + ' rows, ' + hs;
+    });
+    check('a preset offers RESTORE and a workout of your own DELETE', () => {
+      const r = rows();
+      const t = r.map(x => x.querySelector('.del').textContent).join(' / ');
+      return t === 'HOLD: RESTORE / HOLD: DELETE' ? t : '!' + t;
+    });
+    click($('btnBegin'));
+    check('BEGIN starts the first one by default', () =>
+      calls.join(';') === 'chooseHiit(preset-beginner)' ? calls.join(';') : '!' + calls.join(';'));
+    calls.length = 0;
+    click(rows()[1]);
+    click($('btnBegin'));
+    check('tapping a row picks it', () =>
+      calls.join(';') === 'chooseHiit(w1)' ? calls.join(';') : '!' + calls.join(';'));
+
+    // A new workout, built the way it would be on the treadmill.
+    click($('hiitNew'));
+    check('+ NEW opens the editor with a phase ready to set', () =>
+      $('hiitEd').classList.contains('on') && $('hph').classList.contains('on') &&
+      $('hphSpd').textContent === '3.0mph' ? 'editor and phase sheet, 3.0 mph' : '!' + $('hphSpd').textContent);
+    click($('hphOk'));
+    click($('hedAdd'));
+    press($('hphSpdUp'));
+    click(Array.prototype.find.call($('hphChips').children, b => b.textContent === 'Sprint'));
+    click($('hphOk'));
+    click($('hedAdd'));
+    click(Array.prototype.find.call($('hphChips').children, b => b.textContent === 'Walk'));
+    click($('hphOk'));
+    check('phases without a name are numbered', () =>
+      edNames() === 'Phase 1|Sprint|Walk' ? edNames() : '!' + edNames());
+    const rowOf = name => Array.prototype.find.call($('hedList').querySelectorAll('.hrw'),
+      r => r.querySelector('.pn').textContent === name);
+    click(Array.prototype.find.call(rowOf('Walk').querySelectorAll('.hsm'), b => b.textContent === '↑'));
+    check('↑ moves a phase up one', () =>
+      edNames() === 'Phase 1|Walk|Sprint' ? edNames() : '!' + edNames());
+    // Drag the grip: every rect is 0–100 in jsdom, so y=10 is "above the first row".
+    rowOf('Sprint').querySelector('.hgrip').dispatchEvent(new w.MouseEvent('mousedown', { clientY: 300, bubbles: true }));
+    w.document.dispatchEvent(new w.MouseEvent('mousemove', { clientY: 10 }));
+    w.document.dispatchEvent(new w.MouseEvent('mouseup', {}));
+    check('dragging the grip reorders', () =>
+      // The unnamed phase is now second, and its label says so.
+      edNames() === 'Sprint|Phase 2|Walk' ? edNames() : '!' + edNames());
+
+    click($('hedSelect'));
+    click(rowOf('Phase 2'));
+    click(rowOf('Walk'));
+    check('SELECT ticks phases and says how many', () =>
+      $('hedSelect').textContent === 'GROUP 2' ? 'GROUP 2' : '!' + $('hedSelect').textContent);
+    click($('hedSelect'));
+    const card = $('hedList').querySelector('.hgrp');
+    check('GROUP wraps them in a group of one round', () =>
+      card && card.querySelectorAll('.hrw').length === 2 && card.querySelector('.gr').textContent === '1' &&
+      card.querySelector('.gname').textContent === 'Group 1' ? 'Group 1 × 1' : '!' + (card && card.textContent));
+    const plus = Array.prototype.filter.call(card.querySelectorAll('.hgh .hsm'), b => b.textContent === '+')[0];
+    press(plus); press(plus);
+    check('Rounds steps up, and the total follows', () =>
+      card.querySelector('.gr').textContent === '3' && $('hedTotal').textContent === '7:00'
+        ? '× 3, total ' + $('hedTotal').textContent : '!' + card.querySelector('.gr').textContent + ' ' + $('hedTotal').textContent);
+
+    // Naming it on the panel's own keyboard.
+    click($('hedSave'));
+    check('SAVE without a name asks for one instead', () =>
+      !saved && $('hkb').classList.contains('on') ? $('hedMsg').textContent : '!saved without a name');
+    'Hills'.split('').forEach(c => {
+      const b = $('hkb').querySelector('button[data-ch="' + c.toLowerCase() + '"]');
+      click(b);
+    });
+    click($('hkbOk'));
+    check('the keyboard types, with a capital first', () =>
+      $('hedName').textContent === 'Hills' ? 'Hills' : '!' + $('hedName').textContent);
+    click(card.querySelector('.gname'));
+    'hi'.split('').forEach(c => click($('hkb').querySelector('button[data-ch="' + c + '"]')));
+    click($('hkbOk'));
+    click($('hedSave'));
+    check('SAVE sends the structure, in km/h, with names where given', () => {
+      if (!saved) return '!nothing saved';
+      const it = saved.items;
+      const ok = saved.name === 'Hills' && it.length === 2 &&
+        it[0].type === 'phase' && it[0].name === 'Sprint' && Math.abs(it[0].kph - 3.1 * MPH) < 0.002 &&
+        it[1].type === 'group' && it[1].rounds === 3 && it[1].name === 'Hi' &&
+        it[1].phases.length === 2 && it[1].phases[0].name === '' &&
+        Math.abs(it[1].phases[0].kph - 3.0 * MPH) < 0.002 && it[1].phases[0].sec === 60;
+      return ok ? 'Sprint 4.989 km/h, then Hi × 3' : '!' + JSON.stringify(saved);
+    });
+    check('and the editor closes onto the list with it picked', () =>
+      !$('hiitEd').classList.contains('on') && shown() === 'step6' ? 'list' : '!still open');
+
+    // The HUD hero.
+    w.plan({ name: 'Beginner', hiit: true, steps: [
+      { start: 0, end: 300, incline: 0, label: 'Warm-up', kph: 5.23 },
+      { start: 300, end: 330, incline: 0, label: 'Jog', kph: 8.047 },
+      { start: 330, end: 420, incline: 0, label: 'Walk', kph: 4.426 }] });
+    const hf = {
+      mode: 'running', units: 'mi', speed: 8.0, incline: 0, distance: 900, elapsed: 312,
+      hiit: true, plan: 'Beginner', segment: 2, segments: 3, segmentLabel: 'Jog', segmentLeft: 18,
+      planTotalSec: 420, planElapsed: 312, phaseKph: 8.047, nextLabel: 'Walk', nextKph: 4.426,
+      nextIncline: 0, groupName: 'Intervals', round: 1, rounds: 6, groupLeft: 708,
+      targetSpeed: 8.0, targetIncline: 0, fan: 0, dmk: false,
+      zoneFloors: [60, 119, 131, 143, 154, 166], pulse: 140, zone: 2
+    };
+    w.render(hf);
+    check('the HIIT hero takes the place of the path', () =>
+      $('hiitHero').classList.contains('on') && $('path').style.display === 'none' ? 'hero on, path off' : '!');
+    check('the phase counts down, with its speed', () =>
+      $('hhClock').textContent === '0:18' && $('hhNow').textContent === '5.0 mph · 0.0%'
+        ? $('hhClock').textContent + ', ' + $('hhNow').textContent : '!' + $('hhClock').textContent + ' ' + $('hhNow').textContent);
+    check('the whole workout counts down too', () =>
+      $('elapsedK').textContent === 'Remaining' && $('elapsed').textContent === '1:48' &&
+      /1:48 left of 7:00/.test($('hhMeta').textContent) ? $('hhMeta').textContent : '!' + $('hhMeta').textContent);
+    check('inside a group, the rounds count down', () =>
+      $('hhGroup').textContent === 'Intervals · round 1 of 6 · 5 left · 11:48' ? $('hhGroup').textContent : '!' + $('hhGroup').textContent);
+    check('what comes next, in the console unit', () =>
+      $('hhNext').textContent === 'NEXTWalk · 2.8 mph · 0.0%' && !$('hhNext').classList.contains('soon')
+        ? $('hhNext').textContent : '!' + $('hhNext').textContent);
+    check('no zone control and no cool-down on HIIT', () =>
+      $('btnZone').style.display === 'none' && $('btnStop').textContent === 'END' ? 'ZONE hidden, END' : '!');
+    w.render(Object.assign({}, hf, { segment: 3, segmentLabel: 'Walk', segmentLeft: 4, nextLabel: '',
+      nextKph: 0, groupName: '', round: 0, rounds: 0, groupLeft: 0 }));
+    check('the last phase says finish, lit in the last seconds', () =>
+      $('hhNext').textContent === 'NEXTfinish' && $('hhNext').classList.contains('soon') && $('hhGroup').textContent === ''
+        ? 'finish, lit, no group line' : '!' + $('hhNext').textContent);
+    w.render(Object.assign({}, hf, { hiit: false, segments: 0, segment: 0 }));
+    check('an ordinary walk gets its button and its clock back', () =>
+      $('btnStop').textContent === 'COOL DOWN' && $('elapsedK').textContent === 'Elapsed' &&
+      !$('hiitHero').classList.contains('on') ? 'COOL DOWN, Elapsed' : '!');
+    click($('btnBack'));
+    w.Stride = real;
+  }
+
+  /* ---- the summary's heart view (phase 5, 11 Dec 2026) --------------------
+     The summary is two views in a carousel: the figures, and the heart — the
+     run's pulse with the pace over it, its time in each zone with "below zone
+     1" listed, and the run's own VO2 max. All of it leaves the cool-down out.
+     A bridge with zones and a trace that runs on into a cool-down stands in. */
+  {
+    const real = w.Stride;
+    const $ = id => w.document.getElementById(id);
+    // 30 min run, then 5 min of cool-down the summary must not show.
+    const tr = [];
+    for (let t = 0; t <= 2100; t += 10)
+      tr.push([t, t < 60 ? 0 : t <= 1800 ? 150 + Math.round(t / 100) : 120, t <= 1800 ? 11.0 : 4.0]);
+    let resting = 60;
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (k === 'hrZones') return () => JSON.stringify({ floors: [60,120,132,144,156,168], resting: resting });
+      if (k === 'hrTrace') return () => JSON.stringify({ bucket: 10, samples: tr });
+      return real && real[k];
+    }});
+    const run = { elapsed:1800, distance:5021, calories:342, climbM:0, avgSpeed:10.0,
+                  maxSpeed:11.0, avgIncline:0, maxIncline:0, avgPulse:158, maxPulse:168,
+                  zoneSecs:[95, 0, 120, 300, 1225, 0], vo2max:48.4 };
+    const sum = run2 => ({ mode:'summary', units:'km', workout:'workout', who:'Sam',
+                           elapsed:2100, distance:5400, calories:372, avgPulse:150, run: run2 });
+    w.render({ mode:'welcome' });
+    w.render(sum(run));
+    check('a run with a pulse gets the carousel, opening on the figures', () =>
+      $('sumDots').classList.contains('on') && $('sumPageMain').style.visibility === 'visible' &&
+      $('sumPageHeart').style.visibility === 'hidden' ? 'dots on, figures first' : '!');
+    const h = w.renderHeart(run);
+    check('the graph ends where the cool-down began', () =>
+      h.graph && h.graph.span === 1800 && h.graph.pace.drawn > 0 && h.graph.pace.hi < 12
+        ? 'span ' + h.graph.span + ', pace ' + h.graph.pace.lo.toFixed(1) + '–' + h.graph.pace.hi.toFixed(1)
+        : '!' + JSON.stringify(h.graph && { span: h.graph.span, pace: h.graph.pace }));
+    check('time in zone lists below zone 1, in m:ss, and adds up', () => {
+      const rows = Array.prototype.map.call($('hvZones').children, r => r.textContent);
+      return rows.length === 4 && /^Below zone 1.*1:35 · 5%$/.test(rows[0]) &&
+             /^Zone 4Anaerobic20:25 · 70%$/.test(rows[3]) && h.total === 1740
+        ? rows.join(' | ') : '!' + rows.join(' | ') + ' total ' + h.total;
+    });
+    check('the stacked bar has one block per row', () =>
+      $('hvBar').children.length === 4 ? '4 blocks' : '!' + $('hvBar').children.length);
+    check('the run\'s VO2 max, as an estimate', () =>
+      $('hvVo2').textContent === '≈ 48ml/kg/min' && $('hvVo2Note').textContent === 'estimate from this run'
+        ? $('hvVo2').textContent + ' (' + $('hvVo2Note').textContent + ')' : '!' + $('hvVo2').textContent);
+    check('bpm at each zone floor and speed in the console unit', () => {
+      const labs = Array.prototype.map.call($('hvLabels').children, d => d.className + ':' + d.textContent);
+      return labs.indexOf('lab bpm:156') >= 0 && labs.indexOf('lab kph unit:km/h') >= 0 &&
+             labs.indexOf('lab t:0') >= 0 && labs.indexOf('lab t:30 min') >= 0 ? labs.length + ' labels' : '!' + labs.join(' ');
+    });
+    w.sumGo(-1);
+    check('the next view slides in, and the dots follow', () =>
+      $('sumPageHeart').style.visibility === 'visible' &&
+      $('sumPageHeart').style.transform === 'translateX(0px)' &&
+      $('sumPageMain').style.transform === 'translateX(1280px)' &&
+      $('sumDots').children[1].classList.contains('on') ? 'heart in from the left' : '!' + $('sumPageMain').style.transform);
+    w.sumGo(1);
+    check('and back again the other way', () =>
+      $('sumPageMain').style.transform === 'translateX(0px)' &&
+      $('sumPageHeart').style.transform === 'translateX(-1280px)' ? 'figures in from the right' : '!');
+    check('DONE is outside the carousel', () =>
+      !$('btnDone').closest('.sumpage') ? 'fixed' : '!inside a page');
+    const noVo2 = Object.assign({}, run, { vo2max: 0 });
+    w.renderHeart(noVo2);
+    check('no estimate says what it needs', () =>
+      $('hvVo2').textContent === '—' && /zone 2/.test($('hvVo2Note').textContent)
+        ? $('hvVo2Note').textContent : '!' + $('hvVo2Note').textContent);
+    resting = 0;
+    w.renderHeart(noVo2);
+    check('and without a resting rate says that instead', () =>
+      /resting heart rate/.test($('hvVo2Note').textContent) ? $('hvVo2Note').textContent : '!' + $('hvVo2Note').textContent);
+    resting = 60;
+    w.render({ mode:'welcome' });
+    w.render(sum(Object.assign({}, run, { avgPulse: 0, maxPulse: 0, zoneSecs: [], vo2max: 0 })));
+    w.sumGo(-1);
+    check('no pulse, no carousel: the figures stand alone', () =>
+      !$('sumDots').classList.contains('on') && $('sumPageHeart').style.visibility === 'hidden'
+        ? 'figures only' : '!');
+    check('zone rows leave out zone 0 without the option', () => {
+      const a = w.STRIDE.zoneRows([95, 0, 120, 300, 1225, 0]);
+      const b = w.STRIDE.zoneRows([95, 0, 120, 300, 1225, 0], { zero: true });
+      return a.length === 3 && a[0].zone === 2 && b.length === 4 && b[0].name === 'Resting'
+        ? 'without 3, with 4' : '!' + a.length + '/' + b.length;
+    });
+    w.render({ mode:'welcome' });
+    w.Stride = real;
+  }
 
   if (errors.length) { console.log('\nUNCAUGHT:'); errors.forEach(e=>console.log('  '+e)); }
   console.log(fails.length || errors.length ? '\nFAILURES: ' + (fails.join(', ') || '(uncaught errors)') : '\nall checks passed');

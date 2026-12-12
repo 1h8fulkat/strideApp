@@ -3,18 +3,11 @@
    ---------------------------------------------------------------------------
    One document, injected into whichever UI is up.
 
-   **Why this is not five settings screens.** The five interfaces each own their
-   whole DOM and CSS and are meant to look nothing like each other, and the
-   Interface picker already lived in all five — five copies of one list, which
-   was survivable. Nine sections of real configuration is not: the copy nobody
-   opens is the copy that silently stops matching the store.
-
-   **Why it brings its own look rather than inheriting.** The five UIs do not
-   share a palette or even variable names — Original is `--bg-0` navy, Ember is
-   `--bg` near-black, Daylight is a *light* theme on `--bg:#eae6dc`. There is no
-   set of tokens to inherit. So this is self-contained and every selector is
-   prefixed `sx-`, which also means it cannot collide with a host document's
-   styles. Settings looking the same everywhere is the same call an OS makes.
+   **Why it brings its own look rather than inheriting.** It was written when
+   the console had several interfaces with no palette in common, so it is
+   self-contained and every selector is prefixed `sx-`, which also means it
+   cannot collide with the host document's styles. It looks the same in the
+   Dark and the Light theme, the same call an OS makes for its settings.
 
    Everything is read from and written to the Kotlin bridge immediately — there
    is no Save button and nothing is held here. A console that loses a setting
@@ -30,6 +23,25 @@
   var poll = null;
 
   function bridge() { return global.Stride; }
+
+  /* The zone arithmetic lives in stride-core.js, which every interface loads
+     before this one — see the block above ZONES there for why the page has a
+     copy at all. Reached through a helper rather than destructured at load
+     time so that a core that failed to parse produces a settings screen with
+     no zone preview, rather than no settings screen. */
+  function core() { return global.STRIDE || {}; }
+  /* `override` is the walker's own measured maximum, 0 for "use the formula".
+     Optional on both of these so the callers that do not have a person in
+     hand still read as they did. */
+  function maxPulse(age, override) {
+    return core().maxPulse ? core().maxPulse(age, override || 0) : 0;
+  }
+  function zoneFloors(p) {
+    return core().zoneFloorsFor
+      ? core().zoneFloorsFor(p.age || 0, p.resting_hr || 0, p.max_hr || 0) : [];
+  }
+  var ZONE_COLOURS = (core().ZONES || []).map(function (z) { return z.colour; });
+  var ZONE_NAMES = (core().ZONES || []).map(function (z) { return z.name; });
   function has(fn) { try { return typeof bridge()[fn] === 'function'; } catch (e) { return false; } }
 
   function load() {
@@ -45,8 +57,24 @@
   /* ---- styles ------------------------------------------------------------ */
   var CSS = [
     ':host{all:initial}',
+    /* The palette, as variables so the Light theme can restate it: the same
+       values as hud.html's `:root` and `html.light`. Set on .sx-root, not
+       :root, because on Chromium 51 there is no shadow root and these would
+       otherwise be the page's. */
+    '.sx-root{--sx-bg:#050b1f;--sx-ink:#eaf0ff;--sx-dim:#7f92c4;--sx-faint:#44548a;',
+    '  --sx-accent:#39e0ff;--sx-warm:#ff9d3c;--sx-good:#5dff9b;--sx-alert:#ff5c7a;',
+    '  --sx-line:#1e3068;--sx-warn-ink:#ffc4cf;--sx-kb:#081127;',
+    '  --sx-accent-rgb:57,224,255;--sx-panel-rgb:22,37,90;--sx-bg-rgb:5,11,31;--sx-line-rgb:30,48,104;',
+    '  --sx-glow-rgb:28,58,140;--sx-bg1-rgb:10,21,51;--sx-good-rgb:93,255,155;',
+    '  --sx-alert-rgb:255,92,122;--sx-warm-rgb:255,157,60}',
+    '.sx-root.sx-light{--sx-bg:#eef1f6;--sx-ink:#0e1a36;--sx-dim:#4f5f85;--sx-faint:#8693b2;',
+    '  --sx-accent:#0791bd;--sx-warm:#e2760a;--sx-good:#119a52;--sx-alert:#d6304f;',
+    '  --sx-line:#c7d0e2;--sx-warn-ink:#b0213f;--sx-kb:#e3e8f1;',
+    '  --sx-accent-rgb:7,145,189;--sx-panel-rgb:255,255,255;--sx-bg-rgb:255,255,255;--sx-line-rgb:199,208,226;',
+    '  --sx-glow-rgb:190,218,250;--sx-bg1-rgb:238,241,246;--sx-good-rgb:17,154,82;',
+    '  --sx-alert-rgb:214,48,79;--sx-warm-rgb:226,118,10}',
     '.sx-root{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;',
-    '  background:#050b1f;color:#eaf0ff;',
+    '  background:var(--sx-bg);color:var(--sx-ink);',
     '  font-family:"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;',
     '  user-select:none;-webkit-tap-highlight-color:rgba(0,0,0,0)}',
 
@@ -82,86 +110,96 @@
     '  -webkit-tap-highlight-color:rgba(0,0,0,0)}',
     '.sx-root::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;',
     '  background:radial-gradient(ellipse 900px 520px at 50% 44%,',
-    '  rgba(28,58,140,.55) 0%,rgba(10,21,51,.25) 45%,transparent 72%)}',
+    '  rgba(var(--sx-glow-rgb),.55) 0%,rgba(var(--sx-bg1-rgb),.25) 45%,transparent 72%)}',
 
     '.sx-rail{position:relative;z-index:2;flex:none;width:302px;height:100%;',
-    '  border-right:1px solid #1e3068;padding:26px 0 0;display:flex;flex-direction:column}',
+    '  border-right:1px solid var(--sx-line);padding:26px 0 0;display:flex;flex-direction:column}',
     '.sx-title{padding:0 30px 22px;font-size:34px;font-weight:200;letter-spacing:.02em}',
     '.sx-navs{flex:1;overflow:hidden}',
-    '.sx-nav{display:flex;align-items:center;width:100%;height:66px;padding:0 30px;',
-    '  background:none;border:none;color:#7f92c4;font-size:19px;font-weight:300;',
+    /* Geometry stated, for the reason given at .sx-person: the HUD's
+       `button{flex:1;max-width:160px;height:76px;border-radius:30px}` reaches
+       this on Chromium 51. Clamped to 160px the longer names wrapped onto two
+       lines and ran out past the highlight behind them (owner, 11 Dec 2026),
+       so the item now spans the rail, inset 12px, with its own corners. */
+    '.sx-nav{display:flex;align-items:center;flex:none;width:278px;max-width:none;height:62px;',
+    '  margin:0 12px 4px;border-radius:16px;padding:0 18px;white-space:nowrap;',
+    '  background:none;border:none;color:var(--sx-dim);font-size:19px;font-weight:300;',
     '  text-align:left;border-left:3px solid transparent}',
     '.sx-nav .sx-ic{width:26px;height:26px;flex:none;opacity:.75;margin-right:16px}',
-    '.sx-nav.sx-on{color:#eaf0ff;border-left-color:#39e0ff;background:rgba(57,224,255,.09)}',
+    '.sx-nav.sx-on{color:var(--sx-ink);border-left-color:var(--sx-accent);background:rgba(var(--sx-accent-rgb),.09)}',
     '.sx-nav.sx-on .sx-ic{opacity:1}',
-    '.sx-nav.sx-down{background:rgba(57,224,255,.14)}',
+    '.sx-nav.sx-down{background:rgba(var(--sx-accent-rgb),.14)}',
     /* The console has a bottom bezel and a finger needs somewhere to land that
        is not the edge of the glass. */
     '.sx-foot{padding:20px 30px 34px}',
-    '.sx-close{width:100%;height:78px;border-radius:20px;background:rgba(57,224,255,.14);',
-    '  border:2px solid #39e0ff;color:#eaf0ff;font-size:19px;letter-spacing:.16em}',
+    '.sx-close{width:100%;height:78px;border-radius:20px;background:rgba(var(--sx-accent-rgb),.14);',
+    '  border:2px solid var(--sx-accent);color:var(--sx-ink);font-size:19px;letter-spacing:.16em}',
     '.sx-close.sx-down{transform:scale(.98)}',
 
     '.sx-panel{position:relative;z-index:2;flex:1;height:100%;padding:34px 40px 0 44px;overflow:hidden}',
     '.sx-pane{display:none;height:100%;flex-direction:column}',
     '.sx-pane.sx-on{display:flex}',
     '.sx-h{font-size:38px;font-weight:200}',
-    '.sx-sub{margin-top:9px;color:#7f92c4;font-size:17px;font-weight:300;line-height:1.45;max-width:820px}',
+    '.sx-sub{margin-top:9px;color:var(--sx-dim);font-size:17px;font-weight:300;line-height:1.45;max-width:820px}',
     /* padding-bottom, not a spacer: it scrolls with the content, so the last
        row can always be brought clear of the bezel instead of resting under it. */
     '.sx-scroll{margin-top:24px;flex:1;overflow-y:auto;padding-right:14px;padding-bottom:46px;',
     '  -webkit-overflow-scrolling:touch}',
     '.sx-scroll::-webkit-scrollbar{width:8px}',
-    '.sx-scroll::-webkit-scrollbar-thumb{background:#1e3068;border-radius:4px}',
+    '.sx-scroll::-webkit-scrollbar-thumb{background:var(--sx-line);border-radius:4px}',
 
     '.sx-row{display:flex;align-items:center;min-height:84px;padding:16px 0;',
-    '  border-bottom:1px solid rgba(30,48,104,.6)}',
+    '  border-bottom:1px solid rgba(var(--sx-line-rgb),.6)}',
     '.sx-row:last-child{border-bottom:none}',
     '.sx-lbl{flex:1;min-width:0;margin-right:20px}',
     '.sx-n{font-size:20px;font-weight:300}',
-    '.sx-d{margin-top:5px;font-size:14px;color:#44548a;line-height:1.4}',
+    '.sx-d{margin-top:5px;font-size:14px;color:var(--sx-faint);line-height:1.4}',
     '.sx-ctl{flex:none}',
     '.sx-group{margin-top:30px}',
-    '.sx-gh{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:#44548a;padding-bottom:6px}',
+    '.sx-gh{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--sx-faint);padding-bottom:6px}',
 
-    '.sx-sw{width:96px;height:52px;border-radius:26px;background:rgba(30,48,104,.9);',
-    '  border:2px solid #1e3068;position:relative;transition:.16s}',
+    '.sx-sw{width:96px;height:52px;border-radius:26px;background:rgba(var(--sx-line-rgb),.9);',
+    '  border:2px solid var(--sx-line);position:relative;transition:.16s}',
     '.sx-sw i{position:absolute;top:4px;left:4px;width:40px;height:40px;border-radius:50%;',
-    '  background:#44548a;transition:.16s}',
-    '.sx-sw.sx-on{background:rgba(57,224,255,.22);border-color:#39e0ff}',
-    '.sx-sw.sx-on i{left:48px;background:#39e0ff}',
+    '  background:var(--sx-faint);transition:.16s}',
+    '.sx-sw.sx-on{background:rgba(var(--sx-accent-rgb),.22);border-color:var(--sx-accent)}',
+    '.sx-sw.sx-on i{left:48px;background:var(--sx-accent)}',
 
-    '.sx-seg{display:flex;border:2px solid #1e3068;border-radius:16px;overflow:hidden}',
-    '.sx-seg button{height:56px;padding:0 22px;background:none;border:none;color:#7f92c4;',
-    '  font-size:17px;font-weight:300;border-right:1px solid #1e3068}',
+    '.sx-seg{display:flex;border:2px solid var(--sx-line);border-radius:16px;overflow:hidden}',
+    /* Sealed like .sx-nav: the HUD's button rule capped each segment at 160px
+       and rounded it, so "Board only" wrapped and the chosen one was a pill
+       inside the box rather than a filled segment. */
+    '.sx-seg button{flex:none;max-width:none;margin:0;border-radius:0;white-space:nowrap;',
+    '  height:56px;padding:0 22px;background:none;border:none;color:var(--sx-dim);',
+    '  font-size:17px;font-weight:300;border-right:1px solid var(--sx-line)}',
     '.sx-seg button:last-child{border-right:none}',
-    '.sx-seg button.sx-on{background:rgba(57,224,255,.16);color:#eaf0ff}',
+    '.sx-seg button.sx-on{background:rgba(var(--sx-accent-rgb),.16);color:var(--sx-ink)}',
 
     '.sx-step{display:flex;align-items:center}',
     '.sx-step button{margin:0 2px}',
-    '.sx-step button{width:60px;height:56px;border-radius:14px;background:rgba(22,37,90,.5);',
-    '  border:2px solid #1e3068;color:#eaf0ff;font-size:26px;font-weight:200}',
-    '.sx-step button.sx-down{background:rgba(57,224,255,.2)}',
+    '.sx-step button{width:60px;height:56px;border-radius:14px;background:rgba(var(--sx-panel-rgb),.5);',
+    '  border:2px solid var(--sx-line);color:var(--sx-ink);font-size:26px;font-weight:200}',
+    '.sx-step button.sx-down{background:rgba(var(--sx-accent-rgb),.2)}',
     '.sx-step .sx-v{min-width:128px;text-align:center;font-size:24px;font-weight:300}',
-    '.sx-step .sx-v small{font-size:15px;color:#7f92c4;margin-left:5px}',
+    '.sx-step .sx-v small{font-size:15px;color:var(--sx-dim);margin-left:5px}',
 
     '.sx-fld{height:56px;min-width:300px;padding:0 18px;border-radius:14px;',
-    '  background:rgba(5,11,31,.7);border:2px solid #1e3068;color:#eaf0ff;',
+    '  background:rgba(var(--sx-bg-rgb),.7);border:2px solid var(--sx-line);color:var(--sx-ink);',
     '  font-size:18px;font-weight:300;font-family:inherit;user-select:text}',
     '.sx-fld.sx-short{min-width:132px}',
-    '.sx-fld:focus{border-color:#39e0ff}',
+    '.sx-fld:focus{border-color:var(--sx-accent)}',
 
-    '.sx-pill{height:56px;padding:0 26px;border-radius:16px;background:rgba(22,37,90,.5);',
-    '  border:2px solid #1e3068;color:#eaf0ff;font-size:16px;letter-spacing:.1em}',
-    '.sx-pill.sx-down{transform:scale(.98);background:rgba(57,224,255,.2)}',
-    '.sx-pill.sx-go{border-color:#39e0ff;background:rgba(57,224,255,.16)}',
-    '.sx-pill.sx-warn{border-color:#ff5c7a;color:#ffc4cf}',
+    '.sx-pill{height:56px;padding:0 26px;border-radius:16px;background:rgba(var(--sx-panel-rgb),.5);',
+    '  border:2px solid var(--sx-line);color:var(--sx-ink);font-size:16px;letter-spacing:.1em}',
+    '.sx-pill.sx-down{transform:scale(.98);background:rgba(var(--sx-accent-rgb),.2)}',
+    '.sx-pill.sx-go{border-color:var(--sx-accent);background:rgba(var(--sx-accent-rgb),.16)}',
+    '.sx-pill.sx-warn{border-color:var(--sx-alert);color:var(--sx-warn-ink)}',
 
-    '.sx-state{display:inline-flex;align-items:center;font-size:15px;color:#7f92c4}',
-    '.sx-dot{width:10px;height:10px;border-radius:50%;background:#44548a;flex:none;margin-right:9px}',
-    '.sx-dot.sx-ok{background:#5dff9b;box-shadow:0 0 12px rgba(93,255,155,.7)}',
-    '.sx-dot.sx-bad{background:#ff5c7a;box-shadow:0 0 12px rgba(255,92,122,.6)}',
-    '.sx-dot.sx-busy{background:#ff9d3c;animation:sxp 1s infinite}',
+    '.sx-state{display:inline-flex;align-items:center;font-size:15px;color:var(--sx-dim)}',
+    '.sx-dot{width:10px;height:10px;border-radius:50%;background:var(--sx-faint);flex:none;margin-right:9px}',
+    '.sx-dot.sx-ok{background:var(--sx-good);box-shadow:0 0 12px rgba(var(--sx-good-rgb),.7)}',
+    '.sx-dot.sx-bad{background:var(--sx-alert);box-shadow:0 0 12px rgba(var(--sx-alert-rgb),.6)}',
+    '.sx-dot.sx-busy{background:var(--sx-warm);animation:sxp 1s infinite}',
     '@keyframes sxp{0%,100%{opacity:1}50%{opacity:.25}}',
 
     '.sx-people{display:flex;flex-wrap:wrap;margin-top:6px}',
@@ -172,64 +210,95 @@
        Chromium 51. Clamped to 76px the name and the "Coaching - console only"
        line fell out of the bottom of the card and collided with the next
        group's heading, which is what it looked like on the console.
-       Only this rule is sealed, deliberately. The same leak also makes the
-       rail's nav pills 160px wide and rounds them, and that has been the look
-       of this screen since it was written — changing it is a redesign, not a
-       fix. */
+       The rail's items and the Interface cards are sealed the same way
+       (11 Dec 2026); see .sx-nav and .sx-uicard. */
     '  flex:none;max-width:none;height:auto;',
-    '  background:rgba(22,37,90,.4);border:2px solid #1e3068;color:#eaf0ff}',
-    '.sx-person.sx-on{border-color:#39e0ff;background:rgba(57,224,255,.14)}',
+    '  background:rgba(var(--sx-panel-rgb),.4);border:2px solid var(--sx-line);color:var(--sx-ink)}',
+    '.sx-person.sx-on{border-color:var(--sx-accent);background:rgba(var(--sx-accent-rgb),.14)}',
     '.sx-av{width:64px;height:64px;border-radius:50%;margin:0 auto 12px;',
-    '  background:rgba(57,224,255,.14);border:2px solid #1e3068;display:flex;',
-    '  align-items:center;justify-content:center;font-size:25px;font-weight:200;color:#39e0ff}',
+    '  background:rgba(var(--sx-accent-rgb),.14);border:2px solid var(--sx-line);display:flex;',
+    '  align-items:center;justify-content:center;font-size:25px;font-weight:200;color:var(--sx-accent)}',
     '.sx-pn{font-size:20px;font-weight:300}',
-    '.sx-pd{margin-top:5px;font-size:13px;color:#44548a;min-height:17px;line-height:1.35}',
-    '.sx-person.sx-add{border-style:dashed;color:#7f92c4}',
-    '.sx-person.sx-add .sx-av{color:#7f92c4;font-size:32px}',
+    '.sx-pd{margin-top:5px;font-size:13px;color:var(--sx-faint);min-height:17px;line-height:1.35}',
+    '.sx-person.sx-add{border-style:dashed;color:var(--sx-dim)}',
+    '.sx-person.sx-add .sx-av{color:var(--sx-dim);font-size:32px}',
 
     '.sx-dev{display:flex;align-items:center;padding:18px 20px;margin-top:12px;',
-    '  border-radius:18px;background:rgba(22,37,90,.36);border:2px solid #1e3068}',
-    '.sx-dev.sx-on{border-color:#39e0ff;background:rgba(57,224,255,.12)}',
+    '  border-radius:18px;background:rgba(var(--sx-panel-rgb),.36);border:2px solid var(--sx-line)}',
+    '.sx-dev.sx-on{border-color:var(--sx-accent);background:rgba(var(--sx-accent-rgb),.12)}',
     '.sx-dev .sx-dn{flex:1;min-width:0;margin-right:18px}',
     '.sx-dev .sx-pill{margin-left:18px}',
-    '.sx-bpm{font-size:30px;font-weight:200;color:#39e0ff;min-width:104px;text-align:right}',
-    '.sx-bpm small{font-size:13px;color:#7f92c4;margin-left:4px}',
+    '.sx-bpm{font-size:30px;font-weight:200;color:var(--sx-accent);min-width:104px;text-align:right}',
+    '.sx-bpm small{font-size:13px;color:var(--sx-dim);margin-left:4px}',
     '.sx-empty{margin-top:14px;padding:26px;border-radius:18px;text-align:center;',
-    '  border:2px dashed #1e3068;color:#44548a;font-size:16px;line-height:1.5}',
+    '  border:2px dashed var(--sx-line);color:var(--sx-faint);font-size:16px;line-height:1.5}',
 
     '.sx-uis{display:flex;flex-wrap:wrap;margin-top:6px}',
-    '.sx-uicard{width:196px;margin:0 14px 14px 0;padding:13px 13px 18px;border-radius:22px;text-align:center;',
-    '  background:rgba(22,37,90,.4);border:2px solid #1e3068;color:#eaf0ff}',
-    '.sx-uicard.sx-on{border-color:#39e0ff;background:rgba(57,224,255,.14)}',
+    /* Same leak, same fix: clamped to 160x76 the card was smaller than the
+       168x104 sketch inside it, which spilled out over its edges. Bigger now
+       too, so the sketch reads as a picture of the screen. */
+    '.sx-uicard{flex:none;max-width:none;height:auto;width:276px;margin:0 18px 18px 0;padding:16px 16px 20px;border-radius:22px;text-align:center;',
+    '  background:rgba(var(--sx-panel-rgb),.4);border:2px solid var(--sx-line);color:var(--sx-ink)}',
+    '.sx-uicard.sx-on{border-color:var(--sx-accent);background:rgba(var(--sx-accent-rgb),.14)}',
     '.sx-uicard.sx-soon{opacity:.34}',
-    '.sx-uicard svg{display:block;width:168px;height:104px;border-radius:10px;margin:0 auto}',
-    '.sx-un{margin-top:12px;font-size:16px;letter-spacing:.16em;text-transform:uppercase}',
-    '.sx-ub{margin-top:5px;font-size:12px;color:#44548a;line-height:1.35;min-height:32px}',
+    '.sx-uicard svg{display:block;width:240px;height:150px;border-radius:12px;margin:0 auto}',
+    '.sx-un{margin-top:14px;font-size:18px;letter-spacing:.16em;text-transform:uppercase}',
+    '.sx-ub{margin-top:6px;font-size:14px;color:var(--sx-faint);line-height:1.4;min-height:40px}',
 
     '.sx-kb{position:absolute;left:0;right:0;bottom:0;z-index:20;display:none;',
-    '  background:#081127;border-top:2px solid #1e3068;padding:16px 20px 20px}',
+    '  background:var(--sx-kb);border-top:2px solid var(--sx-line);padding:16px 20px 20px}',
     '.sx-kb.sx-on{display:block}',
     '.sx-kb-peek{display:flex;align-items:center;margin:0 6px 14px;height:58px;',
-    '  border-radius:14px;background:rgba(5,11,31,.8);border:2px solid #39e0ff;',
+    '  border-radius:14px;background:rgba(var(--sx-bg-rgb),.8);border:2px solid var(--sx-accent);',
     '  padding:0 18px;overflow:hidden}',
-    '.sx-kb-peek .sx-kb-lbl{font-size:14px;color:#44548a;flex:none;margin-right:14px;',
+    '.sx-kb-peek .sx-kb-lbl{font-size:14px;color:var(--sx-faint);flex:none;margin-right:14px;',
     '  text-transform:uppercase;letter-spacing:.14em}',
-    '.sx-kb-peek .sx-kb-val{font-size:22px;font-weight:300;color:#eaf0ff;',
+    '.sx-kb-peek .sx-kb-val{font-size:22px;font-weight:300;color:var(--sx-ink);',
     '  white-space:nowrap;overflow:hidden}',
-    '.sx-kb-peek .sx-kb-car{color:#39e0ff;font-weight:200}',
+    '.sx-kb-peek .sx-kb-car{color:var(--sx-accent);font-weight:200}',
     '.sx-kb-row{display:flex;justify-content:center;margin-bottom:8px}',
     '.sx-kb-row button{height:62px;min-width:62px;margin:0 4px;border-radius:12px;',
-    '  background:rgba(22,37,90,.75);border:1px solid #1e3068;color:#eaf0ff;',
+    '  background:rgba(var(--sx-panel-rgb),.75);border:1px solid var(--sx-line);color:var(--sx-ink);',
     '  font-size:22px;font-weight:300}',
-    '.sx-kb-row button.sx-down{background:rgba(57,224,255,.28)}',
+    '.sx-kb-row button.sx-down{background:rgba(var(--sx-accent-rgb),.28)}',
     '.sx-kb-row button.sx-wide{min-width:150px;font-size:16px;letter-spacing:.1em}',
     '.sx-kb-row button.sx-space{min-width:320px}',
-    '.sx-kb-row button.sx-go{border-color:#39e0ff;background:rgba(57,224,255,.18)}',
+    '.sx-kb-row button.sx-go{border-color:var(--sx-accent);background:rgba(var(--sx-accent-rgb),.18)}',
     '.sx-note{margin-top:20px;padding:18px 20px;border-radius:16px;',
-    '  background:rgba(255,157,60,.09);border-left:3px solid #ff9d3c;',
-    '  font-size:14px;color:#7f92c4;line-height:1.55}',
-    '.sx-ro{font-size:19px;font-weight:300;color:#7f92c4}',
-    '.sx-ro b{color:#eaf0ff;font-weight:300}'
+    '  background:rgba(var(--sx-warm-rgb),.09);border-left:3px solid var(--sx-warm);',
+    '  font-size:14px;color:var(--sx-dim);line-height:1.55}',
+    '.sx-ro{font-size:19px;font-weight:300;color:var(--sx-dim)}',
+    '.sx-ro b{color:var(--sx-ink);font-weight:300}',
+
+    /* ---- the birthday picker ------------------------------------------
+       Three steppers on one line, which only fits because they are narrower
+       than the standard one: the control column of a settings row is 302px
+       short of the pane and a full-width stepper is 248px on its own. The
+       value boxes are sized to their widest content — "Sep" and a four-digit
+       year — rather than to a shared minimum, or the day box wastes the room
+       the year box needs.
+
+       **No flexbox `gap` anywhere in here.** It is Chrome 84 and this console
+       is Chromium 51 — see the header of stride-core.js. It does not fail
+       loudly, it is simply ignored, so a layout built on it comes out with
+       whatever spacing the margins happened to give and looks almost right on
+       the machine while looking exactly right on the desktop it was written
+       on. Margins do the spacing here, which is what the rest of this file
+       already did. */
+    '.sx-bday{display:flex;flex-direction:column;align-items:flex-end}',
+    '.sx-bday-line{display:flex;align-items:center}',
+    '.sx-step-sm button{width:46px;height:50px;border-radius:11px;font-size:24px;margin:0 2px}',
+    '.sx-step-sm .sx-v{min-width:76px;font-size:21px}',
+    '.sx-step-sm .sx-v small{display:block;margin:0;font-size:12px}',
+    /* The derived age and CLEAR share a line under the steppers. CLEAR is
+       hidden rather than disabled when there is nothing to clear — a dead
+       button on a touch screen is a thing people press twice.
+
+       The top margin is on this rather than on .sx-bday as a flex gap, and
+       the row's own left margin keeps the age text off the stepper above it
+       without needing one either. */
+    '.sx-bday-foot{display:flex;align-items:center;margin-top:10px}',
+    '.sx-bday-foot .sx-ro{margin-right:6px}'
   ].join('');
 
   /* ---- tiny DOM helpers -------------------------------------------------- */
@@ -334,37 +403,340 @@
     return s;
   }
 
-  /* Somebody's age, which saves through setPersonAge rather than the global
-     store the ordinary stepper writes to — it belongs to a person, not to the
-     console.
+  /* Days in a month, so 31 February cannot be stepped to. Mirrors
+     HrZones.daysIn — the two are checked against each other by the settings
+     suite in tools/uitest, because a date the page can produce and Kotlin
+     rejects is a birthday that silently does not save. */
+  function daysIn(y, m) {
+    if (m === 2) return (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 29 : 28;
+    return (m === 4 || m === 6 || m === 9 || m === 11) ? 30 : 31;
+  }
 
-     "Not set" is a real value and the one it ships in: stepping below the
-     bottom clears it rather than sticking at a floor, because declining to
-     give a treadmill your age has to stay a supported answer. The first tap
-     up lands mid-range rather than at 13, so nobody has to press + forty
-     times to reach themselves. */
-  function ageStepper(p) {
+  var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun',
+                'Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  /* Somebody's birthday, as three steppers, saving through setPersonBirthday
+     rather than the global store the ordinary stepper writes to — it belongs
+     to a person, not to the console.
+
+     A date and not a number of years. An age typed once is right for at most
+     a year and then wrong for ever, because nothing on a treadmill comes round
+     to increment it; the date is the fact and the age is derived from it every
+     time it is read. See Settings.Person.birthday.
+
+     "Not set" is a real value and the one it ships in: CLEAR puts it back,
+     because declining to give a treadmill your date of birth has to stay a
+     supported answer. An unset picker opens at 1 July of the year that makes
+     somebody forty, so nobody has to step forty years to reach themselves —
+     the same midpoint the migration from the old stored ages uses.
+
+     Three steppers rather than a calendar because this is a 302px rail on a
+     treadmill, operated with one finger by somebody who may be standing on a
+     belt, and a month grid is a precision target. Day clamps when the month
+     changes under it: stepping 31 January to February gives 28, not a date
+     that does not exist. */
+  function birthdayPicker(p, onChange) {
+    var wrap = el('div', 'sx-bday');
+    var now = new Date();
+    var set = /^\d{4}-\d{2}-\d{2}$/.test(p.birthday || '');
+    var y, m, d;
+
+    var reset = function () {
+      if (set) {
+        y = parseInt(p.birthday.slice(0, 4), 10);
+        m = parseInt(p.birthday.slice(5, 7), 10);
+        d = parseInt(p.birthday.slice(8, 10), 10);
+      } else {
+        /* Forty years back, mid-year. Not today's date forty years ago: a
+           birthday that happens to be today makes the age flip the moment the
+           screen is opened on the wrong side of midnight. */
+        y = now.getFullYear() - 40; m = 7; d = 1;
+      }
+    };
+    reset();
+
+    /* The oldest and youngest the formula behind the zones means anything for.
+       Outside it Kotlin clears the birthday rather than storing it, so the
+       picker must not be able to reach there — a stepper that saves nothing is
+       worse than one that stops. See HrZones.AGE_RANGE. */
+    var minYear = now.getFullYear() - 100;
+    var maxYear = now.getFullYear() - 13;
+
+    var commit = function () {
+      var max = daysIn(y, m);
+      if (d > max) d = max;
+      set = true;
+      p.birthday = y + '-' + pad2(m) + '-' + pad2(d);
+      try { S = JSON.parse(bridge().setPersonBirthday(p.name, p.birthday)); } catch (e) {}
+      /* Kotlin is the authority on the derived age, not the page: it has the
+         same calendar and it is what everything else reads. Take the stored
+         person back rather than computing a second answer here. */
+      var stored = null, i;
+      for (i = 0; i < (S.people || []).length; i++) {
+        if (S.people[i].name === p.name) stored = S.people[i];
+      }
+      if (stored) { p.age = stored.age; p.birthday = stored.birthday; }
+      draw();
+      if (onChange) onChange();
+    };
+
+    var unit = function (label, get, bump) {
+      var s = el('div', 'sx-step sx-step-sm');
+      var v = el('div', 'sx-v');
+      v.sxDraw = function () {
+        v.innerHTML = set ? get() + '<small>' + label + '</small>'
+                          : '<small>' + label + '</small>';
+      };
+      s.appendChild(press(el('button', '', '&minus;'), function () { bump(-1); commit(); }));
+      s.appendChild(v);
+      s.appendChild(press(el('button', '', '+'), function () { bump(1); commit(); }));
+      v.sxDraw();
+      return s;
+    };
+
+    var dayU = unit('day', function () { return d; }, function (k) {
+      var max = daysIn(y, m);
+      d = d + k; if (d < 1) d = max; if (d > max) d = 1;
+    });
+    var monU = unit('month', function () { return MONTHS[m - 1]; }, function (k) {
+      m = m + k; if (m < 1) m = 12; if (m > 12) m = 1;
+    });
+    var yearU = unit('year', function () { return y; }, function (k) {
+      y = y + k; if (y < minYear) y = minYear; if (y > maxYear) y = maxYear;
+    });
+
+    var age = el('div', 'sx-ro');
+    var clear = press(el('button', 'sx-pill', 'CLEAR'), function () {
+      set = false;
+      p.birthday = ''; p.age = 0;
+      try { S = JSON.parse(bridge().setPersonBirthday(p.name, '')); } catch (e) {}
+      reset();
+      draw();
+      if (onChange) onChange();
+    });
+
+    function draw() {
+      [dayU, monU, yearU].forEach(function (u) {
+        u.querySelector('.sx-v').sxDraw();
+      });
+      age.innerHTML = set && p.age
+        ? '<b>' + p.age + '</b> years old'
+        : 'not set';
+      clear.style.display = set ? '' : 'none';
+    }
+
+    var line = el('div', 'sx-bday-line');
+    line.appendChild(dayU);
+    line.appendChild(monU);
+    line.appendChild(yearU);
+    wrap.appendChild(line);
+    var foot = el('div', 'sx-bday-foot');
+    foot.appendChild(age);
+    foot.appendChild(clear);
+    wrap.appendChild(foot);
+    draw();
+    return wrap;
+  }
+
+  /* Somebody's resting heart rate. Optional, and the console works without it
+     — it is the difference between Karvonen zones and plain percent-of-max,
+     not between having zones and not.
+
+     CLEAR rather than stepping off the bottom. "Not set" has to stay reachable,
+     because a resting rate nobody has measured must not be guessed at — a
+     wrong one moves every zone boundary at once and does it silently — but the
+     floor is 30 and the value lands at 60, so unsetting it by stepping was
+     thirty-one presses on a treadmill. The birthday next to it already had a
+     CLEAR and this did not, which is also just inconsistent.
+
+     The first tap up lands at 60, the middle of the range rather than its
+     floor, for the same reason the birthday opens at forty years back. */
+  function rhrStepper(p, onChange) {
+    var wrap = el('div', 'sx-bday');
     var s = el('div', 'sx-step');
     var v = el('div', 'sx-v');
-    var value = p.age || 0;
+    var value = p.resting_hr || 0;
+
+    var clear = press(el('button', 'sx-pill', 'CLEAR'), function () {
+      value = 0;
+      commit();
+    });
+
     var draw = function () {
-      v.innerHTML = value >= 13
-        ? value + '<small>years</small>' : '<small>not set</small>';
+      v.innerHTML = value >= 30
+        ? value + '<small>bpm</small>' : '<small>not set</small>';
+      clear.style.display = value >= 30 ? '' : 'none';
     };
-    var bump = function (d) {
-      if (value < 13) value = d > 0 ? 40 : 0;
-      else value = value + d;
-      if (value > 100) value = 100;
-      if (value < 13) value = 0;
+
+    function commit() {
       draw();
-      try { S = JSON.parse(bridge().setPersonAge(p.name, value)); } catch (e) {}
-      p.age = value;
+      try { S = JSON.parse(bridge().setPersonRhr(p.name, value)); } catch (e) {}
+      p.resting_hr = value;
+      if (onChange) onChange();
+    }
+
+    var bump = function (k) {
+      if (value < 30) value = k > 0 ? 60 : 0;
+      else value = value + k;
+      if (value > 100) value = 100;
+      // Stepping off the bottom still clears, so the two ways out agree.
+      if (value < 30) value = 0;
+      commit();
     };
+
     s.appendChild(press(el('button', '', '&minus;'), function () { bump(-1); }));
     s.appendChild(v);
     s.appendChild(press(el('button', '', '+'), function () { bump(1); }));
+    wrap.appendChild(s);
+    var foot = el('div', 'sx-bday-foot');
+    foot.appendChild(clear);
+    wrap.appendChild(foot);
     draw();
-    return s;
+    return wrap;
+  }
+
+  /* Somebody's own maximum heart rate, overriding the formula.
+
+     Tanaka is a regression over a population and the spread around it is
+     ±10-12 bpm, which is most of a zone — so anybody who has watched their own
+     ceiling on a watch or in a test has better information than their birthday
+     gives. It matters more here than it would on a percent-of-max console,
+     because these boundaries are Karvonen: every one of them is a share of
+     `max − resting`, so a few beats on the maximum moves the whole ladder.
+
+     Same shape as the resting rate beside it — stepper, CLEAR, and "not set"
+     reachable — for the same reasons, and because two controls that do the
+     same kind of thing should not work differently. The first tap up lands on
+     whatever the formula currently says rather than on the floor of the range:
+     somebody opening this is adjusting an estimate, not entering a number from
+     nothing, and 120 is ninety presses away from anywhere useful. */
+  /* The fastest zone targeting may take this person's belt. Stored in km/h,
+     shown and stepped in the walker's own unit on a native ladder (whole and
+     half km/h, or half mph) for the reason the Treadmill speeds give: a
+     converted ladder never lands on the number somebody wants. 0 is "the
+     board's own maximum", shown as such, and CLEAR puts it back. The first
+     press starts from a brisk run rather than the floor of the range.
+
+     The console refuses the change while the belt moves; the value is read
+     back from what it returns, so a refused press visibly does nothing. */
+  function maxAutoStepper(p) {
+    var wrap = el('div', 'sx-bday');
+    var st = el('div', 'sx-step');
+    var v = el('div', 'sx-v');
+    var imperial = S.units === 'mi';
+    var scale = imperial ? 0.621371 : 1;
+    var unit = imperial ? 'mph' : 'km/h';
+    var MIN = imperial ? 2 : 3, MAX = imperial ? 12 : 19, INC = 0.5;
+    var ANCHOR = imperial ? 6 : 10;
+    var value = (p.max_auto_kph || 0) * scale;
+    if (value > 0) value = Math.min(MAX, Math.max(MIN, Math.round(value / INC) * INC));
+
+    var clear = press(el('button', 'sx-pill', 'CLEAR'), function () {
+      value = 0;
+      commit();
+    });
+    var draw = function () {
+      v.innerHTML = value > 0 ? value.toFixed(1) + '<small>' + unit + '</small>'
+                              : '<small>belt max</small>';
+      clear.style.display = value > 0 ? '' : 'none';
+    };
+    function commit() {
+      try { S = JSON.parse(bridge().setPersonMaxAutoKph(p.name, value / scale)); } catch (e) {}
+      var i;
+      for (i = 0; i < (S.people || []).length; i++) {
+        if (S.people[i].name === p.name) p.max_auto_kph = S.people[i].max_auto_kph || 0;
+      }
+      value = (p.max_auto_kph || 0) * scale;
+      if (value > 0) value = Math.round(value / INC) * INC;
+      draw();
+    }
+    var bump = function (k) {
+      if (value <= 0) value = ANCHOR;
+      else value = Math.min(MAX, Math.max(MIN, value + k * INC));
+      value = Math.round(value * 100) / 100;
+      commit();
+    };
+    st.appendChild(press(el('button', '', '&minus;'), function () { bump(-1); }));
+    st.appendChild(v);
+    st.appendChild(press(el('button', '', '+'), function () { bump(1); }));
+    var line = el('div', 'sx-bday-line');
+    line.appendChild(st);
+    clear.style.marginLeft = '18px';
+    line.appendChild(clear);
+    wrap.appendChild(line);
+    draw();
+    return wrap;
+  }
+
+  function maxHrStepper(p, onChange) {
+    var wrap = el('div', 'sx-bday');
+    var st = el('div', 'sx-step');
+    var v = el('div', 'sx-v');
+    var value = p.max_hr || 0;
+    var formula = core().maxPulse ? core().maxPulse(p.age || 0) : 0;
+    var MIN = core().MAX_MIN || 120, MAX = core().MAX_MAX || 220;
+    /* Where the first press starts from: the formula when there is one, the
+       population middle's maximum when there is not. */
+    var anchor = formula ||
+      (core().maxPulse ? core().maxPulse(core().ASSUMED_AGE || 40) : 180);
+
+    var clear = press(el('button', 'sx-pill', 'CLEAR'), function () {
+      value = 0;
+      commit();
+    });
+
+    var draw = function () {
+      /* "not set" would usually be a lie: there is a maximum whether or not
+         anybody typed one, it is just the formula's. So the unset state shows
+         the number in use and says where it came from — and only says "not
+         set" when there is genuinely no maximum at all, which is somebody
+         with no birthday who has not typed one either. */
+      v.innerHTML = value >= MIN
+        ? value + '<small>bpm</small>'
+        : (formula ? formula + '<small>from age</small>'
+                   : '<small>not set</small>');
+      clear.style.display = value >= MIN ? '' : 'none';
+    };
+
+    function commit() {
+      draw();
+      try { S = JSON.parse(bridge().setPersonMaxHr(p.name, value)); } catch (e) {}
+      p.max_hr = value;
+      if (onChange) onChange();
+    }
+
+    var bump = function (k) {
+      if (value < MIN) {
+        /* First press starts from the estimate being corrected and moves it —
+           not from the floor of the range, which is ninety presses from
+           anywhere useful, and not from the estimate unchanged, because a
+           press of − that does not decrease anything reads as a dead button.
+
+           With no birthday there is no estimate to correct, and this is then
+           the only way the walker gets zones at all. Anchoring on the assumed
+           age's maximum rather than on 120 means they are adjusting a
+           plausible number rather than climbing out of a hole. */
+        value = anchor + k;
+      } else {
+        value = value + k;
+      }
+      if (value > MAX) value = MAX;
+      // Stepping off the bottom clears, so the two ways out agree.
+      if (value < MIN) value = 0;
+      commit();
+    };
+
+    st.appendChild(press(el('button', '', '&minus;'), function () { bump(-1); }));
+    st.appendChild(v);
+    st.appendChild(press(el('button', '', '+'), function () { bump(1); }));
+    wrap.appendChild(st);
+    var foot = el('div', 'sx-bday-foot');
+    foot.appendChild(clear);
+    wrap.appendChild(foot);
+    draw();
+    return wrap;
   }
 
   /* Escaping, for the handful of strings here that come from outside the
@@ -686,13 +1058,119 @@
           try { S = JSON.parse(bridge().setPersonFlag(p.name, 'coached', on)); } catch (e) {}
           p.coached = on; drawPeople();
         })));
-      detail.appendChild(row('Age',
-        'Only used for heart-rate zones. With it the coach can tell "taking it ' +
-        'easy" from "working hard"; without it, it can still tell "harder than ' +
-        'earlier in this walk" and says so. Leaving it unset costs the first of ' +
-        'those and nothing else — the estimate behind it is rough anyway, so ' +
-        'the coach talks in words rather than numbers either way.',
-        ageStepper(p)));
+      /* Redrawn whenever either of the two below changes, because the
+         sentence under "Zones" is about both of them together. */
+      var zoneNote = el('div', 'sx-ro');
+      var drawZones = function () {
+        var floors = zoneFloors(p);
+        if (!floors.length) {
+          zoneNote.innerHTML = 'No birthday, so no zones. ' +
+            'The coach still measures effort against this walk\'s own average.';
+          return;
+        }
+        var bits = [], i;
+        for (i = 1; i < floors.length; i++) {
+          var top = i < floors.length - 1 ? (floors[i + 1] - 1)
+                                          : maxPulse(p.age, p.max_hr);
+          bits.push('<span style="color:' + ZONE_COLOURS[i] + '">&#9632;</span> ' +
+            ZONE_NAMES[i] + ' <b>' + floors[i] + '&ndash;' + top + '</b>');
+        }
+        var mx = maxPulse(p.age, p.max_hr);
+        zoneNote.innerHTML =
+          (p.resting_hr ? 'Karvonen, on a reserve of ' + (mx - p.resting_hr) + ' bpm.'
+                        : 'Percent of maximum. Add a resting rate for Karvonen.') +
+          ' Maximum <b>' + mx + '</b>' +
+          (p.max_hr ? ', yours.' : ', from your age.') +
+          '<br>' + bits.join('<br>');
+      };
+
+      detail.appendChild(row('Date of birth',
+        'Only used for heart-rate zones, and it is a date rather than an age ' +
+        'because an age is right for a year and then wrong for ever. With it ' +
+        'the coach can tell "taking it easy" from "working hard", and a walk ' +
+        'can be steered to hold a zone. Without it the coach still tells ' +
+        '"harder than earlier in this walk" and says so.',
+        birthdayPicker(p, function () { drawZones(); drawPeople(); })));
+
+      detail.appendChild(row('Resting heart rate',
+        'Optional, and everything works without it. Measured lying still ' +
+        'before getting up in the morning — not sitting down after a walk. ' +
+        'With it the zones are built on your heart-rate reserve rather than ' +
+        'on a flat share of maximum, which moves them to where the effort ' +
+        'they name actually is, and the summary can estimate a VO2 max.',
+        rhrStepper(p, function () { drawZones(); })));
+
+      detail.appendChild(row('Maximum heart rate',
+        'Worked out from your age unless you change it. The formula is a ' +
+        'population average and real people sit ten to twelve beats either ' +
+        'side of it, so if a watch or a test has told you your own number, ' +
+        'that one is better. It moves every zone boundary, because each one ' +
+        'is a share of the gap between this and your resting rate.',
+        /* drawZones only — *not* drawPeople. Rebuilding the people list
+           replaces this stepper's own buttons mid-press, and on the console
+           three taps on − registered as one: the second and third landed on
+           DOM that had just been thrown away. The birthday picker does call
+           drawPeople, because an age is printed on the cards; a maximum is
+           not. Same reason the resting rate beside it does not. */
+        maxHrStepper(p, function () { drawZones(); })));
+
+      detail.appendChild(row('Zones', 'What the three above work out to.', zoneNote));
+      drawZones();
+
+      /* The heart model is learned, not typed: there is nothing to set here,
+         only something to see and, if it has learned the wrong person — a
+         borrowed strap, a walk on somebody else's profile — throw away. The
+         console refuses the reset while the belt moves, and says nothing
+         back; the count simply does not change, which is the same quiet
+         refusal the maximum stepper gives. */
+      var modelWrap = el('div', 'sx-bday');
+      var modelLine = el('div', 'sx-bday-line');
+      var modelNote = el('div', 'sx-ro');
+      var modelReset = press(el('button', 'sx-pill sx-warn', 'RESET'), function () {
+        try { S = JSON.parse(bridge().resetPersonHrModel(p.name)); } catch (e) {}
+        var i;
+        for (i = 0; i < (S.people || []).length; i++) {
+          if (S.people[i].name === p.name) {
+            p.hr_model_walks = S.people[i].hr_model_walks || 0;
+            p.hr_model_run_walks = S.people[i].hr_model_run_walks || 0;
+            p.hr_model_grade_walks = S.people[i].hr_model_grade_walks || 0;
+          }
+        }
+        drawModel();
+      });
+      modelReset.style.marginLeft = '18px';
+      var drawModel = function () {
+        var n = p.hr_model_walks || 0;
+        var r = p.hr_model_run_walks || 0;
+        var h = p.hr_model_grade_walks || 0;
+        var bits = [];
+        if (r > 0) bits.push(r + ' running');
+        if (h > 0) bits.push(h + ' with hills');
+        modelNote.innerHTML = n > 0
+          ? 'Learned from <b>' + n + '</b> walk' + (n === 1 ? '' : 's') +
+            (bits.length ? ' (' + bits.join(', ') + ')' : '')
+          : (h > 0 ? 'Hills learned from <b>' + h + '</b> walk' + (h === 1 ? '' : 's') +
+             '; pace not learned yet' : 'Not learned yet');
+        modelReset.style.display = (n > 0 || h > 0) ? '' : 'none';
+      };
+      modelLine.appendChild(modelNote);
+      modelLine.appendChild(modelReset);
+      modelWrap.appendChild(modelLine);
+      drawModel();
+      detail.appendChild(row('Heart-rate model',
+        'How quickly your pulse answers a change of pace, and by how much. ' +
+        'Learned from your own walks — any walk with a few changes of speed ' +
+        'and a strap on — and kept on this console only, separately for ' +
+        'walking and running. Routes walked at one pace teach the hills ' +
+        'only. Zone targeting ' +
+        'sizes each change of speed from it, then waits for your pulse to ' +
+        'level off before the next.',
+        modelWrap));
+      detail.appendChild(row('Max auto speed',
+        'The fastest zone targeting will take the belt. It stops there and ' +
+        'shows AT LIMIT; it never slows you if you are already going faster ' +
+        'by hand. Can only be changed with the belt stopped.',
+        maxAutoStepper(p)));
       detail.appendChild(row('Record to Home Assistant',
         'Their distance, time and calories, published under their own name.',
         toggle(null, p.publish, function (on) {
@@ -1104,12 +1582,11 @@
   // --- interface ---
   function paneUi(pane) {
     var sc = head(pane, 'Interface',
-      'Five ways to walk. The treadmill behaves identically in all of them — these ' +
-      'change what the screen is made of, not just its colours.');
+      'The same screen in two palettes. The treadmill behaves identically in both.');
     var wrap = el('div', 'sx-uis');
     sc.appendChild(wrap);
 
-    var built = [], here = 'original';
+    var built = [], here = 'dark';
     try { built = global.STRIDE.uiList(); } catch (e) {}
     try { here = global.STRIDE.currentUi(); } catch (e) {}
     var meta = (global.STRIDE && global.STRIDE.UI_META) || [];
@@ -1407,13 +1884,13 @@
    * Built inside a shadow root, which is the only thing that actually works.
    *
    * The first device build rendered as a 160px column of shrink-wrapped pills.
-   * `original.html` carries a bare `button { flex:1; max-width:160px;
+   * `hud.html` carries a bare `button { flex:1; max-width:160px;
    * height:76px; border-radius:38px }` for its own big touch targets, and a
    * bare element selector reaches anything in the document — including a
    * settings screen injected into it. Prefixing every class `sx-` prevented
    * *collisions*; it does nothing about inheritance from element selectors.
    *
-   * And it would have been a different wrong shape in each of the five UIs,
+   * And it would have been a different wrong shape in each interface of the day,
    * one of which is a light theme, so there was no set of overrides to write.
    *
    * A shadow root is a real boundary: page rules do not cross it. Only
@@ -1440,7 +1917,9 @@
     mount.appendChild(style);
 
     shadowHost = host;
-    root = el('div', 'sx-root');
+    /* The page's theme, read once: switching theme reloads the page. */
+    root = el('div', 'sx-root' +
+      (/(^| )light( |$)/.test(document.documentElement.className) ? ' sx-light' : ''));
 
     var rail = el('div', 'sx-rail');
     rail.appendChild(el('div', 'sx-title', 'Settings'));

@@ -38,18 +38,19 @@ cd strideApp/console/stride
 `run.sh` sets `JAVA_HOME` for you. Calling `./gradlew` directly tends to fail
 in a way that blames the wrong thing.
 
-The five interfaces are plain HTML in
-[`console/stride/app/src/main/assets/ui/`](console/stride/app/src/main/assets/ui/)
-and each one opens standalone in a desktop browser, with a stubbed bridge and
-fake data behind it. You can redesign a screen without going anywhere near a
-treadmill:
+The interface is plain HTML —
+[`hud.html`](console/stride/app/src/main/assets/ui/hud.html), one document in
+two themes, Dark and Light — and it opens standalone in a desktop browser with
+a stubbed bridge behind it. You can redesign a screen without going anywhere
+near a treadmill:
 
 ```sh
-open console/stride/app/src/main/assets/ui/cluster.html
+open console/stride/app/src/main/assets/ui/hud.html
 ```
 
-Add `?screen=welcome`, `?screen=summary`, `?screen=paused` and so on to land
-on a particular state, or press the number keys to jump between them.
+Add `?theme=light` for the Light theme. On the console the theme comes from
+Settings → Interface instead. `tools/ui-test.sh ui` drives the page through a
+walk in both.
 
 ## Where things live
 
@@ -68,6 +69,12 @@ person standing on it.
 
 - **The safety key is the stop of record.** It's hardware and it cuts the
   motor. Nothing in software gets to be the last line.
+- **"Speed is only suggested" is no longer true, and isn't a rule to restore.**
+  This project used to guarantee that it drove the incline and never chose your
+  pace. That was dropped on purpose so the console can hold a heart-rate zone,
+  which needs belt speed. If you find a comment or a doc still claiming it,
+  that's a leftover — fix it rather than coding to it. The two rules below did
+  not go anywhere.
 - **Every request is clamped** to the range the board reports for itself, in
   Kotlin, not in the interface. A layout can't outrun the machine, and it
   should stay that way.

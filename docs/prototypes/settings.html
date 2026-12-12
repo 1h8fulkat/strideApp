@@ -8,7 +8,7 @@
   A mock of the full settings area, for judging before building.
 
   Target viewport is exactly 1280x800, the console panel, and the tokens are
-  lifted from assets/ui/original.html so this reads as the same product rather
+  lifted from assets/ui/hud.html so this reads as the same product rather
   than a wireframe of a different one.
 
   Everything here is a stand-in: nothing talks to the board, the broker or a
@@ -481,8 +481,7 @@ body::before{
     <!-- ================= INTERFACE ================= -->
     <div class="pane" data-p="ui">
       <div class="ph">Interface</div>
-      <div class="psub">Five ways to walk. The treadmill behaves identically in all of them —
-        these change what the screen is made of, not just its colours.</div>
+      <div class="psub">The same screen in two palettes. The treadmill behaves identically in both.</div>
       <div class="scroll">
         <div class="uis" id="uis"></div>
         <div class="note">
@@ -614,11 +613,8 @@ people.addEventListener('click', e => {
 
 /* ---- interface cards --------------------------------------------------- */
 const UIS = [
-  ['Original', 'The oval track and the six tiles.', 1],
-  ['Ember',    'Warm, dark, one number at a time.', 0],
-  ['Cluster',  'Dense instrument panel.', 0],
-  ['Daylight', 'Bright and flat, for a lit room.', 0],
-  ['Pacer',    'Lane-based, built around pace.', 0],
+  ['Dark',  'Navy and cyan: the oval track, big flanking numbers.', 1],
+  ['Light', 'The same screen on white and light grey.', 0],
 ];
 const uis = document.getElementById('uis');
 UIS.forEach(([n, b, on], i) => {

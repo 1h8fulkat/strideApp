@@ -7,14 +7,13 @@ arming the treadmill, which is how the design screenshots in `claudeDesign/`
 were made and how any new UI should be reviewed before it is trusted.
 
     python3 tools/hud_drive.py screens            # the full set, whichever UI is up
-    python3 tools/hud_drive.py screens ember      # switch to Ember first, then capture
+    python3 tools/hud_drive.py screens light      # switch to Light first, then capture
     python3 tools/hud_drive.py guided             # hold one guided-walk frame on screen
     python3 tools/hud_drive.py casual             # hold one casual-walk frame on screen
-    python3 tools/hud_drive.py ui ember           # just switch, and leave it there
+    python3 tools/hud_drive.py ui light           # just switch, and leave it there
     python3 tools/hud_drive.py release            # hand the screen back to Kotlin
 
-Shots land in `claudeDesign/<ui>/` for every UI except the original, which
-keeps the flat `claudeDesign/` it has always used.
+Shots land in `claudeDesign/` for Dark and `claudeDesign/light/` for Light.
 
 Three things that will otherwise waste your afternoon:
 
@@ -25,10 +24,9 @@ Three things that will otherwise waste your afternoon:
   It returns a frame with the path blank and everything else correct, which
   looks exactly like a rendering bug. Screenshots here come from
   `adb exec-out screencap`, which reads the real framebuffer.
-* **The pre-workout flow is driven with real taps**, which means per-UI
-  coordinates — see TAPS. Everything after it is injected and layout-agnostic.
-  Switching UI reloads the WebView, so the DevTools socket has to be reopened
-  after one.
+* **The pre-workout flow is driven with real taps** — see TAPS. Everything
+  after it is injected and layout-agnostic. Switching theme reloads the
+  WebView, so the DevTools socket has to be reopened after one.
 """
 import json
 import os
@@ -46,16 +44,11 @@ DEV = os.environ.get("STRIDE_DEVICE") or subprocess.run(
 PKG = "dev.stride.hud"
 OUT = "claudeDesign"
 
-# Where to tap to walk the pre-workout flow: profile, walk, guided. Each UI
-# lays those cards out differently, so each needs its own three coordinates.
-# Measured from the CSS, not from a screenshot.
-TAPS = {
-    "original": [(286, 492), (476, 492), (804, 492)],
-    "ember":    [(226, 400), (412, 410), (868, 410)],
-    "daylight": [(185, 455), (335, 450), (944, 450)],
-    "pacer":    [(197, 430), (397, 445), (883, 450)],
-    "cluster":  [(205, 390), (403, 400), (877, 400)],
-}
+# Where to tap to walk the pre-workout flow: profile, walk, guided. Both
+# themes are one layout, so one set. Measured from the CSS, not from a
+# screenshot.
+_TAPS = [(286, 492), (476, 492), (804, 492)]
+TAPS = {"dark": _TAPS, "light": _TAPS}
 
 # Rolling hills at 30 minutes, resolved the way Plan.kt would.
 SHAPE = [(0.11, 0.0, "Settle in"), (0.09, 4.0, "First rise"),
@@ -78,8 +71,17 @@ def connect():
     subprocess.run(["adb", "-s", DEV, "forward", "tcp:9222",
                     f"localabstract:webview_devtools_remote_{pid}"],
                    check=True, capture_output=True)
-    pages = json.loads(urllib.request.urlopen("http://localhost:9222/json/list").read())
-    page = next(p for p in pages if p.get("webSocketDebuggerUrl"))
+    # Right after a theme switch the WebView is mid-reload and lists no page
+    # with a socket for a moment, so ask a few times before giving up.
+    page = None
+    for _ in range(20):
+        pages = json.loads(urllib.request.urlopen("http://localhost:9222/json/list").read())
+        page = next((p for p in pages if p.get("webSocketDebuggerUrl")), None)
+        if page:
+            break
+        time.sleep(0.5)
+    if not page:
+        sys.exit("no inspectable page in the WebView")
     return websocket.create_connection(page["webSocketDebuggerUrl"], timeout=30)
 
 
@@ -121,13 +123,21 @@ class Hud:
         return steps
 
     def push(self, **over):
+        # Jeff's real zones, off the console as configured: born 1983, resting
+        # 60, so Tanaka gives 178 and Karvonen puts the floors at
+        # 119/131/143/154/166. A pulse of 148 lands in zone 3, which is the
+        # frame worth screenshotting — a zone with a band on both sides of it.
+        # `pulse` used to be 0 here, which drew the HUD in its no-reading state
+        # and left the zone colouring and the trace out of every screenshot.
         s = {"speed": 6.2, "incline": 4.0, "targetSpeed": 6.2, "targetIncline": 4.0,
-             "distance": 1180, "elapsed": 640, "calories": 78, "pulse": 0, "fan": 0,
+             "distance": 1180, "elapsed": 640, "calories": 78, "pulse": 148, "fan": 0,
              "workout": "walk", "dmk": False, "ramping": "", "phaseLeft": 0,
              "boardMode": 2, "avgSpeed": 5.9, "maxSpeed": 6.8, "avgIncline": 2.4,
              "maxIncline": 6.0, "who": "Sam", "plan": "Rolling hills", "segment": 2,
              "segments": 9, "segmentLabel": "Hill one", "segmentLeft": 96,
-             "suggestPace": 6.4, "inclineAuto": True, "mode": "running"}
+             "suggestPace": 6.4, "inclineAuto": True, "mode": "running",
+             "hrMax": 178, "zoneFloors": [60, 119, 131, 143, 154, 166],
+             "zone": 3, "zoneFrom": 143, "zoneTo": 153}
         s.update(over)
         return self.ev(f"window._real({json.dumps(s)}); 'ok'")
 
@@ -173,9 +183,9 @@ def main():
 
     hud = Hud()
     ui = hud.which_ui()
-    # The original keeps the flat directory it has always written to; anything
-    # else gets its own, so four sets of eleven do not collide.
-    out = OUT if ui == "original" else f"{OUT}/{ui}"
+    # Dark keeps the flat directory it has always written to; Light gets its
+    # own, so the two sets do not collide.
+    out = OUT if ui == "dark" else f"{OUT}/{ui}"
     hud = Hud(out)
     taps = TAPS.get(ui)
     if not taps:
@@ -231,11 +241,12 @@ def main():
     hud.push(mode="summary", elapsed=1800, distance=3120, calories=214)
     hud.shot("11-summary")
 
-    # Settings > UI. Opened by script rather than by tapping at coordinates,
-    # which would have to be re-measured every time the welcome screen moves.
+    # Settings. Opened by script rather than by tapping at
+    # coordinates, which would have to be re-measured every time the welcome
+    # screen moves.
     hud.push(mode="welcome")
-    hud.ev("buildUis(); var s=document.getElementById('settings');s.classList.add('show'); s.classList.add('on')")
-    hud.shot("12-settings-ui")
+    hud.ev("STRIDE_SETTINGS.open()")
+    hud.shot("12-settings")
 
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")

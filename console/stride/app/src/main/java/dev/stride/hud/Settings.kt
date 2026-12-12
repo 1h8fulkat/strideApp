@@ -193,34 +193,135 @@ class Settings(context: Context) {
         /** `person.jane_doe`, or empty for somebody who exists only here. */
         val haPerson: String = "",
         /**
-         * Years, or 0 for "has not said" — which is the default and stays the
-         * default. It buys one thing: heart-rate zones, via the usual
-         * 220-minus-age. That formula is crude enough (±10-12 bpm between two
-         * people of the same age) that the coach talks in its terms rather than
-         * quoting it, and a walker who leaves this alone still gets effort
-         * coaching measured against their own session average instead. Nobody
+         * `yyyy-MM-dd`, or empty for "has not said" — which is the default and
+         * stays the default. It buys heart-rate zones, and since 21 September
+         * 2026 it buys the zone-targeting loop that drives the belt towards
+         * one. A walker who leaves this alone still gets effort coaching
+         * measured against their own session average, and still walks. Nobody
          * has to tell a treadmill their age to be coached by it.
          *
+         * **A date rather than a number.** This used to be a plain `age: Int`,
+         * which is correct for up to a year and then quietly wrong for ever:
+         * nothing ever comes round to increment it, so somebody who typed 39 in
+         * 2023 is still being given a 39-year-old's maximum. A date is the fact;
+         * the age is derived from it on every read — see [age]. The people who
+         * had set an age are migrated to a birthday rather than cleared; see
+         * [HrZones.birthdayForAge] for why the midpoint of the year and not
+         * January.
+         *
          * Per person, not per console: there is a person registry here because
-         * more than one person walks on this machine, and one shared age would
-         * be wrong for all but one of them.
+         * more than one person walks on this machine, and one shared birthday
+         * would be wrong for all but one of them.
          */
-        val age: Int = 0,
+        val birthday: String = "",
+        /**
+         * Resting heart rate in bpm, or 0 for "has not said".
+         *
+         * Optional, and the whole feature works without it — it is the
+         * difference between Karvonen and plain percent-of-max, not between
+         * having zones and not. With it the zones are built on *reserve* and
+         * land where the effort they name actually is; without it they are a
+         * flat share of maximum and zone 2 starts about twenty beats too low
+         * for anyone with a decent resting rate. See [HrZones.floors].
+         *
+         * It is also the second half of the VO2 max estimate, which is the only
+         * reason the summary can offer one at all.
+         *
+         * Measured lying still before getting up, which is a thing the console
+         * cannot do for you and does not pretend to — the settings screen says
+         * how, and this stays 0 until somebody types it.
+         */
+        val restingHr: Int = 0,
+        /**
+         * A maximum heart rate this person has measured, or 0 for "use the
+         * formula".
+         *
+         * Tanaka is a regression over a population and the spread around it is
+         * ±10-12 bpm, which is most of a zone — so for anyone who has watched
+         * their own ceiling on a watch or in a test, their own number is
+         * simply better information than an estimate from their birthday. It
+         * matters more here than it would elsewhere because the boundaries are
+         * Karvonen: every one of them is a share of `max − resting`, so three
+         * beats on the maximum moves the whole ladder.
+         *
+         * 0 rather than a copy of the formula's answer, so an override stays
+         * distinguishable from a coincidence and so the zones follow a
+         * birthday as the walker ages instead of freezing at whatever the
+         * formula said the day they set it. That is the same mistake the plain
+         * `age` field made — see [birthday].
+         *
+         * See [HrZones.MAX_RANGE] for what is believed.
+         */
+        val maxHr: Int = 0,
+        /**
+         * What the console has learned about this person's heart, or null
+         * for "nothing yet" — see [HrModel].
+         *
+         * Five numbers and how much they are believed, merged at the end of
+         * each walk that changed pace often enough to teach anything. A
+         * summary, never a trace: the decision that the heart-rate trace stays
+         * in memory is untouched by this. Never written for a guest.
+         */
+        val hrModel: HrModel.Stored? = null,
+        /**
+         * The fastest the zone loop may take this person's belt, km/h, or 0
+         * for "the board's own maximum".
+         *
+         * Upward moves only. A walker already running faster by hand is never
+         * slowed by it; the loop just refuses to go higher and shows AT LIMIT.
+         * Asked for by the owner on 24 November 2026 after the phase 3 loop
+         * ramped to near-sprint on the way into a zone. Never more than the
+         * board's range: [ZoneControl] and `paceKph` still clamp to that.
+         */
+        val maxAutoKph: Double = 0.0,
     ) {
         fun json(): JSONObject = JSONObject()
             .put("id", id).put("name", name)
             .put("coached", coached).put("publish", publish)
             .put("ha_person", haPerson)
+            .put("birthday", birthday)
+            .put("resting_hr", restingHr)
+            .put("max_hr", maxHr)
+            .put("max_auto_kph", maxAutoKph)
+            .apply { hrModel?.let { put("hr_model", hrModelJson(it)) } }
+            // Derived, and sent so the settings page and the HUD can show it
+            // without reimplementing the calendar. Never read back in.
             .put("age", age)
+            .put("hr_model_walks", hrModel?.walks ?: 0)
+            .put("hr_model_run_walks", hrModel?.runWalks ?: 0)
+            .put("hr_model_grade_walks", hrModel?.gradeWalks ?: 0)
 
         /**
-         * Maximum heart rate, or 0 if unknown.
+         * Years today, or 0 for "has not said".
          *
-         * Clamped to an age this formula means anything for. Below about 13 and
-         * above about 100 it is extrapolation, and a zone floor built on it
-         * would be a number the console had made up.
+         * Recomputed on every read rather than cached. It is a substring parse
+         * and a comparison, it is called at settings-save time and once per
+         * walk rather than per frame — MainActivity caches the *zones* for the
+         * poll loop, which is the hot path — and a cached age is exactly the
+         * bug the birthday was introduced to fix.
          */
-        val maxPulse: Int get() = if (age in 13..100) 220 - age else 0
+        val age: Int get() = HrZones.ageOn(birthday)
+
+        /**
+         * This person's maximum heart rate, or 0 if unknown.
+         *
+         * [maxHr] when they have measured one, Tanaka otherwise. Tanaka was
+         * `220 - age`, which nobody has ever been able to find a study for —
+         * see [HrZones.maxPulse], where the two disagree by up to six beats at
+         * the ends of the range, which is most of a zone.
+         */
+        val maxPulse: Int get() = HrZones.maxPulse(age, maxHr)
+
+        /**
+         * The bpm this walker's zones start at, indexed 0-5, or empty when
+         * there is no age to build them on.
+         *
+         * Karvonen if they gave a resting rate, percent-of-max if not, on
+         * [maxPulse] — which is their own measured maximum when they have
+         * given one. The one call anything outside this file should need; see
+         * [HrZones.floors].
+         */
+        val zoneFloors: IntArray get() = HrZones.floors(age, restingHr, maxHr)
     }
 
     /**
@@ -292,8 +393,34 @@ class Settings(context: Context) {
                     publish = o.optBoolean("publish", true),
                     haPerson = o.optString("ha_person"),
                     // Absent for everyone who existed before zones did, which
-                    // is the same as declining to say — see Person.age.
-                    age = o.optInt("age", 0),
+                    // is the same as declining to say — see Person.birthday.
+                    //
+                    // **Migration, on read, without a write.** Entries stored
+                    // before 21 September 2026 carry a plain `age` and no
+                    // birthday. Rather than run a one-shot upgrade — which has
+                    // to be correct first time, on a console nobody can reach —
+                    // the old field is read whenever the new one is missing and
+                    // converted in place. The next save writes the birthday and
+                    // the fallback stops firing on its own.
+                    //
+                    // Deliberately *not* also dropping the old key on write:
+                    // `Person.json()` stops emitting `age` as an input, so a
+                    // downgrade loses the birthday, but nothing here rewrites
+                    // history to make that impossible. One direction is enough.
+                    birthday = o.optString("birthday").ifBlank {
+                        val old = o.optInt("age", 0)
+                        if (old in HrZones.AGE_RANGE) HrZones.birthdayForAge(old) else ""
+                    },
+                    restingHr = o.optInt("resting_hr", 0),
+                    maxHr = o.optInt("max_hr", 0),
+                    // Absent for everybody before phase 2: no ceiling.
+                    maxAutoKph = o.optDouble("max_auto_kph", 0.0)
+                        .let { if (it.isNaN() || it < 0.0) 0.0 else it },
+                    // Absent for everybody until their first qualifying walk.
+                    // A stored model that does not parse, or parses outside
+                    // the bounds HrModel believes, is dropped rather than
+                    // failing the whole person list over it.
+                    hrModel = o.optJSONObject("hr_model")?.let { hrModelFrom(it) },
                 )
             }
         } catch (e: Exception) {
@@ -301,15 +428,36 @@ class Settings(context: Context) {
         }
     }
 
-    fun savePeople(list: List<Person>) {
-        prefs.edit().putString(
+    fun savePeople(list: List<Person>, sync: Boolean = false) {
+        val e = prefs.edit().putString(
             PEOPLE, JSONArray().apply { list.forEach { put(it.json()) } }.toString()
-        ).apply()
+        )
+        if (sync) e.commit() else e.apply()
         // A default that no longer names anybody would silently start every
         // walk as a guest. Drop it and let the welcome screen ask instead.
         if (list.none { it.name == defaultWalker() }) {
             prefs.edit().putString(DEFAULT_WALKER, ASK).apply()
         }
+    }
+
+    /**
+     * Replace one person's learned heart model, or clear it with null.
+     *
+     * By id, not name: the end-of-walk merge runs on the poll thread a moment
+     * after the walk, and a rename in that moment must not land the model on
+     * nobody.
+     */
+    /**
+     * Synchronously: the console is often switched off at the wall seconds
+     * after a walk ends. On 4 Dec 2026 the end-of-walk merge was written with
+     * `apply()` at 07:44:36.1, the console's log stopped at 07:44:39.6, and
+     * the merge never reached storage — the stored model the next evening was
+     * Thursday's. Thursday's own merge, 3.5 s before its power-off, had made
+     * it. `commit()` is on disk before this returns, before the summary is
+     * even up, and the people list is a few kilobytes.
+     */
+    fun setHrModel(id: String, model: HrModel.Stored?) {
+        savePeople(people().map { if (it.id == id) it.copy(hrModel = model) else it }, sync = true)
     }
 
     fun person(name: String): Person? = people().firstOrNull { it.name == name }
@@ -833,4 +981,53 @@ class Settings(context: Context) {
             .putString(MainActivity.PREF_UI, ui)
             .apply()
     }
+}
+
+/**
+ * A learned heart model as stored in the person list.
+ *
+ * Here rather than in [HrModel] so that the model stays free of org.json and
+ * testable on the JVM without it. Keys are short and explicit because this is
+ * read back by a future version of this file on a console nobody can reach:
+ * every field has a default, and a missing one is the prior's.
+ */
+fun hrModelJson(m: HrModel.Stored): JSONObject = JSONObject()
+    .put("k", m.k).put("kg", m.kg)
+    .put("tau_up", m.tauUp).put("tau_down", m.tauDown)
+    .put("theta", m.theta)
+    .put("walks", m.walks)
+    .put("conf", m.conf).put("conf_up", m.confUp)
+    .put("conf_down", m.confDown).put("conf_grade", m.confGrade)
+    .put("k_run", m.kRun).put("conf_run", m.confRun)
+    .put("run_walks", m.runWalks).put("grade_walks", m.gradeWalks)
+    .put("kgs_run", m.kgsRun).put("conf_grade_run", m.confGradeRun)
+    .put("grade_run_walks", m.gradeRunWalks)
+
+/** The inverse of [hrModelJson], or null for anything [HrModel] would not
+ *  believe — see [HrModel.Stored.sane]. */
+fun hrModelFrom(o: JSONObject): HrModel.Stored? {
+    val d = HrModel.Stored.PRIOR
+    val m = HrModel.Stored(
+        k = o.optDouble("k", d.k),
+        kg = o.optDouble("kg", d.kg),
+        tauUp = o.optDouble("tau_up", d.tauUp),
+        tauDown = o.optDouble("tau_down", d.tauDown),
+        theta = o.optDouble("theta", d.theta),
+        walks = o.optInt("walks", 0),
+        conf = o.optDouble("conf", 0.0),
+        confUp = o.optDouble("conf_up", 0.0),
+        confDown = o.optDouble("conf_down", 0.0),
+        confGrade = o.optDouble("conf_grade", 0.0),
+        // Absent before 28 Nov 2026: the stored k was always a mostly-walking
+        // number, so it stays the walking K and the running K starts unlearned.
+        kRun = o.optDouble("k_run", 0.0),
+        confRun = o.optDouble("conf_run", 0.0),
+        runWalks = o.optInt("run_walks", 0),
+        gradeWalks = o.optInt("grade_walks", 0),
+        // Absent before Dec 2026: the running hill cost starts unlearned.
+        kgsRun = o.optDouble("kgs_run", 0.0),
+        confGradeRun = o.optDouble("conf_grade_run", 0.0),
+        gradeRunWalks = o.optInt("grade_run_walks", 0),
+    )
+    return if (m.sane()) m else null
 }

@@ -165,6 +165,91 @@ data class Snapshot(
      */
     val zoneSecs: List<Int> = emptyList(),
     /**
+     * Which zone [pulse] is in right now, or **-1 when there is no reading**.
+     *
+     * -1 and not 0, and the distinction is the one [HrZones.zoneOf] exists to
+     * keep: zone 0 is a real answer meaning "below the bottom of zone 1", and
+     * a pulse of 0 is the strap saying nothing. Sent rather than derived on
+     * the page so that the HUD, the summary and — from Phase 3 — the loop that
+     * drives the belt are all reading one answer computed in one place. The
+     * page has the arithmetic too, and uses it for the people it is not
+     * walking with; for the walker in front of it, this is the number.
+     */
+    val zone: Int = -1,
+    /**
+     * The bpm each zone starts at, indexed 0-5, or empty when the walker has
+     * no age to build them on.
+     *
+     * The whole ladder rather than the one zone, because the live graph draws
+     * every boundary it crosses and the colour has to change at the crossing
+     * point, not at the sample after it. Empty is the page's signal to draw
+     * the HUD with no zone colouring at all — see [hrMax].
+     */
+    val zoneFloors: List<Int> = emptyList(),
+    /**
+     * The band [zone] occupies, in bpm. Both 0 when there is no reading.
+     *
+     * [zoneTo] is [hrMax] for zone 5, which is the one boundary that is a
+     * promise rather than a threshold — people go past their formula maximum
+     * routinely, and a reading above it is a reading. Anything drawing the top
+     * band should treat it as open-ended.
+     */
+    val zoneFrom: Int = 0,
+    val zoneTo: Int = 0,
+    /**
+     * The zone the belt is being steered towards, 1-5, or 0 when nothing is
+     * steering it.
+     *
+     * Distinct from [zone], which is where the walker *is*. The HUD needs
+     * both: the gap between them is the whole state of the feature, and a
+     * screen that showed only one of them would leave the walker unable to
+     * tell "holding zone 3" from "climbing towards zone 3".
+     */
+    val zoneTarget: Int = 0,
+    /**
+     * True while the loop actually has the belt; false once a hand on SPEED
+     * has taken it back, and until RESUME gives it up again.
+     *
+     * The single most important boolean on this screen. Whether the treadmill
+     * will change speed underneath somebody in the next twenty seconds is not
+     * a thing to make them infer, so it is sent as its own fact rather than
+     * derived on the page from [zoneTarget] and a guess.
+     */
+    val zoneAuto: Boolean = false,
+    /**
+     * True when the loop wants to move the belt and the board's own range will
+     * not let it — at the top of the range still short of the zone, or at the
+     * bottom still over it.
+     *
+     * Sent so the HUD can say the machine has run out of room. Otherwise a
+     * walker who asked for zone 5 on a gentle setting watches a belt that
+     * never changes and concludes the feature does not work.
+     */
+    val zoneAtLimit: Boolean = false,
+    /**
+     * True when the loop has stopped climbing because the pulse did not
+     * answer 1.5 km/h of it — see [ZoneControl.noResponse]. Drawn as NO
+     * RESPONSE: a strap on somebody else, or a reading stuck low.
+     */
+    val zoneNoResponse: Boolean = false,
+    /**
+     * True while the pulse is outside the hold band and the loop is waiting
+     * for the heart to answer its last move — see [ZoneControl.waiting]. The
+     * legend says "settling", because nothing is about to happen to the belt.
+     */
+    val zoneWaiting: Boolean = false,
+    /**
+     * The pulse the current setpoint and grade will settle at, from this
+     * walker's learned heart model, or 0 for "cannot say" — no strap, or no
+     * model tied to this walk yet. See [HrPredictor.predictedEq].
+     *
+     * Sent and never drawn. It is on the frame so it can be checked from the
+     * page's console against the pulse. The revised phase 2 (24 Nov 2026)
+     * withdrew the planned HUD marker: it missed by 12–19 bpm at running
+     * effort, and a wrong number on screen is worse than none.
+     */
+    val hrPredicted: Int = 0,
+    /**
      * What this walk did that previous walks did not — see History.
      *
      * Computed once, when the belt stops, against this walker's own recorded
@@ -209,10 +294,30 @@ data class Snapshot(
     val summaryLine: String = "",
     /** Plan time wrapped into the current lap. Equals elapsed unless looping. */
     val planElapsed: Double = 0.0,
+    /** A casual run's target — "time", "distance" or "clock" — or "" for none,
+     *  and also "" once it has been met (RESUME past it runs on open). */
+    val target: String = "",
+    /** Seconds (time, clock) or metres (distance) still to go. */
+    val targetLeft: Double = 0.0,
+    /** The whole target in the same units, for a progress bar. */
+    val targetTotal: Double = 0.0,
+    /** True until the warm-up ends: time and distance have not started. */
+    val targetWaiting: Boolean = false,
     /** Which lap of an open-ended circuit; 1 for an ordinary walk. */
     val planLap: Int = 1,
     /** True when the route is a circuit with no end but STOP. */
     val planLoops: Boolean = false,
+    /** True on a HIIT workout — see [Hiit]. The fields below are only meaningful then. */
+    val hiit: Boolean = false,
+    /** The current phase's speed and the next phase's, km/h. nextKph is 0 on the last phase. */
+    val phaseKph: Double = 0.0,
+    val nextKph: Double = 0.0,
+    /** The group the current phase is in, "" when none, and which round of how many. */
+    val groupName: String = "",
+    val round: Int = 0,
+    val rounds: Int = 0,
+    /** Seconds until the group's last round ends. */
+    val groupLeft: Double = 0.0,
     /** Pace the plan is suggesting, km/h. 0 when it has no opinion. */
     val suggestPace: Double = 0.0,
     /** False once a manual incline press has taken the deck back for this segment. */
@@ -230,6 +335,15 @@ data class Snapshot(
     val boardLocked: Boolean = false,
     /** User-facing distance and speed units; treadmill protocol stays metric. */
     val units: String = "km",
+    /** Metres climbed so far, ascent only — the live figure, cool-down and all. */
+    val climbM: Double = 0.0,
+    /**
+     * The workout without its cool-down: frozen when the cool-down began, or
+     * the live totals when there has not been one. The summary screen and
+     * History use this — see [RunTotals]. Null only in frames built before a
+     * session exists.
+     */
+    val run: RunTotals? = null,
 ) {
     val mode: String get() = Session.name(session)
 
@@ -314,6 +428,16 @@ data class Snapshot(
         append("\"maxPulse\":$maxPulse,")
         append("\"hrMax\":$hrMax,")
         append("\"zoneSecs\":${zoneSecs.joinToString(",", "[", "]")},")
+        append("\"zone\":$zone,")
+        append("\"zoneFloors\":${zoneFloors.joinToString(",", "[", "]")},")
+        append("\"zoneFrom\":$zoneFrom,")
+        append("\"zoneTo\":$zoneTo,")
+        append("\"zoneTarget\":$zoneTarget,")
+        append("\"zoneAuto\":$zoneAuto,")
+        append("\"zoneAtLimit\":$zoneAtLimit,")
+        append("\"zoneNoResponse\":$zoneNoResponse,")
+        append("\"zoneWaiting\":$zoneWaiting,")
+        append("\"hrPredicted\":$hrPredicted,")
         append("\"achievements\":${
             achievements.joinToString(",", "[", "]") { "\"${esc(it)}\"" }
         },")
@@ -332,10 +456,26 @@ data class Snapshot(
         append("\"planPeakIncline\":${"%.1f".format(planPeakIncline)},")
         append("\"summaryLine\":\"${esc(summaryLine)}\",")
         append("\"planElapsed\":${"%.0f".format(planElapsed)},")
+        append("\"target\":\"${esc(target)}\",")
+        append("\"targetLeft\":${"%.0f".format(targetLeft)},")
+        append("\"targetTotal\":${"%.0f".format(targetTotal)},")
+        append("\"targetWaiting\":$targetWaiting,")
         append("\"planLap\":$planLap,")
         append("\"planLoops\":$planLoops,")
         append("\"suggestPace\":${"%.1f".format(suggestPace)},")
+        append("\"hiit\":$hiit,")
+        append("\"phaseKph\":${"%.2f".format(phaseKph)},")
+        append("\"nextKph\":${"%.2f".format(nextKph)},")
+        append("\"groupName\":\"${esc(groupName)}\",")
+        append("\"round\":$round,")
+        append("\"rounds\":$rounds,")
+        append("\"groupLeft\":${"%.0f".format(groupLeft)},")
         append("\"inclineAuto\":$inclineAuto,")
+        append("\"climbM\":${RunTotals.f1(climbM)},")
+        // Minutes per mile or kilometre, per [units], for Home Assistant. The
+        // HUD keeps its own formatting; this is a number a graph can draw.
+        append("\"pace\":${RunTotals.f2(RunTotals.pace(speed, units))},")
+        run?.let { append("\"run\":${it.toJson()},") }
         append("\"mode\":\"$mode\"")
         append("}")
     }

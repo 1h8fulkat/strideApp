@@ -1,11 +1,9 @@
 /* ===========================================================================
    STRIDE core — the part every UI shares.
 
-   The console runs one HTML document at a time (see MainActivity: the chosen
-   UI is loaded into the WebView by asset name). Each document owns its whole
-   look — its own DOM, its own CSS, no shared stylesheet, because a shared
-   stylesheet is how five deliberately different interfaces start leaking into
-   each other. What they *do* share is everything that is not a look:
+   The console runs one HTML document, hud.html, in a Dark or a Light palette
+   (see MainActivity). The page owns its whole look — its DOM and its CSS.
+   What lives here is everything that is not a look:
 
      * the 400 m track maths, which is fiddly and easy to get subtly wrong;
      * the state contract, so one Kotlin snapshot reads the same everywhere;
@@ -698,8 +696,15 @@ function adapt(raw) {
                 measured: raw.beltKph || 0,
                 slipping: !!raw.slipping },
 
-    /* Guided owns incline only. `speed` here is a suggestion the user is free
-       to ignore, and nothing may apply it to the belt. */
+    /* `suggest` is the pace the plan would like, and it is a number for the
+       walker to take or ignore — every interface renders it as something you
+       can tap, and the tap is the walker acting.
+
+       It is *not* a guarantee about the console any more. "Nothing may apply
+       this to the belt" was the project's suggest-only rule and that rule has
+       been dropped so zone targeting can command speed; see SAFETY.md. This
+       field is still only a proposal, and the field that will carry a driven
+       speed is a different one. */
     targets:  { speed: raw.targetSpeed || 0,
                 incline: raw.targetIncline || 0,
                 suggest: raw.suggestPace || 0,
@@ -728,8 +733,8 @@ function adapt(raw) {
                 secondsLeft: raw.segmentLeft || 0,
                 leftIsDistance: !!raw.segmentLeftIsDistance,
                 /* Preformatted, because a route measures the stretch you are on
-                   in metres and a template measures it in seconds, and five UIs
-                   each writing that conditional is five places to get it wrong.
+                   in metres and a template measures it in seconds, and that
+                   conditional belongs in one place.
                    The first route walked rendered a 275 m opening stretch as
                    "4:35 left" — the number was the distance, read as a clock. */
                 leftLabel: raw.segmentLeftIsDistance
@@ -768,6 +773,26 @@ function adapt(raw) {
                    when there is no maximum to divide by. */
                 zones: raw.zoneSecs || [],
 
+                /* Which zone the walker is in right now, and the bpm ladder
+                   behind the answer.
+
+                   `zone` is **-1 for "no reading"**, and the explicit null
+                   check is the whole reason this is three lines rather than
+                   `raw.zone || -1`: zone 0 is a real answer meaning "below
+                   the bottom of zone 1", and `||` would quietly turn it into
+                   the no-reading case. See HrZones.zoneOf, which has a test
+                   named after this.
+
+                   `zoneFloors` is the ladder — every boundary, not just the
+                   one in force — because a line coloured by zone has to know
+                   where it crosses. Empty when the walker has no age. */
+                zone: raw.zone == null ? -1 : raw.zone,
+                zoneFloors: raw.zoneFloors || [],
+                /* The band in force, bpm. Both 0 when there is no reading, and
+                   `to` is the formula maximum in zone 5 — which people go
+                   past, so draw that one as open-ended. */
+                zoneBand: { from: raw.zoneFrom || 0, to: raw.zoneTo || 0 },
+
                 /* Filled once, when the belt stops. See History.kt. */
                 achievements: raw.achievements || [] },
 
@@ -791,9 +816,8 @@ function adapt(raw) {
        them the one thing that always works: the physical stop. */
     runaway:  { active: (raw.runawayKph || 0) > 0,
                 kph: raw.runawayKph || 0,
-                /* Preformatted, in whichever unit is set. Five interfaces each
-                   converting a speed is five places to get it wrong, and this
-                   is not the message to get wrong. */
+                /* Preformatted, in whichever unit is set. Converted once, here,
+                   because this is not the message to get wrong. */
                 label: spd(raw.runawayKph || 0) + ' ' + spdUnit() },
     fan:       raw.fan || 0,
 
@@ -827,22 +851,234 @@ function adapt(raw) {
 }
 
 /**
- * The five heart-rate zones, as shares of maximum.
+ * The five heart-rate zones, plus the resting band under them.
  *
- * The textbook split. `name` is what gets drawn; the percentages stay off the
- * screen because they are the crude part — 220-minus-age is ±10-12 bpm between
- * two people of the same age, so the boundary is softer than a printed "80%"
- * makes it look. The colours run cool to hot and are the same five in every
- * theme, so a glance at the summary means the same thing whichever UI is on.
+ * `from` is a share of the walker's *range* — of their heart-rate reserve
+ * under Karvonen, of their maximum without one — on the textbook 50/60/70/
+ * 80/90 split. It is not a share of maximum on its own any more; see
+ * zoneFloorsFor below, which is what turns these into bpm.
+ *
+ * The percentages stay off the screen because they are the crude part: the
+ * maximum behind them is a formula with ±10-12 bpm of spread between two
+ * people of the same age, so every boundary is softer than a printed "80%"
+ * makes it look.
+ *
+ * `name` is what gets drawn, and the words are the ones consumer wrist devices
+ * print rather than the plainer effort labels this file used to carry — the
+ * trade that buys, and what it costs, is written out in HrZones.ZONE_NAMES.
+ * Six colours running cool to hot, the same six in every theme, so a glance at
+ * the summary means the same thing whichever UI is on.
+ *
+ * Zone 0's grey and zone 1's blue were retuned after the live graph reached
+ * the console — zone 1 was a cyan, which is the wrong hue for low intensity
+ * and the same hue as this interface's accent, and zone 0 was dark enough on a
+ * navy panel to read as a break in the line rather than as a colour. The
+ * reasoning is written out once, in HrZones.ZONE_COLOURS.
+ *
+ * Duplicated in HrZones.kt for anything Kotlin publishes. The two are held to
+ * each other by tools/uitest/zones.js, which reads the palette and the names
+ * straight out of the Kotlin source.
  */
 var ZONES = [
-  { key: 'z0', name: 'Resting',   from: 0.00, colour: '#3a4348' },
-  { key: 'z1', name: 'Very light',from: 0.50, colour: '#5aa9c8' },
-  { key: 'z2', name: 'Light',     from: 0.60, colour: '#5fc08a' },
-  { key: 'z3', name: 'Moderate',  from: 0.70, colour: '#e0c264' },
-  { key: 'z4', name: 'Hard',      from: 0.80, colour: '#e08a4a' },
-  { key: 'z5', name: 'Maximum',   from: 0.90, colour: '#d75d5d' }
+  { key: 'z0', name: 'Resting',        from: 0.00, colour: '#7e8b95' },
+  { key: 'z1', name: 'Low intensity',  from: 0.50, colour: '#5a9ae0' },
+  { key: 'z2', name: 'Weight control', from: 0.60, colour: '#5fc08a' },
+  { key: 'z3', name: 'Aerobic',        from: 0.70, colour: '#e0c264' },
+  { key: 'z4', name: 'Anaerobic',      from: 0.80, colour: '#e08a4a' },
+  { key: 'z5', name: 'Maximum',        from: 0.90, colour: '#d75d5d' }
 ];
+
+/* ---- the zone arithmetic, page side -------------------------------------
+   A deliberate second copy of HrZones.kt, and the comment is here so the next
+   person knows it is deliberate.
+
+   Kotlin computes the walker's floors once and sends them down, and for the
+   live HUD that is what gets used — `Stride.hrZones()`. Two things need the
+   arithmetic itself rather than one walker's answer:
+
+     * the settings screen, which draws the zones of whichever person is being
+       edited, and that person is usually not the one walking;
+     * every interface opened standalone in a desktop browser with no bridge
+       behind it, which is how these screens are actually developed.
+
+   The pair is pinned against each other by tools/uitest — the same handful of
+   ages and resting rates are asserted in HrZonesTest.kt and here, so the two
+   cannot drift apart quietly. If you change a boundary, change it in three
+   places and the test will tell you which one you forgot.
+   ------------------------------------------------------------------------ */
+
+var AGE_MIN = 13, AGE_MAX = 100;
+/* What the console proceeds on when the prompt is skipped. The population
+   middle, and the age at which Tanaka and the old 220-minus-age agree — so it
+   is the one age where using either formula is not a choice. Mirrors
+   HrZones.ASSUMED_AGE. */
+var ASSUMED_AGE = 40;
+var RHR_MIN = 30, RHR_MAX = 100;
+/* What a hand-typed maximum is allowed to be. A measured ceiling beats a
+   formula and this is the door for one; the range is so the door is not also
+   how a resting rate typed into the wrong box gets in. Mirrors
+   HrZones.MAX_RANGE. */
+var MAX_MIN = 120, MAX_MAX = 220;
+
+/* Tanaka, 208 - 0.7 x age. Was 220 - age, which nobody has ever found a study
+   for; the two differ by up to six beats at the ends of the range, which is
+   most of a zone. 0 when the age is one the formula does not mean anything
+   for — extrapolation dressed as physiology is the thing to avoid here. */
+function maxPulse(age, override) {
+  /* A maximum the walker measured wins outright, and works without an age:
+     "no age means no zones" is there so the console never invents a number,
+     and a measured ceiling is the opposite of an invented one. */
+  override = override || 0;
+  if (override >= MAX_MIN && override <= MAX_MAX) return override;
+  age = age || 0;
+  if (age < AGE_MIN || age > AGE_MAX) return 0;
+  return Math.round(208 - 0.7 * age);
+}
+
+/* The bpm each zone starts at, 0-5, or [] when there is no usable maximum.
+
+   Karvonen on the reserve when there is a believable resting rate, a flat
+   share of maximum when there is not. Index 0 is the bottom of the range, so
+   floors[z] is always "the lowest pulse that counts as zone z". */
+function zoneFloorsFor(age, restingHr, maxOverride) {
+  var max = maxPulse(age, maxOverride);
+  if (!max) return [];
+  var rhr = restingHr || 0;
+  var karvonen = rhr >= RHR_MIN && rhr <= RHR_MAX && rhr < max;
+  var base = karvonen ? rhr : 0;
+  var span = max - base;
+  var out = [], i;
+  for (i = 0; i < ZONES.length; i++) {
+    out.push(Math.round(base + ZONES[i].from * span));
+  }
+  return out;
+}
+
+/* Which zone a pulse falls in, or -1 when the question cannot be answered.
+
+   -1 and not 0. Zone 0 is a real answer meaning "below the bottom of zone 1";
+   "no reading" is a different thing and must look different, or a graph paints
+   a disconnected strap grey and calls it resting. A pulse of 0 is always the
+   second one — the board's grip field sits at zero all walk on a machine with
+   no grips wired in. */
+function zoneOf(bpm, floors) {
+  if (!bpm || bpm <= 0 || !floors || floors.length < ZONES.length) return -1;
+  var z = 0, i;
+  for (i = 1; i < ZONES.length; i++) if (bpm >= floors[i]) z = i;
+  return z;
+}
+
+/* The colour for a pulse, or '' when there is no answer.
+
+   '' rather than the zone 0 grey, for the reason in zoneOf: a caller that
+   wants "leave it alone" and a caller that wants "grey" are different callers,
+   and the live BPM box is the first one. */
+function zoneColour(bpm, floors) {
+  var z = zoneOf(bpm, floors);
+  return z < 0 ? '' : ZONES[z].colour;
+}
+
+/* What the belt is doing about the target zone, in words the HUD can print.
+
+   Returns { on, auto, badge, text, colour }:
+
+     on      a zone is targeted at all
+     auto    the loop currently has the belt, as opposed to the walker
+     badge   one glanceable word or two, for a gauge
+     text    a short phrase for a legend line
+     colour  the target zone's colour, or '' when nothing is being steered
+
+   Two strings because the HUD has two places to say it and they are not the
+   same size. `badge` goes under the speed gauge, which is where somebody
+   looks when they want to know what the belt is about to do, and it is read
+   from three feet away mid-stride — so it is upper case, short enough never
+   to wrap, and carries the target zone number in itself. `text` goes in the
+   heart-rate legend, which is 212px wide at 10px: everything here is under
+   24 characters, and that is a constraint rather than a coincidence.
+
+   Both are written from the belt's point of view rather than the walker's:
+   "holding zone 3", never "you are in zone 3". The walker's own zone is
+   already on the screen twice and the question this answers is the other
+   one — what is about to happen to the treadmill under them.
+
+   The frame is the only input. Nothing here re-derives a zone from a pulse:
+   Kotlin decided it where the floors are cached, and a second opinion drawn
+   beside the first is how a HUD ends up contradicting itself. */
+function zoneAutoNote(s) {
+  var off = { on: false, auto: false, badge: '', text: '', colour: '' };
+  if (!s) return off;
+  var target = s.zoneTarget || 0;
+  if (target < 1 || target > 5) return off;
+
+  var colour = ZONES[target].colour;
+  var zone = s.zone == null ? -1 : s.zone;
+
+  /* Taken by hand. Said plainly and without apology — this is a state the
+     walker chose, and the console's job is to confirm it, not to nag them
+     back into the loop. RESUME is the way back and it is in the menu. */
+  if (!s.zoneAuto) {
+    return { on: true, auto: false, badge: 'MANUAL', colour: colour,
+             text: 'you have the belt' };
+  }
+
+  /* The board has run out of range. Ahead of the zone comparison because it
+     is the more useful thing to say: a belt that cannot reach the zone is not
+     "easing up to zone 4", it has stopped trying, and the walker deserves to
+     know why the number is not moving. */
+  if (s.zoneAtLimit) {
+    return { on: true, auto: true, badge: 'AT LIMIT', colour: colour,
+             text: 'belt at its limit' };
+  }
+
+  /* The pulse did not answer 1.5 km/h of climb — a strap on somebody else, a
+     reading stuck low — and the loop has stopped climbing. After AT LIMIT,
+     because a belt out of room is the plainer explanation when both hold;
+     before the zone words, because "easing up" would be a lie. RESUME or a
+     pulse that catches up clears it. */
+  if (s.zoneNoResponse) {
+    return { on: true, auto: true, badge: 'NO RESPONSE', colour: colour,
+             text: 'pulse not answering' };
+  }
+
+  /* No reading. The belt is held, which is the safe answer and also the
+     surprising one — somebody whose strap has just slipped should be told the
+     treadmill has stopped adjusting rather than left to wonder. */
+  if (zone < 0) {
+    return { on: true, auto: true, badge: 'HOLDING', colour: colour,
+             text: 'holding \u00b7 no reading' };
+  }
+
+  if (zone === target) {
+    return { on: true, auto: true, badge: 'AUTO Z' + target, colour: colour,
+             text: 'holding zone ' + target };
+  }
+  /* Outside the zone, but the loop has just moved and is waiting for the
+     pulse to answer — at least 100 s, longer at a running effort. "Easing
+     up" would promise a change that is not coming yet; "settling" says the
+     belt is where it will stay for now. */
+  if (s.zoneWaiting) {
+    return { on: true, auto: true, badge: 'AUTO Z' + target, colour: colour,
+             text: 'settling \u00b7 zone ' + target };
+  }
+  return {
+    on: true, auto: true, badge: 'AUTO Z' + target, colour: colour,
+    text: 'easing ' + (zone < target ? 'up' : 'down') + ' to zone ' + target
+  };
+}
+
+/* Estimated VO2 max, ml/kg/min, or 0 when it cannot be estimated.
+
+   Uth-Sorensen-Overgaard-Pedersen: 15.3 x max / resting. An estimate built on
+   an estimate — the maximum is itself a formula — so it is worth watching move
+   over months and worth nothing at all compared against somebody else's. The
+   summary gates it on the walk having reached a real effort; a ratio of two
+   maxima says nothing about a stroll, and printing a fitness score after one
+   invites the reading that the stroll earned it. */
+function vo2max(age, restingHr, maxOverride) {
+  var max = maxPulse(age, maxOverride);
+  if (!max || !restingHr || restingHr < RHR_MIN || restingHr > RHR_MAX) return 0;
+  return 15.3 * max / restingHr;
+}
 
 /**
  * Turn the raw per-zone seconds into rows worth drawing.
@@ -857,20 +1093,288 @@ var ZONES = [
  * render four stubs.
  *
  * Returns [] when there is nothing to show, which is the signal to fall back to
- * average and peak — see any theme's renderSummary.
+ * average and peak — see renderSummary in hud.html.
+ *
+ * `opts.zero` keeps zone 0 as a row, named `opts.zeroName` if given. The
+ * owner asked for it on the HUD's summary (11 Dec 2026), so the rows add
+ * up to the run less the seconds the strap did not read — which is the phase
+ * 5 check, and is readable straight off the screen that way. Without it the
+ * zone 0 is left out.
  */
-function zoneRows(zones) {
+function zoneRows(zones, opts) {
+  opts = opts || {};
   if (!zones || zones.length < 2) return [];
   var rows = [], total = 0, i;
-  for (i = 1; i < zones.length && i < ZONES.length; i++) {
+  for (i = opts.zero ? 0 : 1; i < zones.length && i < ZONES.length; i++) {
     var secs = zones[i] || 0;
     if (secs <= 0) continue;
     total += secs;
-    rows.push({ zone: i, name: ZONES[i].name, colour: ZONES[i].colour, secs: secs });
+    rows.push({ zone: i, secs: secs, colour: ZONES[i].colour,
+                name: i === 0 && opts.zeroName ? opts.zeroName : ZONES[i].name });
   }
   if (!total) return [];
   for (i = 0; i < rows.length; i++) rows[i].share = rows[i].secs / total;
   return rows;
+}
+
+/**
+ * Draw a heart-rate trace, coloured by the zone it is in.
+ *
+ * Canvas rather than SVG: profile() and the shape
+ * sparklines in this project already draw to canvas, a trace is a few hundred
+ * segments that change once a second, and building that many SVG nodes five
+ * times a second on Chromium 51 is not a thing to find out about on a
+ * treadmill.
+ *
+ * **The colour changes at the crossing, not at the sample.** A segment that
+ * spans a boundary is split where it crosses it and each piece is drawn in its
+ * own colour. Painting the whole segment in its endpoint's colour would put
+ * the change up to a bucket late — five seconds of the wrong zone, which on a
+ * five-second bucket is the entire point of the graph.
+ *
+ * **A bpm of 0 is a gap.** The line breaks over it rather than joining across
+ * it. Drawing through a dropout invents the beats nobody measured, and the
+ * shape it invents is a smooth one.
+ *
+ * Colours come from ZONES, which both themes share — a glance at a zone means
+ * the same thing in either. Everything else about the look is the caller's:
+ * pass `bands:false` for a bare line, `width` for the stroke, `head:false` to
+ * drop the dot on the end.
+ *
+ * @param cv       a <canvas>; its width and height attributes are the pixels
+ * @param samples  [[elapsedSec, bpm, kph], ...] — Stride.hrTrace()'s shape
+ * **`pace`** adds the belt speed as a second line, on a scale of its own,
+ * drawn under the heart-rate line so the zone colours stay on top (phase 5,
+ * the summary's plot: the owner's reference image has speed in cyan against a
+ * zone-coloured pulse). The speed scale runs from just under the slowest
+ * moving speed to just over the fastest, because what the overlay is for is
+ * *when* the pace changed, and a scale from zero would flatten a 9.7 → 12.1
+ * km/h run into the top third. A stopped belt is a gap, not a dive to the
+ * floor. `pace` is true, or { colour, width, alpha }.
+ *
+ * @param cv       a <canvas>; its width and height attributes are the pixels
+ * @param samples  [[elapsedSec, bpm, kph], ...] — Stride.hrTrace()'s shape
+ * @param opts     { floors, span, minSpan, zero, zeroBand, zeroAlpha, rules,
+ *                   ruleAlpha, bands, bandAlpha, width, head, headRadius, pace }
+ * @return what was drawn — the bpm range, the time span, how many pieces and
+ *         gaps, and the bpm/second of every split. Nothing on the page needs
+ *         it; it is how the headless suite sees a canvas that draws nothing.
+ */
+function hrGraph(cv, samples, opts) {
+  opts = opts || {};
+  var out = { lo: 0, hi: 0, span: 0, drawn: 0, gaps: 0, splits: [], zones: [],
+              head: null, zeroPx: 0, pad: 0,
+              pace: { lo: 0, hi: 0, drawn: 0 } };
+  var z, i;
+  for (z = 0; z < ZONES.length; z++) out.zones.push(0);
+
+  if (!cv || !cv.getContext) return out;
+  var c = cv.getContext('2d');
+  if (!c) return out;
+  var W = cv.width || 0, H = cv.height || 0;
+  c.clearRect(0, 0, W, H);
+
+  var floors = opts.floors || [];
+  samples = samples || [];
+  // No floors is no zones is nothing to draw. The caller shows something that
+  // needs nobody's age instead — it does not get a grey line by default.
+  if (!W || !H || floors.length < ZONES.length) return out;
+
+  /* The vertical range covers the ladder and is widened by the walk, so every
+     boundary is always in frame and a pulse above the formula maximum — which
+     happens, routinely — is drawn rather than clipped to it.
+
+     The top is the **floor of zone 5, not the formula maximum**. That started
+     as the maximum and cost the graph a fifth of its height to reserve room
+     above the last rule for a line that is never drawn: the top of zone 5 is
+     open, there is no boundary up there, and the effect on the console was
+     five zone rules crammed into the middle of the plot.
+
+     The bottom leaves room for zone 0 whether or not the walk went there, so
+     the grey field under the zone 1 rule is always visible as a band rather
+     than appearing only once a pulse has dropped into it. `zeroBand` is the
+     smallest it may be; a walk that really does drop to 75 bpm pulls the floor
+     down further and the grey grows with it, which is the honest picture —
+     half a chart of grey means half a walk below zone 1. */
+  var zeroBand = opts.zeroBand == null ? 10 : opts.zeroBand;
+  var lo = floors[1] - zeroBand, hi = floors[ZONES.length - 1];
+  var b;
+  for (i = 0; i < samples.length; i++) {
+    b = samples[i][1];
+    if (b > 0) { if (b - 4 < lo) lo = b - 4; if (b > hi) hi = b; }
+  }
+  hi += 4;
+  if (hi - lo < 20) hi = lo + 20;
+
+  /* The axis does not stretch to fit two points. A trace one minute old drawn
+     across the full width says the walk is over; it fills in instead, and only
+     starts compressing once it is longer than `minSpan`. */
+  var last = samples.length ? samples[samples.length - 1][0] : 0;
+  var span = Math.max(opts.span || 0, last, opts.minSpan == null ? 300 : opts.minSpan);
+
+  /* Inset both ways by the head dot's radius. Without it the dot on the end
+     of the line is drawn centred on x=W and the container clips half of it —
+     which on the console reads as the trace running off the edge of its own
+     box, and the first sample loses the same half at the other end. */
+  var PAD = 5;
+  function xAt(t) {
+    return PAD + Math.max(0, Math.min(1, t / span)) * (W - 2 * PAD);
+  }
+  function yAt(v) { return H - PAD - (v - lo) / (hi - lo) * (H - 2 * PAD); }
+
+  out.lo = lo; out.hi = hi; out.span = span; out.pad = PAD;
+
+  /* Zone 0 — everything under the bottom of zone 1 — as a grey field rather
+     than as a sixth hairline.
+
+     It is the one zone with no rule of its own to draw, because it is not the
+     gap between two boundaries: it is the floor, and it reaches down as far as
+     a heart does. A field says that where a line cannot. It is also the only
+     band a walk enters without having done anything — standing on the rail,
+     easing off at the end — so being able to see at a glance that the trace
+     has dropped out of training is worth the ink.
+
+     Only zone 0 is filled, and the asymmetry is the point: five translucent
+     fills over a strip this tall read as one vertical smear and were taken out
+     for it, and `bands:true` still does them for anything drawn tall enough.
+     One fill at the bottom, under the rules rather than among them, reads as a
+     floor instead. */
+  if (opts.zero !== false) {
+    var yOne = yAt(Math.min(floors[1], hi));
+    if (yOne < H) {
+      c.globalAlpha = opts.zeroAlpha == null ? 0.26 : opts.zeroAlpha;
+      c.fillStyle = ZONES[0].colour;
+      c.fillRect(0, yOne, W, H - yOne);
+      c.globalAlpha = 1;
+      out.zeroPx = H - yOne;
+    }
+  }
+
+  /* The ladder behind the line: a hairline where each zone starts, in the
+     colour of the zone that starts there.
+
+     Rules and not filled bands, and that was decided on the machine. Five
+     translucent fills over a 56px strip do not read as five zones — they read
+     as one vertical gradient, and a muddy one, and they compete with the line
+     that is carrying the same information in a form you can actually see.
+     `bands:true` fills as well, for whatever draws this tall enough for the
+     fills to separate — the summary's plot in Phase 5 is the candidate. */
+  if (opts.rules !== false || opts.bands) {
+    for (z = 1; z < ZONES.length; z++) {
+      if (floors[z] <= lo || floors[z] >= hi) continue;
+      var yz = yAt(floors[z]);
+      if (opts.bands) {
+        var top = z + 1 < ZONES.length ? Math.min(floors[z + 1], hi) : hi;
+        c.globalAlpha = opts.bandAlpha == null ? 0.17 : opts.bandAlpha;
+        c.fillStyle = ZONES[z].colour;
+        c.fillRect(0, yAt(top), W, yz - yAt(top));
+        c.globalAlpha = 1;
+      }
+      if (opts.rules !== false) {
+        c.globalAlpha = opts.ruleAlpha == null ? 0.45 : opts.ruleAlpha;
+        c.fillStyle = ZONES[z].colour;
+        c.fillRect(0, yz, W, 1);
+        c.globalAlpha = 1;
+      }
+    }
+  }
+
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+
+  if (opts.pace) {
+    var po = opts.pace === true ? {} : opts.pace;
+    var pLo = 0, pHi = 0, seen = false, k0, k1;
+    for (i = 0; i < samples.length; i++) {
+      k0 = samples[i][2] || 0;
+      if (k0 < 0.5) continue;
+      if (!seen) { pLo = pHi = k0; seen = true; }
+      if (k0 < pLo) pLo = k0;
+      if (k0 > pHi) pHi = k0;
+    }
+    if (seen) {
+      // A margin of a tenth of the range, and at least 1 km/h of range, so a
+      // run held at one speed draws a level line in the middle rather than a
+      // line glued to the top edge.
+      var m = Math.max(0.5, (pHi - pLo) * 0.1);
+      pLo -= m; pHi += m;
+      if (pHi - pLo < 1) { pLo -= 0.5; pHi += 0.5; }
+      if (pLo < 0) pLo = 0;
+      out.pace.lo = pLo; out.pace.hi = pHi;
+      var yP = function (v) { return H - PAD - (v - pLo) / (pHi - pLo) * (H - 2 * PAD); };
+      c.globalAlpha = po.alpha == null ? 0.9 : po.alpha;
+      c.strokeStyle = po.colour || '#39e0ff';
+      c.lineWidth = po.width || 2;
+      for (i = 1; i < samples.length; i++) {
+        k0 = samples[i - 1][2] || 0; k1 = samples[i][2] || 0;
+        if (k0 < 0.5 || k1 < 0.5) continue;
+        c.beginPath();
+        c.moveTo(xAt(samples[i - 1][0]), yP(k0));
+        c.lineTo(xAt(samples[i][0]), yP(k1));
+        c.stroke();
+        out.pace.drawn++;
+      }
+      c.globalAlpha = 1;
+    }
+  }
+
+  c.lineWidth = opts.width || 3;
+
+  function piece(t0, b0, t1, b1, zone) {
+    c.beginPath();
+    c.moveTo(xAt(t0), yAt(b0));
+    c.lineTo(xAt(t1), yAt(b1));
+    c.strokeStyle = ZONES[zone].colour;
+    c.stroke();
+    out.drawn++;
+    out.zones[zone]++;
+  }
+
+  for (i = 1; i < samples.length; i++) {
+    var t0 = samples[i - 1][0], b0 = samples[i - 1][1];
+    var t1 = samples[i][0], b1 = samples[i][1];
+    if (b0 <= 0 || b1 <= 0) { out.gaps++; continue; }
+
+    /* Every boundary strictly between the two readings. Strictly, because a
+       boundary landing exactly on a sample is already the join between two
+       segments — cutting there as well produces a piece of zero length. */
+    var cuts = [];
+    var bLo = Math.min(b0, b1), bHi = Math.max(b0, b1);
+    for (z = 1; z < ZONES.length; z++) {
+      if (floors[z] > bLo && floors[z] < bHi) cuts.push(floors[z]);
+    }
+    cuts.sort(b1 >= b0 ? function (p, q) { return p - q; }
+                       : function (p, q) { return q - p; });
+
+    var prev = 0, k, f, mid;
+    for (k = 0; k <= cuts.length; k++) {
+      f = k < cuts.length ? (cuts[k] - b0) / (b1 - b0) : 1;
+      /* The zone of the midpoint, rather than of either end. An end sits on a
+         boundary by construction and `>=` would give it to whichever side the
+         rounding fell; the middle of a piece is unambiguously inside one
+         zone. zoneOf never returns -1 here — both readings are above zero. */
+      mid = b0 + (b1 - b0) * (prev + f) / 2;
+      piece(t0 + (t1 - t0) * prev, b0 + (b1 - b0) * prev,
+            t0 + (t1 - t0) * f,    b0 + (b1 - b0) * f,
+            zoneOf(mid, floors));
+      if (k < cuts.length) out.splits.push([t0 + (t1 - t0) * f, cuts[k]]);
+      prev = f;
+    }
+  }
+
+  /* Where the walker is now. Searched backwards for the last real reading, so
+     a strap that dropped out ten seconds ago leaves the dot at the last beat
+     that was actually measured rather than at zero. */
+  for (i = samples.length - 1; i >= 0; i--) {
+    if (samples[i][1] > 0) { out.head = samples[i]; break; }
+  }
+  if (out.head && opts.head !== false) {
+    c.beginPath();
+    c.arc(xAt(out.head[0]), yAt(out.head[1]), opts.headRadius || 4.5, 0, Math.PI * 2);
+    c.fillStyle = zoneColour(out.head[1], floors) || ZONES[0].colour;
+    c.fill();
+  }
+  return out;
 }
 
 /**
@@ -930,26 +1434,6 @@ function setPlan(p) {
   return planSteps;
 }
 
-/**
- * Which of the eleven screens the live side is showing.
- *
- * Only the live screens — 01-04 are the setup flow, which the page owns before
- * Kotlin knows a walk exists, and 07/10 are overlays rather than screens.
- * Returns 'welcome' when the setup flow should be driving.
- */
-function screenFor(state) {
-  switch (state.phase) {
-    case 'warmup':   return 'warmup';                     // 08
-    case 'cooldown': return 'cooldown';
-    case 'paused':   return 'paused';                     // 09
-    case 'summary':  return 'summary';                    // 11
-    case 'active':   return state.control === 'guided'
-                            ? 'live-guided'               // 06
-                            : 'live-casual';              // 05
-    default:         return 'welcome';                    // 01-04
-  }
-}
-
 /* ===========================================================================
    3. THE SETUP FLOW — who / what / how / which
    ---------------------------------------------------------------------------
@@ -961,9 +1445,8 @@ function screenFor(state) {
 /**
  * Who the setup flow offers, read from Settings on every call.
  *
- * This was a literal of four names — one household, in the file that all five
- * interfaces share, so fixing `original.html` alone fixed one screen out of
- * five and left Ember, Cluster, Daylight and Pacer still offering strangers.
+ * This was once a literal of four names — one household, in a file that ships
+ * to anybody.
  *
  * It matters more than it looks now that coaching and recording are per person:
  * a name offered here that Settings does not have is a walker who silently gets
@@ -1010,125 +1493,17 @@ var SHAPES = [
     points: [0, 3, 5.5, 4.5, 7.5, 11, 6, 2.5, 0] }
 ];
 
-/**
- * @param onStep  called with (stepId, flow) whenever the step changes, so the
- *                UI can show the right card. Steps: profile | control | plan.
- *
- * There is no walk-or-run step, and deliberately no walk-or-run *anything*.
- * It cost a tap on every session to set a noun, and it sold itself on a speed
- * ceiling — "up to 6.5 km/h" against "6.5 and up" — that nothing enforced:
- * speed has always clamped to the board's own MIN_KPH/MAX_KPH whichever card
- * was tapped. Deriving the noun from pace instead was considered and dropped,
- * because 7-8 km/h is honestly ambiguous — the same person walks and jogs at
- * that speed — and a console that guessed would be captioning a number it
- * cannot know. It is a workout. See Snapshot.workout in Session.kt.
- */
-function flow(onStep) {
-  var f = {
-    step: 'profile',
-    profile: defaultWalker() || profiles()[0],
-    control: 'guided',   // the accented, recommended card on screen 03
-    minutes: 30,
-    shape: 'rolling',
-    /** A recorded route's id, or null for one of the four templates. */
-    route: null,
-    /** Walk the chosen route out and then home again — see loopMark(). Belongs
-     *  to this walk, not to the route, so it is never stored anywhere. */
-    loop: false,
-
-    go: function (step) {
-      f.step = step;
-      if (onStep) onStep(step, f);
-      return f;
-    },
-
-    reset: function () { return f.go('profile'); },
-
-    setProfile: function (name) {
-      f.profile = name;
-      global.Stride.setWalker(name);
-      return f.go('control');
-    },
-
-    /* Three choices, not two: casual, one of the four shapes, or a route you
-       have walked. Routes are a peer of "free" and "shaped", not a variant of
-       one — and putting them on the screen before keeps the plan step to four
-       entries, which is all it has room for above the BACK button. */
-    setControl: function (c) {
-      f.control = c;
-      if (c === 'casual') return f.commit();
-      // Either picker is entered clean, so a route chosen and backed out of
-      // cannot arm the belt when a shape is picked afterwards.
-      f.route = null;
-      f.loop = false;
-      return f.go('plan');
-    },
-
-    /** True while the plan step is choosing a route rather than a shape. */
-    pickingRoute: function () { return f.control === 'routes'; },
-
-    /* Moving to a different route drops the loop rather than carrying it over.
-       Looping is a decision about a particular walk — "this one is only half an
-       hour one way" — and inheriting it silently is how somebody sets off on
-       twice the walk they chose. */
-    setRoute: function (id) {
-      if (id !== f.route) f.loop = false;
-      f.route = id;
-      return f;
-    },
-
-    /** Tapping the loop mark picks that route as well as looping it, the way
-     *  repeat on a music player applies to the thing you are playing. */
-    toggleLoop: function (id) {
-      f.loop = id === f.route ? !f.loop : true;
-      f.route = id;
-      return f;
-    },
-
-    /** Is this route the chosen one, and looped? */
-    looped: function (id) { return f.loop && f.route === id; },
-
-    /** The routes cached on this console, or [] when there are none. */
-    routes: function () {
-      try { return JSON.parse(global.Stride.routes() || '[]'); }
-      catch (e) { return []; }
-    },
-
-    setMinutes: function (m) { f.minutes = m; return f; },
-    setShape:   function (s) { f.shape = s;   return f; },
-
-    /** The one call that arms the belt. */
-    commit: function () {
-      if (f.control === 'casual') { global.Stride.choose(); return f; }
-      if (f.control === 'routes') {
-        // Nothing to arm the belt with if no route was picked.
-        if (f.route) global.Stride.chooseRoute(f.route, f.loop);
-        return f;
-      }
-      global.Stride.chooseGuided(f.shape, f.minutes);
-      return f;
-    },
-
-    back: function () {
-      if (f.step === 'plan')    return f.go('control');
-      if (f.step === 'control') return f.go('profile');
-      return f;
-    }
-  };
-  return f;
-}
-
 /* ===========================================================================
-   3b. THE FIVE INTERFACES
+   3b. THE INTERFACE, AND ITS TWO THEMES
    ---------------------------------------------------------------------------
-   Every UI carries a settings screen that can reach the other four, so the
-   list of what exists — and what each one looks like — is shared rather than
-   copied five times.
+   One document, hud.html, in two palettes: Dark and Light (owner, 11 Dec
+   2026 — the four other interfaces were removed then). Kotlin loads the same
+   file for both; the page reads which one from Stride.currentUi() and sets
+   `html.light`. Listed here because the settings screen draws the picker.
 
-   The sketches are 160×100 inline SVG, each drawn in its own palette. Inline
+   The sketches are 160×100 inline SVG, each in its own palette. Inline
    because the console may boot offline and there is nowhere to fetch an image
-   from; SVG rather than a screenshot because a thumbnail of a layout only has
-   to say "big dials" or "one bright pill", and 300 bytes says that fine.
+   from. Light's is Dark's with the colours swapped for Light's.
    =========================================================================== */
 
 var UI_META = [
@@ -1136,7 +1511,7 @@ var UI_META = [
      top straight plus the right bend, which is exactly half the perimeter. An
      approximate arc reads as a mistake at this size, because the eye has the
      rail sitting right there to compare it against. */
-  { id: 'original', name: 'Original', blurb: 'Oval track, big flanking numbers. The one it has been walked on.',
+  { id: 'dark', name: 'Dark', blurb: 'Navy and cyan: the oval track, big flanking numbers.',
     sketch:
       '<rect width="160" height="100" fill="#0a1533"/>' +
       /* Header: pause in one corner, cool down in the other, the four numbers
@@ -1156,58 +1531,25 @@ var UI_META = [
       '<rect x="70" y="85" width="20" height="9" rx="4.5"/>' +
       '<rect x="113" y="85" width="20" height="9" rx="4.5"/><rect x="135" y="85" width="20" height="9" rx="4.5"/></g>' },
 
-  { id: 'ember', name: 'Ember', blurb: 'Warm near-black, hairlines, one amber light. Built for 6am.',
+  { id: 'light', name: 'Light', blurb: 'The same screen on white and light grey, for a bright room.',
     sketch:
-      '<rect width="160" height="100" fill="#0b0a09"/>' +
-      '<rect x="54" y="22" width="52" height="36" rx="18" fill="none" stroke="#221f1c" stroke-width="1"/>' +
-      '<path d="M62 22 H98 A18 18 0 0 1 106 40" fill="none" stroke="#e0a458" stroke-width="2" stroke-linecap="round"/>' +
-      '<rect x="14" y="12" width="18" height="3" fill="#7c756b" opacity=".5"/>' +
-      '<rect x="14" y="64" width="132" height="1" fill="#1c1917"/>' +
-      '<g fill="#f4efe6" opacity=".7"><rect x="14" y="72" width="20" height="7"/><rect x="46" y="72" width="20" height="7"/>' +
-      '<rect x="78" y="72" width="20" height="7"/><rect x="110" y="72" width="20" height="7"/></g>' +
-      '<g fill="none" stroke="#2a2521"><rect x="14" y="86" width="26" height="9"/><rect x="44" y="86" width="20" height="9"/>' +
-      '<rect x="68" y="86" width="20" height="9"/><rect x="92" y="86" width="20" height="9"/></g>' +
-      '<rect x="120" y="86" width="26" height="9" fill="#e0553e"/>' },
-
-  { id: 'cluster', name: 'Cluster', blurb: 'Machined dials and mono figures. An instrument cluster.',
-    sketch:
-      '<rect width="160" height="100" fill="#0d0f10"/>' +
-      '<circle cx="46" cy="40" r="21" fill="none" stroke="#23282b" stroke-width="5"/>' +
-      '<path d="M46 19 A21 21 0 0 1 63 51" fill="none" stroke="#6fd0e0" stroke-width="5" stroke-linecap="round"/>' +
-      '<circle cx="114" cy="40" r="21" fill="none" stroke="#23282b" stroke-width="5"/>' +
-      '<path d="M114 19 A21 21 0 0 1 130 30" fill="none" stroke="#e5b567" stroke-width="5" stroke-linecap="round"/>' +
-      '<g fill="#141719"><rect x="12" y="74" width="32" height="16" rx="3"/><rect x="48" y="74" width="32" height="16" rx="3"/>' +
-      '<rect x="84" y="74" width="32" height="16" rx="3"/></g>' +
-      '<rect x="120" y="74" width="28" height="16" rx="3" fill="#d92d20"/>' },
-
-  /* No oval on this one, because there isn't one: Daylight's casual hero is a
-     lap count set enormous with a progress bar under it. A thumbnail showing a
-     ring would be advertising the wrong interface. What it shows instead is
-     what actually distinguishes it — paper, ink borders, editorial left-align,
-     one big figure. */
-  { id: 'daylight', name: 'Daylight', blurb: 'Warm paper and ink. The light one — bright rooms, older eyes.',
-    sketch:
-      '<rect width="160" height="100" fill="#eae6dc"/>' +
-      '<rect x="11" y="12" width="138" height="2" fill="#1b1a17"/>' +
-      '<text x="11" y="52" font-family="Helvetica,Arial,sans-serif" font-size="38" font-weight="700" fill="#1b1a17">2</text>' +
-      '<rect x="11" y="60" width="88" height="7" fill="#dcd7c9"/>' +
-      '<rect x="11" y="60" width="62" height="7" fill="#3d6b4a"/>' +
-      '<rect x="112" y="22" width="37" height="18" rx="3" fill="#f6f3ea" stroke="#1b1a17" stroke-width="2"/>' +
-      '<rect x="112" y="46" width="37" height="18" rx="3" fill="#f6f3ea" stroke="#1b1a17" stroke-width="2"/>' +
-      '<g fill="#f6f3ea" stroke="#1b1a17" stroke-width="2"><rect x="11" y="78" width="30" height="14" rx="3"/>' +
-      '<rect x="47" y="78" width="26" height="14" rx="3"/><rect x="79" y="78" width="26" height="14" rx="3"/></g>' +
-      '<rect x="111" y="78" width="38" height="14" rx="3" fill="#c02b1d" stroke="#1b1a17" stroke-width="2"/>' },
-
-  { id: 'pacer', name: 'Pacer', blurb: 'Violet and lime, chunky pills, plain-spoken. Hard to misread.',
-    sketch:
-      '<rect width="160" height="100" fill="#16121f"/>' +
-      '<rect x="10" y="10" width="66" height="26" rx="13" fill="#211b2e"/>' +
-      '<rect x="84" y="10" width="66" height="26" rx="13" fill="#211b2e"/>' +
-      '<rect x="10" y="44" width="140" height="26" rx="13" fill="#1c1728"/>' +
-      '<rect x="10" y="44" width="86" height="26" rx="13" fill="#c6f24e"/>' +
-      '<g fill="#2b2340"><rect x="10" y="78" width="34" height="16" rx="8"/><rect x="48" y="78" width="30" height="16" rx="8"/>' +
-      '<rect x="82" y="78" width="30" height="16" rx="8"/></g>' +
-      '<rect x="116" y="78" width="34" height="16" rx="8" fill="#ff4d3d"/>' }
+      '<rect width="160" height="100" fill="#eef1f6"/>' +
+      /* Header: pause in one corner, cool down in the other, the four numbers
+         between them. */
+      '<rect x="4" y="8" width="20" height="9" rx="4.5" fill="none" stroke="#119a52" stroke-width="1.2" opacity=".75"/>' +
+      '<rect x="136" y="8" width="20" height="9" rx="4.5" fill="none" stroke="#d6304f" stroke-width="1.2" opacity=".75"/>' +
+      '<g fill="#0e1a36" opacity=".65"><rect x="35" y="10" width="14" height="6" rx="1"/>' +
+      '<rect x="60" y="10" width="14" height="6" rx="1"/><rect x="86" y="10" width="14" height="6" rx="1"/>' +
+      '<rect x="111" y="10" width="14" height="6" rx="1"/></g>' +
+      '<rect x="48" y="28" width="64" height="36" rx="18" fill="none" stroke="#c7d0e2" stroke-width="1.5"/>' +
+      '<path d="M66 28 H94 A18 18 0 0 1 94 64" fill="none" stroke="#0791bd" stroke-width="2.5" stroke-linecap="round"/>' +
+      '<circle cx="94" cy="64" r="2.5" fill="#0e1a36"/>' +
+      '<rect x="8" y="40" width="22" height="11" rx="2" fill="#0e1a36" opacity=".85"/>' +
+      '<rect x="130" y="40" width="22" height="11" rx="2" fill="#0e1a36" opacity=".85"/>' +
+      /* Incline pair · fan · speed pair, each under the number it moves. */
+      '<g fill="#c7d0e2"><rect x="4" y="85" width="20" height="9" rx="4.5"/><rect x="26" y="85" width="20" height="9" rx="4.5"/>' +
+      '<rect x="70" y="85" width="20" height="9" rx="4.5"/>' +
+      '<rect x="113" y="85" width="20" height="9" rx="4.5"/><rect x="135" y="85" width="20" height="9" rx="4.5"/></g>' }
 ];
 
 /** Ask the bridge what is actually in this build; fall back to all of them. */
@@ -1220,7 +1562,7 @@ function uiList() {
 }
 
 function currentUi() {
-  try { return global.Stride.currentUi(); } catch (e) { return 'original'; }
+  try { return global.Stride.currentUi(); } catch (e) { return 'dark'; }
 }
 
 /**
@@ -1385,9 +1727,8 @@ function km(m, dp) { return ((m || 0) / 1000).toFixed(dp == null ? 2 : dp); }
 
 /* ---- units ---------------------------------------------------------------
    One console-wide setting, `units`, and every number a walker reads has to
-   honour it. It used to be honoured in exactly one interface: the other four
-   printed KM and km/h whatever the setting said, and a walk that reported 2.25
-   was reporting kilometres to somebody who had asked for miles.
+   honour it. A walk that reports 2.25 must not be reporting kilometres to
+   somebody who asked for miles.
 
    The current setting is held here rather than threaded through every call,
    because these are formatters called from render at 5 Hz and the alternative
@@ -1405,9 +1746,8 @@ function dist(m, dp) {
 /**
  * Raise the full-screen alarm, for the two things that earn one.
  *
- * Shared because four interfaces each had the same one-liner toggling their
- * `#safety` overlay, and a second alarm would have made that four copies of a
- * conditional — in the code most worth only having once.
+ * One function rather than a one-liner per overlay, because the conditional
+ * between the two alarms is the code most worth only having once.
  *
  * The two are opposites and must never read alike. The safety key being out
  * means the belt has **already stopped**; a runaway means it **will not**. So a
@@ -1522,9 +1862,8 @@ function lapMetres() { return IMPERIAL ? LAP_MI_M : LAP_KM_M; }
  *
  *     <span class="u" data-unit-km=" KM" data-unit-mi=" MI"> KM</span>
  *
- * Both are written out rather than derived, because the five interfaces
- * disagree about capitalisation and leading spaces and every one of them is
- * right about its own typography.
+ * Both are written out rather than derived, because capitalisation and
+ * leading spaces are the page's typography, not this file's.
  */
 function applyUnitLabels() {
   var els = document.querySelectorAll('[data-unit-km]');
@@ -1553,10 +1892,14 @@ function fanLabel(n) { return n ? n + ' OF 4' : 'OFF'; }
    one carrying its own copy of the stub.
    =========================================================================== */
 
-var BRIDGE = ['choose', 'chooseGuided', 'chooseRoute', 'skipWarmup', 'skipCooldown', 'pause',
+var BRIDGE = ['choose', 'chooseTarget', 'chooseGuided', 'chooseRoute', 'chooseHiit', 'skipWarmup', 'skipCooldown', 'pause',
               'setSpeed',
               'resume', 'end', 'home', 'speed', 'incline', 'fan', 'setFan',
-              'setWalker', 'ackDmk', 'hushCoach', 'dim', 'setUi', 'wakeBoard'];
+              'setWalker', 'ackDmk', 'hushCoach', 'dim', 'setUi', 'wakeBoard',
+              /* Phase 3. Stubbed like the rest so the zone ribbon can be
+                 pressed in a desktop browser without the page throwing —
+                 nothing moves, because there is no belt on a desk. */
+              'setZoneTarget', 'zoneResume'];
 
 /** @return true if this page is running without the console behind it. */
 function stub() {
@@ -1599,10 +1942,57 @@ function stub() {
     });
   };
 
-  var pretendUi = 'original';
+  /* A pretend heart-rate trace, so the live graph and — from Phase 5 — the
+     summary's line can be drawn and reviewed in a browser. The console never
+     takes this branch: it has a bridge, and a walk of its own.
+
+     Shaped like a walk rather than like a sine wave. It climbs out of the
+     warm-up, works over a couple of hills, and loses the strap for a minute
+     in the middle, because a trace with no gap in it never gets its gap
+     drawn and the broken line is the part most easily got wrong. */
+  s.hrTrace = function () {
+    var out = [], t, bpm;
+    for (t = 0; t <= 1800; t += 5) {
+      bpm = Math.round(104 + 30 * Math.sin(t / 250) + 12 * Math.sin(t / 43) + t / 110);
+      out.push([t, (t > 700 && t < 760) ? 0 : bpm,
+                Math.round((5.4 + 1.1 * Math.sin(t / 300)) * 10) / 10]);
+    }
+    return JSON.stringify({ bucket: 5, samples: out });
+  };
+
+  /* HIIT workouts, held in memory for a desktop browser: one preset, so the
+     list, the editor and the hold-to-restore can all be tried. The console
+     keeps the real ones in hiit.json — see Hiit.kt. */
+  var hiitPreset = function () {
+    return { id: 'preset-beginner', name: 'Beginner', preset: 'beginner', items: [
+      { type: 'phase', name: 'Warm-up', sec: 300, kph: 5.23, grade: 0 },
+      { type: 'group', name: 'Intervals', rounds: 6, phases: [
+        { type: 'phase', name: 'Jog', sec: 30, kph: 8.047, grade: 0 },
+        { type: 'phase', name: 'Walk', sec: 90, kph: 4.426, grade: 0 }] }] };
+  };
+  var pretendHiit = [hiitPreset()];
+  s.hiitList = function () { return JSON.stringify(pretendHiit); };
+  s.hiitSave = function (json) {
+    var w = JSON.parse(json), i;
+    if (!w.id) w.id = 'w' + Date.now();
+    for (i = 0; i < pretendHiit.length; i++) if (pretendHiit[i].id === w.id) break;
+    pretendHiit[i] = w;
+    return JSON.stringify({ ok: true, id: w.id, workouts: pretendHiit });
+  };
+  s.hiitDelete = function (id) {
+    pretendHiit = pretendHiit.filter(function (w) { return w.preset || w.id !== id; });
+    return JSON.stringify(pretendHiit);
+  };
+  s.hiitRestore = function (id) {
+    pretendHiit = pretendHiit.map(function (w) { return w.id === id ? hiitPreset() : w; });
+    return JSON.stringify(pretendHiit);
+  };
+  s.boardLimits = function () { return '{"minKph":1.6,"maxKph":19,"minGrade":-3,"maxGrade":12}'; };
+
+  var pretendUi = 'dark';
   s.currentUi = function () { return pretendUi; };
   s.availableUis = function () {
-    return '["original","ember","cluster","daylight","pacer"]';
+    return '["dark","light"]';
   };
   s.setUi = function (name) { pretendUi = name; console.log('Stride.setUi', name); };
 
@@ -1725,10 +2115,9 @@ function wakeStep(overlay, done) {
 
   var ask = overlay.querySelector('.wakeask');
   if (!ask) {
-    /* Built here rather than in five documents, and styled inline for the same
-       reason: this is one question with one answer, and the five sleep screens
-       are all but identical — a dark field with a clock on it. Deliberately
-       colourless, so it does not have to pick a side between five accents. */
+    /* Built here and styled inline: the sleep screen is a dark field with a
+       clock on it in both themes, and this stays colourless so it does not
+       have to pick an accent. */
     ask = document.createElement('div');
     ask.className = 'wakeask';
     ask.style.cssText = 'position:absolute;top:0;right:0;bottom:0;left:0;' +
@@ -1801,113 +2190,9 @@ function wakeStep(overlay, done) {
 }
 
 /* ===========================================================================
-   7. DESKTOP DEMO
-   ---------------------------------------------------------------------------
-   Only runs when the bridge is a stub, so it can never fight the real
-   renderer on the console. Drives window.render at the same 5 Hz Kotlin does,
-   which is the only honest way to check that a layout does not jitter.
-
-       ?screen=live-guided   open straight onto one screen
-       ?dmk=1                safety key out
-       ?coach=1              a coach line on arrival
-
-   Number keys 1-9 and 0 jump between screens while it runs.
-   =========================================================================== */
-
-var DEMO_SCREENS = ['welcome', 'warmup', 'live-casual', 'live-guided',
-                    'paused', 'cooldown', 'summary'];
-
-function demo(opts) {
-  opts = opts || {};
-  var q = {};
-  global.location.search.replace(/^\?/, '').split('&').forEach(function (kv) {
-    if (!kv) return;
-    var p = kv.split('=');
-    q[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || '');
-  });
-
-  var screen = q.screen || opts.screen || 'live-guided';
-  var guided = screen === 'live-guided' || screen === 'warmup' || opts.guided;
-
-  /* Rolling hills at 30 minutes, resolved the way Plan.kt would. */
-  var shape = SHAPES[1].points;
-  var total = 30 * 60, steps = [], at = 0;
-  var shares = [0.11, 0.09, 0.07, 0.12, 0.06, 0.05, 0.09, 0.08, 0.07, 0.12, 0.14];
-  var labels = ['Settle in', 'First rise', 'Down the far side', 'The long one',
-                'Short recovery', 'The wall', 'Over the top', 'One more',
-                'Long descent', 'The last drag', 'Cool down'];
-  var inclines = [0, 4, -1, 6.5, 1, 9.5, 2, 5.5, -1.5, 3, 0];
-  for (var i = 0; i < shares.length; i++) {
-    var end = i === shares.length - 1 ? total : at + total * shares[i];
-    steps.push({ start: Math.round(at), end: Math.round(end),
-                 incline: inclines[i], label: labels[i] });
-    at = end;
-  }
-
-  var t = opts.elapsed == null ? 512 : opts.elapsed;   // mid-walk, mid-hill
-  var dist = 720, cals = 78;
-
-  function frame() {
-    var phase = screen === 'live-casual' || screen === 'live-guided' ? 'running'
-              : screen === 'welcome' ? 'welcome' : screen;
-    var moving = phase === 'running' || phase === 'warmup' || phase === 'cooldown';
-    var step = null, idx = 0;
-    for (var j = 0; j < steps.length; j++) {
-      if (t < steps[j].end) { step = steps[j]; idx = j + 1; break; }
-    }
-    if (!step) { step = steps[steps.length - 1]; idx = steps.length; }
-
-    var speed = moving ? (phase === 'warmup' ? 2.0 : 5.4) : 0;
-    if (moving) { t += 0.2; dist += speed / 3.6 * 0.2; cals += 0.02; }
-
-    global.render({
-      speed: speed, incline: guided ? step.incline : 1.5,
-      targetSpeed: speed, targetIncline: guided ? step.incline : 1.5,
-      distance: Math.round(dist), elapsed: Math.round(t),
-      calories: Math.round(cals), pulse: 0, fan: 2,
-      workout: 'workout', dmk: q.dmk === '1',
-      ramping: '', phaseLeft: phase === 'warmup' ? 161 : 0, boardMode: 2,
-      avgSpeed: 5.2, maxSpeed: 6.1, avgIncline: 3.4, maxIncline: 9.5,
-      who: 'Sam',
-      plan: guided ? 'Rolling hills' : '',
-      segment: guided ? idx : 0, segments: guided ? steps.length : 0,
-      segmentLabel: guided ? step.label : '',
-      segmentLeft: guided ? step.end - t : 0,
-      suggestPace: guided ? 5.6 : 0, inclineAuto: true,
-      mode: phase
-    });
-  }
-
-  if (guided && global.plan) global.plan({ name: 'Rolling hills', steps: steps });
-  if (q.coach === '1' && global.coach) {
-    setTimeout(function () {
-      global.coach({ line: 'Nine and a half percent for the next forty seconds. ' +
-                           'Shorten your stride and stay tall.', kind: 'local' });
-    }, 400);
-  }
-
-  frame();
-  setInterval(frame, 200);
-
-  global.addEventListener('keydown', function (e) {
-    var n = parseInt(e.key, 10);
-    if (isNaN(n)) return;
-    var pick = DEMO_SCREENS[n === 0 ? 9 : n - 1];
-    if (!pick) return;
-    screen = pick;
-    guided = pick === 'live-guided' || pick === 'warmup';
-    if (guided && global.plan) global.plan({ name: 'Rolling hills', steps: steps });
-    if (pick === 'welcome') resetDerived();
-  });
-
-  return { screens: DEMO_SCREENS };
-}
-
-/* ===========================================================================
    ROUTES IN A PICKER
    ---------------------------------------------------------------------------
-   Two helpers all five interfaces need, kept here rather than copied into each
-   of them — a route's name is untrusted text in every one of the five, and a
+   Two helpers for the route cards — a route's name is untrusted text, and a
    route's profile is sampled the same way whatever the card looks like.
    =========================================================================== */
 
@@ -1948,7 +2233,7 @@ function routePoints(r) {
    It is a `<span>` inside the card's own button, not a button of its own. A
    button inside a button is invalid and Chromium does the obvious wrong thing
    with the nested tap; the card's single handler asks [tappedLoop] which half
-   of itself was hit. That keeps five interfaces on one tap handler each.
+   of itself was hit. That keeps the card on one tap handler.
    --------------------------------------------------------------------------- */
 
 var LOOP_PATH = 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z';
@@ -2006,10 +2291,8 @@ global.STRIDE = {
   hillCount: hillCount,
   adapt: adapt,
   setPlan: setPlan,
-  screenFor: screenFor,
   resetDerived: resetDerived,
 
-  flow: flow,
   routePoints: routePoints,
   loopMark: loopMark,
   tappedLoop: tappedLoop,
@@ -2043,6 +2326,11 @@ global.STRIDE = {
   elev: elev,
   distUnit: distUnit,
   lapMetres: lapMetres,
+  /* For an interface that reads the raw frame instead of adapt() — which is
+     the only other thing that sets the unit here. hud.html is one, and
+     without this its ring went on counting 400 m laps on a console set to
+     miles; see applyUnits() there. */
+  setUnits: setUnits,
   spdUnit: spdUnit,
   elevUnit: elevUnit,
   applyUnitLabels: applyUnitLabels,
@@ -2052,10 +2340,19 @@ global.STRIDE = {
 
   ZONES: ZONES,
   zoneRows: zoneRows,
+  ASSUMED_AGE: ASSUMED_AGE,
+  MAX_MIN: MAX_MIN,
+  MAX_MAX: MAX_MAX,
+  maxPulse: maxPulse,
+  zoneFloorsFor: zoneFloorsFor,
+  zoneOf: zoneOf,
+  zoneColour: zoneColour,
+  zoneAutoNote: zoneAutoNote,
+  hrGraph: hrGraph,
+  vo2max: vo2max,
   beatStyle: beatStyle,
 
   stub: stub,
-  demo: demo,
 
   /** document.getElementById, because every UI wants it on the first line. */
   $: function (id) { return document.getElementById(id); }
