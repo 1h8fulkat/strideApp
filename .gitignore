@@ -59,3 +59,6 @@ archive/
 # Python leaves these beside the Home Assistant scripts when they are imported.
 __pycache__/
 *.pyc
+
+# Notes for Claude on this machine; kept local, not published.
+CLAUDE.md
