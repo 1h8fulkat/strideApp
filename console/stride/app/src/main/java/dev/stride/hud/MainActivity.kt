@@ -36,6 +36,14 @@ class MainActivity : Activity() {
 
     companion object {
         const val TAG = FitProConnection.TAG
+
+        /**
+         * The one MainActivity driving the board. The manifest's singleTask
+         * should make a second one impossible; this is the net under it,
+         * because a second instance is a second poll loop on the same board
+         * (see the manifest comment, and [duplicate]).
+         */
+        @Volatile private var live: MainActivity? = null
         const val ACTION_USB_PERMISSION = "dev.stride.hud.USB_PERMISSION"
         const val POLL_MS = 200L
 
@@ -2429,8 +2437,28 @@ class MainActivity : Activity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
+    /** True for an instance that found another already driving the board. */
+    private var duplicate = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Never two drivers on one board. A second instance closes before it
+        // opens the connection, starts a poll loop or loads the page, and
+        // hands the screen back to the one with the walk in it.
+        val other = live
+        if (other != null && other !== this && !other.isFinishing && !other.isDestroyed) {
+            duplicate = true
+            Log.w(TAG, "a second STRIDE screen was started (${intent?.action}, " +
+                "${intent?.categories}) — closing it and returning to the one driving the board")
+            try {
+                startActivity(Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            } catch (e: Exception) { Log.w(TAG, "could not return to it: ${e.message}") }
+            finish()
+            return
+        }
+        live = this
 
         // Lets the HUD be inspected and driven from a laptop over adb, so
         // layout can be checked against fake state without arming the belt.
@@ -3366,16 +3394,22 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (duplicate) return
         inFront = true
         stepWarn.hide()
     }
 
     override fun onPause() {
-        inFront = false
+        if (!duplicate) inFront = false
         super.onPause()
     }
 
     override fun onDestroy() {
+        // A duplicate opened nothing, and must not close what the live one
+        // is using: the connection and receivers below are per instance, but
+        // the board and the radio are not.
+        if (duplicate) { super.onDestroy(); return }
+        if (live === this) live = null
         stepWarn.hide()
         running = false
         ftms.stop()

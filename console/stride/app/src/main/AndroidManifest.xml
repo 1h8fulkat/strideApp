@@ -55,7 +55,19 @@
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="landscape"
-            android:launchMode="singleTop">
+            android:launchMode="singleTask">
+            <!-- singleTask, not singleTop: one STRIDE screen, ever. Each
+                 MainActivity owns a board connection and a poll loop, so a
+                 second instance is a second driver on one USB link. singleTop
+                 only folds a launch into the instance on top of the *same*
+                 task. On 14 Dec 2026 the HOME key (HomeAlias, below) started a
+                 fresh instance in a task of its own mid-workout: it saw the
+                 belt moving "outside a workout", stopped it, and then fought
+                 the first instance's poll loop for the board. singleTask folds
+                 the launcher icon, boot and `am start` into the one instance.
+                 HOME still creates one in Android 7's separate home stack
+                 (seen on the console), which MainActivity.onCreate catches and
+                 closes before it touches the board: see `live`. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
