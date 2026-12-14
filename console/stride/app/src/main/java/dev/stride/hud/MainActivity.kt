@@ -755,6 +755,16 @@ class MainActivity : Activity() {
      * away from the ramp's last write (the treadmill's own keys).
      */
     @Volatile internal var hiitRampHeld = false
+    /**
+     * NEXT (fork-merge D8). The page asks with [hiitSkipAsked]; the poll loop
+     * answers in [hiitTick], so the clock is only ever moved on one thread.
+     * [hiitSkipSec] is the phase time skipped so far, added to session time to
+     * make the workout's clock. The belt's own elapsed and distance never see
+     * it, so the summary reports what was walked.
+     */
+    @Volatile internal var hiitSkipAsked = false
+    @Volatile internal var hiitSkipSec = 0.0
+
     /** The speed the ramp last wrote, and when; see [hiitTick]. */
     @Volatile internal var hiitRampKph = 0.0
     private var hiitRampAt = 0L
@@ -1477,6 +1487,8 @@ class MainActivity : Activity() {
         hiitSteps = emptyList()
         hiitSpeedDue = false
         hiitRampHeld = false
+        hiitSkipAsked = false
+        hiitSkipSec = 0.0
         stepIndex = -1
         baselineKph = 0.0
         inclineAuto = false
@@ -1650,9 +1662,23 @@ class MainActivity : Activity() {
      * Moving time, like [planTick], so a pause freezes the workout. At the
      * end it goes straight to the summary with no cool-down (owner).
      */
-    private fun hiitTick(elapsed: Double) {
+    private fun hiitTick(clock: Double) {
         val steps = hiitSteps
         if (steps.isEmpty()) return
+        var elapsed = clock
+        if (hiitSkipAsked) {
+            hiitSkipAsked = false
+            val cur = Hiit.indexAt(steps, elapsed)
+            if (cur >= 0 && !dmk) {
+                // To the end of the phase: the next tick starts the next one,
+                // and on the last phase that is the workout's normal finish.
+                val skip = steps[cur].endSec - elapsed
+                hiitSkipSec += skip
+                elapsed += skip
+                Log.i(TAG, "hiit: NEXT — skipped ${"%.0f".format(skip)} s of phase ${cur + 1}/${steps.size} " +
+                    "(${steps[cur].label})" + if (cur == steps.size - 1) ", the last: finishing" else "")
+            }
+        }
         val total = steps.last().endSec
         planElapsed = elapsed.coerceAtMost(total)
         val idx = Hiit.indexAt(steps, elapsed)
@@ -3040,7 +3066,7 @@ class MainActivity : Activity() {
             // A route is ground, not a timetable — see routeTick.
             when {
                 route != null -> routeTick(sessionDistance)
-                hiitSteps.isNotEmpty() -> hiitTick(elapsedNow)
+                hiitSteps.isNotEmpty() -> hiitTick(elapsedNow + hiitSkipSec)
                 else -> planTick(elapsedNow)
             }
         }

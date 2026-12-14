@@ -229,6 +229,16 @@ class Bridge(private val a: MainActivity) {
      * answer (HEART_RATE_ZONES.md), and two things writing the belt speed
      * is one too many.
      */
+    /**
+     * NEXT on the HIIT hero (fork-merge D8): end the current phase now. Only
+     * while a HIIT workout is running and the belt is moving; the poll loop
+     * does the skip, see [MainActivity.hiitTick].
+     */
+    @JavascriptInterface fun hiitNext() {
+        if (a.hiitSteps.isEmpty() || a.dmk || a.session != Session.ACTIVE) return
+        a.hiitSkipAsked = true
+    }
+
     @JavascriptInterface fun chooseHiit(id: String) {
         if (a.dmk) return
         val w = a.hiitStore.byId(id) ?: run {

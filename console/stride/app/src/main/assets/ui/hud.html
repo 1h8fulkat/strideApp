@@ -1189,6 +1189,13 @@ button.pulse{animation:pulse .9s ease-out 2}
 .hiithero .hg{height:28px;margin-top:2px;font-size:19px;color:var(--accent-warm)}
 .hiithero .hb{width:520px;height:6px;margin:10px auto 0;border-radius:3px;background:var(--track-line);overflow:hidden}
 .hiithero .hb i{display:block;height:6px;width:0;background:var(--accent);border-radius:3px}
+.hiithero .hrow{width:660px;height:64px;margin:12px auto 0;display:flex}
+.hiithero .hrow .hx{flex:1;width:auto;margin:0}
+/* NEXT (fork-merge D8): a real button, 64 px, beside the preview it acts on. */
+.hiithero .hrow button{flex:none;width:140px;height:64px;max-width:none;margin:0 0 0 14px;border-radius:20px;
+              font-size:18px;letter-spacing:.16em;border-color:var(--accent);color:var(--accent);
+              background:rgba(var(--accent-rgb),.10)}
+.hiithero .hrow button:disabled{opacity:.35}
 .hiithero .hx{width:640px;height:62px;margin:14px auto 0;border-radius:20px;
               border:2px solid var(--track-line);background:rgba(var(--panel-rgb),.55);
               font-size:23px;line-height:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -1458,7 +1465,7 @@ button.pulse{animation:pulse .9s ease-out 2}
     <div class="hw" id="hhNow"></div>
     <div class="hg" id="hhGroup"></div>
     <div class="hb"><i id="hhBar"></i></div>
-    <div class="hx" id="hhNext"></div>
+    <div class="hrow"><div class="hx" id="hhNext"></div><button id="hhSkip">NEXT</button></div>
   </div>
 
   <!-- The route on a real map: the fourth tenant of the same 732x404 hole,
@@ -4379,7 +4386,14 @@ window.render = function(s){
 /* The HIIT hero: the phase counting down, the whole workout's time left, the
    group's rounds, and what comes next. Everything is off the frame except
    the phase's length, which comes from the plan steps pushed at the start. */
+/* NEXT ends the phase. Only while the belt is moving: a paused workout is
+   resumed first, so the press cannot jump a phase nobody is walking. A press
+   that wakes the panel lands on the sleep cover, not here (see wake()). */
+let hiitMoving = false;
+tap($('hhSkip'), () => { if (hiitMoving) Stride.hiitNext(); });
 function renderHiit(s, imperial){
+  hiitMoving = s.mode === 'running';
+  $('hhSkip').disabled = !hiitMoving;
   const unit = imperial ? 'mph' : 'km/h';
   const left = s.segmentLeft || 0;
   const st = planSteps[(s.segment || 1) - 1];

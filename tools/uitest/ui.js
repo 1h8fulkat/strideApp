@@ -1394,7 +1394,7 @@ JSDOM.fromFile(path, {
         saved = JSON.parse(json);
         return JSON.stringify({ ok: true, id: 'w2', workouts: list.concat([Object.assign({}, saved, { id: 'w2' })]) });
       };
-      if (k === 'chooseHiit' || k === 'choose')
+      if (k === 'chooseHiit' || k === 'choose' || k === 'hiitNext')
         return (...a) => calls.push(k + (a.length ? '(' + a.join(',') + ')' : ''));
       return real[k];
     }});
@@ -1558,6 +1558,20 @@ JSDOM.fromFile(path, {
     check('a ramped phase reads start → end', () =>
       $('hhNow').textContent === '3.5 → 2.5 mph · 0.0 → 2.0%' ? $('hhNow').textContent : '!' + $('hhNow').textContent);
     w.render(hf);
+    calls.length = 0;
+    click($('hhSkip'));
+    check('NEXT asks the console to end the phase', () =>
+      calls.join(';') === 'hiitNext' ? 'hiitNext' : '!' + calls.join(';'));
+    w.render(Object.assign({}, hf, { mode: 'paused' }));
+    calls.length = 0;
+    click($('hhSkip'));
+    check('but not while paused', () =>
+      !calls.length && $('hhSkip').disabled ? 'ignored, dimmed' : '!' + calls.join(';'));
+    w.render(hf);
+    check('NEXT is at least 64 px and has no flex gap', () => {
+      const css = w.document.documentElement.outerHTML;
+      return /\.hiithero \.hrow button\{[^}]*height:64px/.test(css) && !/\.hrow\{[^}]*gap:/.test(css) ? '64 px' : '!';
+    });
     check('no zone control and no cool-down on HIIT', () =>
       $('btnZone').style.display === 'none' && $('btnStop').textContent === 'END' ? 'ZONE hidden, END' : '!');
     w.render(Object.assign({}, hf, { segment: 3, segmentLabel: 'Walk', segmentLeft: 4, nextLabel: '',
