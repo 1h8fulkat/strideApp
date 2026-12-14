@@ -274,6 +274,28 @@ class Bridge(private val a: MainActivity) {
         return out.toString()
     }
 
+    /**
+     * "Draw over other apps" for the HIIT warning (fork-merge D11). Answers
+     * "granted", or with [ask] opens Android's own screen for it and answers
+     * "asked". "blocked" if this console's Android will not open that screen,
+     * in which case Settings shows the adb command that grants it instead.
+     */
+    @JavascriptInterface fun overlayAccess(ask: Boolean): String {
+        if (a.stepWarn.canDraw()) return "granted"
+        if (!ask) return "missing"
+        return try {
+            val i = android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:" + a.packageName))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (i.resolveActivity(a.packageManager) == null) "blocked"
+            else { a.runOnUiThread { try { a.startActivity(i) } catch (e: Exception) {
+                Log.w(TAG, "overlay: could not open the permission screen: ${e.message}") } }; "asked" }
+        } catch (e: Exception) {
+            Log.w(TAG, "overlay: ${e.message}")
+            "blocked"
+        }
+    }
+
     /** Would [hiitSave] or [chooseHiitJson] take this? Changes nothing. */
     @JavascriptInterface fun hiitCheck(json: String): String {
         val r = try { Hiit.parse(JSONObject(json)) } catch (e: Exception) {

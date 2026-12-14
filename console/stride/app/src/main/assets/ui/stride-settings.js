@@ -1655,6 +1655,32 @@
       'Off lets it sleep even mid-walk, which saves the panel on long sessions.',
       toggle('keep_awake', S.keep_awake !== false)));
     sc.appendChild(g);
+
+    /* The HIIT warning over other apps (fork-merge D11, after Scott-Ain's
+       fork). Android has to allow "draw over other apps" first: switching
+       it on asks, and if this console's Android will not open that screen,
+       the adb command that grants it is shown instead. */
+    var go = group('');
+    var ovNote = el('div', 'sx-note', '');
+    var ovState = function (ask) {
+      var r = 'missing';
+      try { r = bridge().overlayAccess(!!ask); } catch (e) {}
+      ovNote.textContent =
+        r === 'granted' ? '' :
+        r === 'asked' ? 'Allow STRIDE on the screen that opened, then come back.' :
+        r === 'blocked' ? 'This console will not open the permission screen. From a computer: ' +
+          'adb shell appops set dev.stride.hud SYSTEM_ALERT_WINDOW allow' :
+        'Needs "draw over other apps" — switch it on to ask.';
+      ovNote.style.display = ovNote.textContent ? '' : 'none';
+    };
+    ovNote.style.display = 'none';
+    go.appendChild(row('Warn over other apps before a HIIT phase',
+      'The last 10 seconds of each phase, with the next one\'s speed and incline, ' +
+      'drawn over a film or any other app. Never over STRIDE itself.',
+      toggle('overlay_warnings', S.overlay_warnings === true, function (on) { if (on) ovState(true); })));
+    go.appendChild(ovNote);
+    if (S.overlay_warnings === true) ovState(false);
+    sc.appendChild(go);
   }
 
   // --- about ---

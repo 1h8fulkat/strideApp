@@ -762,6 +762,10 @@ class MainActivity : Activity() {
      * make the workout's clock. The belt's own elapsed and distance never see
      * it, so the summary reports what was walked.
      */
+    /** The HIIT warning over other apps (D11), and whether STRIDE is in front. */
+    internal val stepWarn by lazy { StepWarning(this) }
+    @Volatile private var inFront = true
+
     @Volatile internal var hiitSkipAsked = false
     @Volatile internal var hiitSkipSec = 0.0
 
@@ -778,6 +782,27 @@ class MainActivity : Activity() {
     internal fun hiitPlanKph(st: Hiit.Step): Double =
         if (st.endKph != st.kph && !hiitRampHeld && hiitRampKph > 0.0) hiitRampKph
         else quantise(paceKph(st.kphAt(planElapsed)), KPH_STEP)
+
+    /**
+     * The last [StepWarning.WARN_SEC] seconds of a HIIT phase, over another
+     * app (fork-merge D11): the next phase's name, its speed and grade, and
+     * the seconds left. Hidden whenever STRIDE is in front, the workout is
+     * not ACTIVE (a pause hides it), the setting is off, or on the last phase.
+     */
+    private fun stepWarnTick() {
+        val steps = hiitSteps
+        if (!cfg.overlayWarnings() || inFront || session != Session.ACTIVE || steps.isEmpty()) {
+            stepWarn.hide(); return
+        }
+        val cur = steps.getOrNull(stepIndex)
+        val nxt = steps.getOrNull(stepIndex + 1)
+        if (cur == null || nxt == null) { stepWarn.hide(); return }
+        val left = Math.ceil(cur.endSec - planElapsed).toInt()
+        if (left in 1..StepWarning.WARN_SEC) {
+            val spd = if (cfg.metric()) "%.1f km/h".format(nxt.kph) else "%.1f mph".format(nxt.kph / 1.609344)
+            stepWarn.update(nxt.label, "$spd  ·  ${"%.1f".format(nxt.grade)}%", left)
+        } else stepWarn.hide()
+    }
 
     /** A HIIT phase whose speed ramps, and is not already held by hand. */
     internal fun hiitRampable(): Boolean {
@@ -3082,6 +3107,7 @@ class MainActivity : Activity() {
         }
         // A casual run's target. WARMUP too, for the clock — see targetTick.
         if (session == Session.ACTIVE || session == Session.WARMUP) targetTick()
+        stepWarnTick()
 
         // After the plan, so that on a guided walk the deck has already been
         // asked for this frame and driveZone sees the pendingWrite it must not
@@ -3333,7 +3359,19 @@ class MainActivity : Activity() {
         )
     }
 
+    override fun onResume() {
+        super.onResume()
+        inFront = true
+        stepWarn.hide()
+    }
+
+    override fun onPause() {
+        inFront = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        stepWarn.hide()
         running = false
         ftms.stop()
         voice.close()

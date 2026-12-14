@@ -11,6 +11,11 @@
          BootReceiver. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- The HIIT "next phase" warning over other apps (StepWarning), off
+         unless switched on in Settings. An app-op on Android 7: declaring it
+         grants nothing until "draw over other apps" is allowed for STRIDE. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- Bluetooth heart rate straps.
 
          Not required: the console runs fine without Bluetooth hardware, it

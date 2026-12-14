@@ -230,6 +230,8 @@ class Settings(context: Context) {
          * After Scott-Ain's fork, which has the same setting.
          */
         const val RESOLUTION = "resolution"
+        /** The HIIT "next phase" card over other apps; see [StepWarning]. Off by default. */
+        const val OVERLAY_WARNINGS = "overlay_warnings"
         const val RESOLUTION_DETECTED = "resolution_detected"
         val RESOLUTIONS = listOf("1280x800", "1920x1080")
 
@@ -954,6 +956,7 @@ class Settings(context: Context) {
     fun sleepMs(): Long = prefs.getInt(SLEEP_MIN, 5) * 60_000L
     fun clock24(): Boolean = prefs.getBoolean(CLOCK_24, true)
     fun keepAwake(): Boolean = prefs.getBoolean(KEEP_AWAKE, true)
+    fun overlayWarnings(): Boolean = prefs.getBoolean(OVERLAY_WARNINGS, false)
 
     /** What was asked for: "auto" or one of [RESOLUTIONS]. */
     fun resolutionSetting(): String =
@@ -1051,6 +1054,7 @@ class Settings(context: Context) {
         .put(CLOCK_24, clock24())
         .put(BRIGHTNESS, prefs.getString(BRIGHTNESS, "normal"))
         .put(KEEP_AWAKE, keepAwake())
+        .put(OVERLAY_WARNINGS, overlayWarnings())
         .put(RESOLUTION, resolutionSetting())
         .put(RESOLUTION_DETECTED, resolutionDetected() ?: "")
         .put("resolution_effective", resolution())
@@ -1066,7 +1070,7 @@ class Settings(context: Context) {
         when (key) {
             ALLOW_GUEST, HA_ENABLED, MQTT_TLS, COACH_ON, COACH_REMOTE,
             COACH_MILESTONES, CLOCK_24, KEEP_AWAKE, CARRY_WARMUP,
-            ROUTE_FETCH, MAP_CYCLE ->
+            ROUTE_FETCH, MAP_CYCLE, OVERLAY_WARNINGS ->
                 e.putBoolean(key, value == "true" || value == "1")
 
             MQTT_PORT, WARMUP_MIN, COOLDOWN_MIN, OPEN_LAP_MIN, SLEEP_MIN,
