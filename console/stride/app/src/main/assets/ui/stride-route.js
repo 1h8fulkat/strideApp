@@ -152,6 +152,8 @@ function sampleAt(series, x) {
  *
  * @param el     the container element, already sized by CSS
  * @param opts   {tileUrl, attribution, followZoom, colours}
+ *               Tile source and the follow loop can be changed afterwards:
+ *               setTiles(url, attribution) and setFollowLoop(phases).
  */
 function map(el, opts) {
   opts = opts || {};
@@ -201,6 +203,77 @@ function map(el, opts) {
   var line = null, trail = null, startPin = null, endPin = null;
   var halo = null, dot = null;
   var geom = null, following = false, followZoom = opts.followZoom || 16;
+  var baseFollowZoom = followZoom;
+
+  /* --- tile source, and the follow loop that borrows it ---------------------
+     `base` is the source the person picked: what the map shows whenever it is
+     not following. `shown` is what the layer is drawing right now, which is
+     the same thing except while the follow loop has swapped something else in.
+     Keeping them apart is what lets the loop end and the pick come back,
+     rather than the loop's last phase being left on screen. */
+  var defaultUrl = opts.tileUrl || 'https://tiles.stride/{z}/{x}/{y}.png';
+  var base = { url: defaultUrl, attribution: opts.attribution || '' };
+  var shown = { url: base.url, attribution: base.attribution };
+  var loopPhases = null, loopTimer = null, loopIdx = 0;
+
+  function applyTiles(src) {
+    if (src.url !== shown.url) {
+      tiles.setUrl(src.url);
+      shown.url = src.url;
+    }
+    if ((src.attribution || '') !== shown.attribution) {
+      if (shown.attribution) m.attributionControl.removeAttribution(shown.attribution);
+      if (src.attribution) m.attributionControl.addAttribution(src.attribution);
+      shown.attribution = src.attribution || '';
+    }
+  }
+
+  /** Change the source the map falls back to. While the follow loop is
+   *  running it only takes effect once the loop ends. */
+  function setTiles(url, attribution) {
+    base = { url: url || defaultUrl, attribution: attribution || '' };
+    if (loopTimer === null) applyTiles(base);
+  }
+
+  function viewHere() {
+    if (geom) m.setView(positionAt(geom.track, lastM < 0 ? 0 : lastM), followZoom, { animate: false });
+  }
+
+  function runPhase(i) {
+    var p = loopPhases[i % loopPhases.length];
+    loopIdx = i % loopPhases.length;
+    // A phase with no url means the default source, as setTiles does.
+    applyTiles({ url: p.url || defaultUrl, attribution: p.attribution });
+    followZoom = p.zoom || baseFollowZoom;
+    viewHere();
+    loopTimer = setTimeout(function () { runPhase(loopIdx + 1); }, (p.seconds || 60) * 1000);
+  }
+
+  /* Always starts at phase 0. A loop is never resumed: following, going back
+     to the whole route and following again is a new loop from the top. */
+  function startLoop() {
+    stopLoop();
+    if (loopPhases && loopPhases.length) runPhase(0);
+  }
+
+  function stopLoop() {
+    if (loopTimer !== null) { clearTimeout(loopTimer); loopTimer = null; }
+    followZoom = baseFollowZoom;
+    applyTiles(base);
+  }
+
+  function stopLoopTimer() { if (loopTimer !== null) { clearTimeout(loopTimer); loopTimer = null; } }
+
+  /**
+   * The follow loop: an ordered list of {url, attribution, zoom, seconds},
+   * cycled for as long as the map is following. Pass null to turn it off.
+   * From Scott-Ain's fork, as he wrote it.
+   */
+  function setFollowLoop(phases) {
+    loopPhases = phases && phases.length ? phases : null;
+    if (following && geom) { if (loopPhases) startLoop(); else { stopLoop(); viewHere(); } }
+    else stopLoop();
+  }
   /* Whether the map has ever been given a view.
      Leaflet queues layers added before one — `whenReady` — so a map that never
      gets a centre and zoom draws nothing at all, silently, however many
@@ -249,6 +322,11 @@ function map(el, opts) {
   }
 
   function setRoute(g) {
+    /* A different route is a different walk: back to the overview, loop
+       stopped. The page puts its button back to WHOLE ROUTE at the same
+       moment, and this is what makes that true rather than just labelled. */
+    following = false;
+    stopLoop();
     geom = g;
     [line, trail, startPin, endPin, halo, dot].forEach(function (layer) {
       if (layer) m.removeLayer(layer);
@@ -322,9 +400,12 @@ function map(el, opts) {
 
   function setFollowing(on) {
     following = !!on;
-    if (!geom) return;
+    // Whichever way it goes the old loop is over; following again starts a
+    // new one from the first phase.
+    stopLoop();
+    if (!geom) { following = false; return false; }
     if (following) {
-      m.setView(positionAt(geom.track, lastM < 0 ? 0 : lastM), followZoom, { animate: false });
+      if (loopPhases) startLoop(); else viewHere();
     } else {
       frame();
     }
@@ -337,6 +418,8 @@ function map(el, opts) {
     following: function () { return following; },
     setFollowing: setFollowing,
     toggleFollow: function () { return setFollowing(!following); },
+    setTiles: setTiles,
+    setFollowLoop: setFollowLoop,
     /** Leaflet measures its container when the map is made. A map built while
      *  its screen was hidden therefore thinks it is 0x0, and this is the call
      *  that fixes it — see the note where the HUD shows the route view. */
@@ -345,7 +428,7 @@ function map(el, opts) {
     framed: function () { return framed; },
     tiles: tiles,
     leaflet: m,
-    destroy: function () { try { m.remove(); } catch (e) { } }
+    destroy: function () { stopLoopTimer(); try { m.remove(); } catch (e) { } }
   };
 }
 

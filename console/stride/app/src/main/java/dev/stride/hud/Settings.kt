@@ -145,6 +145,20 @@ class Settings(context: Context) {
         /** Megabytes of tiles kept on disk before the oldest are dropped. */
         const val MAP_CACHE_MB = "map_cache_mb"
 
+        /**
+         * The map follow loop, from Scott-Ain's fork, with his values as the
+         * defaults. A route walk's map goes to FOLLOWING by itself after
+         * [MAP_AUTO_FOLLOW_SEC] (0 = never) unless the map button is pressed
+         * first. While following, [MAP_FOLLOW_LOOP] alternates satellite and
+         * the basemap, each for its own seconds at its own zoom.
+         */
+        const val MAP_AUTO_FOLLOW_SEC = "map_auto_follow_sec"
+        const val MAP_FOLLOW_LOOP = "map_follow_loop"
+        const val MAP_LOOP_SAT_SEC = "map_loop_sat_sec"
+        const val MAP_LOOP_SAT_ZOOM = "map_loop_sat_zoom"
+        const val MAP_LOOP_BASE_SEC = "map_loop_base_sec"
+        const val MAP_LOOP_BASE_ZOOM = "map_loop_base_zoom"
+
         /** OpenStreetMap's own tiles, and the credit their terms ask for. */
         const val DEFAULT_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         const val DEFAULT_ATTRIBUTION = "© OpenStreetMap contributors"
@@ -591,6 +605,15 @@ class Settings(context: Context) {
      * "of 120 MB" — two numbers for one setting, and the stepper's own promise
      * is that the number on screen is the number kept.
      */
+    // Clamped like the cache: zoom to what the tile layer allows (3..18), and
+    // seconds so a typo cannot flip the map every second or never.
+    fun mapAutoFollowSec(): Int = prefs.getInt(MAP_AUTO_FOLLOW_SEC, 30).coerceIn(0, 600)
+    fun mapFollowLoop(): Boolean = prefs.getBoolean(MAP_FOLLOW_LOOP, true)
+    fun mapLoopSatSec(): Int = prefs.getInt(MAP_LOOP_SAT_SEC, 90).coerceIn(10, 600)
+    fun mapLoopSatZoom(): Int = prefs.getInt(MAP_LOOP_SAT_ZOOM, 17).coerceIn(3, 18)
+    fun mapLoopBaseSec(): Int = prefs.getInt(MAP_LOOP_BASE_SEC, 30).coerceIn(10, 600)
+    fun mapLoopBaseZoom(): Int = prefs.getInt(MAP_LOOP_BASE_ZOOM, 16).coerceIn(3, 18)
+
     fun mapCacheMb(): Int = prefs.getInt(MAP_CACHE_MB, 128).coerceIn(16, 512)
 
     // --- home assistant -------------------------------------------------------
@@ -970,6 +993,12 @@ class Settings(context: Context) {
         .put(MAP_ATTRIBUTION, mapAttribution())
         .put("map_tiles_tag", mapTilesTag())
         .put(MAP_CACHE_MB, mapCacheMb())
+        .put(MAP_AUTO_FOLLOW_SEC, mapAutoFollowSec())
+        .put(MAP_FOLLOW_LOOP, mapFollowLoop())
+        .put(MAP_LOOP_SAT_SEC, mapLoopSatSec())
+        .put(MAP_LOOP_SAT_ZOOM, mapLoopSatZoom())
+        .put(MAP_LOOP_BASE_SEC, mapLoopBaseSec())
+        .put(MAP_LOOP_BASE_ZOOM, mapLoopBaseZoom())
         .put(HA_ENABLED, prefs.getBoolean(HA_ENABLED, false))
         .put(MQTT_HOST, mqttHost())
         .put(MQTT_PORT, mqttPort())
@@ -1032,11 +1061,12 @@ class Settings(context: Context) {
         when (key) {
             ALLOW_GUEST, HA_ENABLED, MQTT_TLS, COACH_ON, COACH_REMOTE,
             COACH_MILESTONES, CLOCK_24, KEEP_AWAKE, CARRY_WARMUP,
-            ROUTE_FETCH ->
+            ROUTE_FETCH, MAP_FOLLOW_LOOP ->
                 e.putBoolean(key, value == "true" || value == "1")
 
             MQTT_PORT, WARMUP_MIN, COOLDOWN_MIN, OPEN_LAP_MIN, SLEEP_MIN,
-            MAP_CACHE_MB ->
+            MAP_CACHE_MB, MAP_AUTO_FOLLOW_SEC, MAP_LOOP_SAT_SEC, MAP_LOOP_SAT_ZOOM,
+            MAP_LOOP_BASE_SEC, MAP_LOOP_BASE_ZOOM ->
                 e.putInt(key, value.toIntOrNull() ?: 0)
 
             WARMUP_KPH ->

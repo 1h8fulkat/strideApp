@@ -287,6 +287,90 @@ JSDOM.fromFile(path, {
       b.dispatchEvent(new w.MouseEvent('click', {bubbles:true}));
       return b.textContent;
     });
+
+    /* ---- the follow loop and auto-follow (fork-merge B5) ------------------
+       A fake clock for this block: every setTimeout is recorded and fired by
+       hand, so 30 s and 90 s pass instantly. */
+    {
+      const realST = w.setTimeout, realCT = w.clearTimeout, realStride = w.Stride;
+      let timers = [], nextId = 1;
+      w.setTimeout = (fn, ms) => { const t = { id: nextId++, fn, ms: ms || 0, dead: false }; timers.push(t); return t.id; };
+      w.clearTimeout = id => timers.forEach(t => { if (t.id === id) t.dead = true; });
+      const pending = ms => timers.filter(t => !t.dead && t.ms === ms);
+      const fire = ms => { const t = pending(ms)[0]; if (!t) return false; t.dead = true; t.fn(); return true; };
+      let extra = {};
+      if (asConsole) {
+        const base = JSON.parse(realStride.settingsJson());
+        w.Stride = new Proxy({}, { get: (t, k) =>
+          k === 'settingsJson' ? () => JSON.stringify(Object.assign({}, base, extra)) : realStride[k] });
+      }
+      const btn = () => w.document.getElementById('rmapBtn');
+      const press = () => { const b = btn();
+        b.dispatchEvent(new w.MouseEvent('pointerdown', {bubbles:true}));
+        b.dispatchEvent(new w.MouseEvent('pointerup', {bubbles:true}));
+        b.dispatchEvent(new w.MouseEvent('click', {bubbles:true})); };
+      const rm = () => w.eval('routeMap');
+      const url = () => rm().tiles._url;
+      const satRe = asConsole ? /tiles\.stride\/sat\// : /arcgisonline/;
+      const start = () => {
+        w.plan({ name: r.name, loops: false, byDistance: true, routeId: r.id, routeLooped: false, steps });
+        w.render(frame(300, 60));
+      };
+
+      start();
+      check('a route map arms auto-follow for 30 s and shows the whole route', () =>
+        pending(30000).length === 1 && btn().textContent === 'WHOLE ROUTE' && !rm().following()
+          ? '30 s pending' : '!' + pending(30000).length + ' ' + btn().textContent);
+      w.render(frame(310, 61));
+      check('only the first frame starts the clock', () => pending(30000).length === 1 || '!' + pending(30000).length);
+      fire(30000);
+      check('after 30 s it follows, on satellite at zoom 17', () =>
+        rm().following() && btn().textContent === 'FOLLOWING' && satRe.test(url()) &&
+        rm().leaflet.getZoom() === 17 ? url() : '!' + btn().textContent + ' ' + url() + ' z' + rm().leaflet.getZoom());
+      check('satellite carries Esri\'s credit', () =>
+        /Esri/.test(w.document.querySelector('#rmapView .leaflet-control-attribution').textContent) || '!no credit');
+      fire(90000);
+      check('after 90 s the basemap at zoom 16', () =>
+        !satRe.test(url()) && rm().leaflet.getZoom() === 16 && pending(30000).length === 1
+          ? url() : '!' + url() + ' z' + rm().leaflet.getZoom());
+      fire(30000);
+      check('then satellite again', () => satRe.test(url()) || '!' + url());
+      press();
+      check('the button ends it: whole route, the basemap, no loop timer', () =>
+        !rm().following() && btn().textContent === 'WHOLE ROUTE' && !satRe.test(url()) &&
+        !pending(90000).length && !pending(30000).length ? 'stopped' : '!' + btn().textContent + ' ' + url());
+      press(); press();
+      check('following again by hand never re-arms auto-follow', () => !pending(30000).length || '!re-armed');
+
+      start();
+      check('a new route re-arms it', () => pending(30000).length === 1 && !rm().following() || '!' + pending(30000).length);
+      press(); press();
+      check('a press before 30 s cancels it for the walk', () => !pending(30000).length || '!still pending');
+
+      start();
+      w.render({ mode: 'summary', units: 'km', elapsed: 600, distance: 900 });
+      check('the summary clears the timer', () => !pending(30000).length || '!still pending');
+
+      if (asConsole) {
+        extra = { map_auto_follow_sec: 0 };
+        start();
+        check('0 s never follows by itself', () =>
+          !pending(30000).length && !w.eval('autoFollowArmed') ? 'not armed' : '!armed');
+        extra = { map_follow_loop: false };
+        start(); fire(30000);
+        check('loop off: following stays on the basemap', () =>
+          rm().following() && !satRe.test(url()) && !pending(90000).length ? url() : '!' + url());
+        extra = { map_tiles_tag: 'sat', map_attribution: 'Tiles (c) Esri' };
+        start(); fire(30000);
+        const z1 = rm().leaflet.getZoom(); fire(90000); const z2 = rm().leaflet.getZoom();
+        check('basemap already Sat: satellite throughout, only the zoom alternates', () =>
+          satRe.test(url()) && z1 === 17 && z2 === 16 ? 'z ' + z1 + ' then ' + z2 : '!' + url() + ' ' + z1 + '/' + z2);
+        extra = {};
+        start();
+      }
+      w.render({ mode: 'welcome' });
+      w.setTimeout = realST; w.clearTimeout = realCT; w.Stride = realStride;
+    }
   }
 
   // There and back: twice the ground, mirrored, with no new coordinates.

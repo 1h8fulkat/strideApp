@@ -2891,9 +2891,8 @@ tap($('suggest'), () => { if (suggestKph > 0) Stride.setSpeed(suggestKph); });
    following. */
 tap($('rmapBtn'), () => {
   if (!routeMap) return;
-  const on = routeMap.toggleFollow();
-  $('rmapBtn').classList.toggle('on', on);
-  $('rmapBtn').textContent = on ? 'FOLLOWING' : 'WHOLE ROUTE';
+  cancelAutoFollow();   // a hand on the map settles it for this walk
+  syncFollowBtn(routeMap.toggleFollow());
 });
 
 tap($('btnBegin'), () => armWalk(() => {
@@ -3223,6 +3222,67 @@ let routeGeom = null;
 let routeView = 'path';
 let tileUrl = '', tileAttribution = '';
 
+/* --- the map follow loop (fork-merge B5, from Scott-Ain's fork) ------------
+   A route walk's map opens on the whole route. If nobody presses the map
+   button within map_auto_follow_sec of the map first showing, it goes to
+   FOLLOWING by itself. The press cancels that for the rest of the walk, and a
+   new route arms it again. While following, the loop alternates satellite and
+   the basemap, each for its own seconds at its own zoom; stride-route's
+   setFollowLoop runs it. With the basemap already Sat, both phases are
+   satellite and only the zoom alternates. Settings are re-read on every plan
+   push, like the rest of the route view. */
+let followCfg = { autoSec: 30, loop: true, satSec: 90, satZoom: 17, baseSec: 30, baseZoom: 16 };
+let baseIsSat = false;
+/* Must match Settings.BASEMAPS["sat"]. `direct` is for a desktop browser,
+   which has no interceptor; Esri's order is {z}/{y}/{x}. */
+const SAT = {
+  direct: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  attribution: 'Tiles \u00a9 Esri'
+};
+function followLoopPhases(){
+  if (!followCfg.loop) return null;
+  const base = { url: tileUrl || undefined, attribution: tileAttribution };
+  const sat = baseIsSat ? base
+    : { url: standalone ? SAT.direct : 'https://tiles.stride/sat/{z}/{x}/{y}.png', attribution: SAT.attribution };
+  return [
+    { url: sat.url, attribution: sat.attribution, zoom: followCfg.satZoom, seconds: followCfg.satSec },
+    { url: base.url, attribution: base.attribution, zoom: followCfg.baseZoom, seconds: followCfg.baseSec }
+  ];
+}
+
+let autoFollowArmed = false, autoFollowTimer = null, mapShowing = false;
+function cancelAutoFollow(){
+  autoFollowArmed = false;
+  if (autoFollowTimer){ clearTimeout(autoFollowTimer); autoFollowTimer = null; }
+}
+function armAutoFollow(){
+  cancelAutoFollow();
+  autoFollowArmed = followCfg.autoSec > 0;
+}
+/* From render(), every frame the map is on screen; only the first after
+   arming starts the clock. */
+function startAutoFollow(){
+  if (!autoFollowArmed || autoFollowTimer) return;
+  autoFollowTimer = setTimeout(() => {
+    autoFollowTimer = null;
+    autoFollowArmed = false;
+    // The walk may have moved on since, and the map says whether it follows.
+    if (!routeMap || !mapShowing || routeMap.following()) return;
+    syncFollowBtn(routeMap.setFollowing(true));
+  }, followCfg.autoSec * 1000);
+}
+function syncFollowBtn(on){
+  $('rmapBtn').classList.toggle('on', !!on);
+  $('rmapBtn').textContent = on ? 'FOLLOWING' : 'WHOLE ROUTE';
+}
+/* The walk is over (summary or welcome): no timer left to fire, and no loop
+   left swapping tiles behind a hidden map. */
+function endMapFollow(){
+  cancelAutoFollow();
+  mapShowing = false;
+  if (routeMap && routeMap.following()){ routeMap.setFollowing(false); syncFollowBtn(false); }
+}
+
 const PATH_EXAG = 1.5;   // the path's vertical stretch, so a 2% hill reads as one
 
 window.plan = function(p){
@@ -3254,6 +3314,7 @@ window.plan = function(p){
     if (r) routeGeom = STRIDE_ROUTE.geometry(r, !!p.routeLooped);
   }
   buildRouteView();
+  if (routeGeom && routeView === 'map') armAutoFollow(); else cancelAutoFollow();
 };
 
 /**
@@ -3293,6 +3354,14 @@ function readRouteSettings(){
     tileUrl = standalone ? (cfg.map_tile_url || '')
                          : 'https://tiles.stride/' + (cfg.map_tiles_tag || 'tiles') +
                            '/{z}/{x}/{y}.png';
+    baseIsSat = cfg.map_tiles_tag === 'sat' || (standalone && cfg.map_tile_url === SAT.direct);
+    const num = (v, d) => typeof v === 'number' && isFinite(v) ? v : d;
+    followCfg = {
+      autoSec: num(cfg.map_auto_follow_sec, 30),
+      loop: cfg.map_follow_loop !== false,
+      satSec: num(cfg.map_loop_sat_sec, 90), satZoom: num(cfg.map_loop_sat_zoom, 17),
+      baseSec: num(cfg.map_loop_base_sec, 30), baseZoom: num(cfg.map_loop_base_zoom, 16)
+    };
   } catch (e) {
     routeView = 'path';
   }
@@ -3354,9 +3423,12 @@ function buildRouteView(){
        alone: walking one route, finishing, and choosing another used to put
        the second walk's dot on the first walk's streets. */
     routeMap.setRoute(routeGeom);
+    /* Settings were just re-read, so the basemap and the loop follow them.
+       Before setTiles a map kept from an earlier walk kept its old basemap. */
+    routeMap.setTiles(tileUrl || undefined, tileAttribution);
+    routeMap.setFollowLoop(followLoopPhases());
     routeMap.resize();
-    $('rmapBtn').classList.remove('on');
-    $('rmapBtn').textContent = 'WHOLE ROUTE';
+    syncFollowBtn(false);
     return;
   }
   /* Otherwise not created here. Leaflet measures its container the moment the
@@ -3375,10 +3447,10 @@ function ensureMap(){
     colours: { ahead: PAL.mapAhead, done: PAL.accent }
   });
   if (!routeMap) return;
+  routeMap.setFollowLoop(followLoopPhases());
   routeMap.setRoute(routeGeom);
   routeMap.resize();
-  $('rmapBtn').classList.remove('on');
-  $('rmapBtn').textContent = 'WHOLE ROUTE';
+  syncFollowBtn(false);
 }
 
 /* Rise in metres at plan-time t. Flat with no plan, which is right for a
@@ -4004,6 +4076,7 @@ window.render = function(s){
      (Home Assistant, a reload into a walk) must not open under it. */
   if (mode !== 'welcome' && ed) closeEditor();
   shownHiit = !!s.hiit;
+  if (mode === 'summary' || mode === 'welcome') endMapFollow();
   if (mode === 'summary'){ renderSummary(s); return; }
   if (mode === 'welcome') return;
 
@@ -4116,6 +4189,7 @@ window.render = function(s){
      things: a walk with a plan, a plan with geometry, and a setting asking
      for it. Everything else falls back to the path, which needs nothing. */
   const mapping = !timed && guided && !!routeGeom && routeView === 'map' && !!window.L;
+  if (!mapping) mapShowing = false;
   const showStrip = !timed && guided && routeStripShowing();
   // Set again below on a route; off everywhere else, so a casual walk after a
   // route never inherits the last readout.
@@ -4181,7 +4255,7 @@ window.render = function(s){
       // container at construction, and the container was display:none until
       // three lines ago.
       ensureMap();
-      if (routeMap) routeMap.setPosition(along);
+      if (routeMap){ routeMap.setPosition(along); mapShowing = true; startAutoFollow(); }
     } else {
       drawPath(s, along);
     }

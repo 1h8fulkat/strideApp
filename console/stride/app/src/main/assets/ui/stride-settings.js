@@ -1792,6 +1792,34 @@
         'the network once.',
         field('map_tile_url', S.map_tile_url || '')));
 
+      /* The follow loop, from Scott-Ain's fork, with his defaults. The page
+         re-reads these on the next route, like everything else here. The
+         loop's rows are hidden while the loop is off. */
+      gv.appendChild(row('Follow by itself after',
+        'On a route, the map goes from the whole route to following you this ' +
+        'long after it first shows, unless you press the map button first. ' +
+        '0 never does.',
+        stepper('map_auto_follow_sec', S.map_auto_follow_sec == null ? 30 : S.map_auto_follow_sec,
+                0, 300, 10, 's')));
+      var loopRows = [];
+      var showLoop = function (on) {
+        loopRows.forEach(function (r) { r.style.display = on ? '' : 'none'; });
+      };
+      gv.appendChild(row('Satellite while following',
+        'Alternates Esri satellite imagery and the basemap above while the map ' +
+        'follows you. With Sat as the basemap, only the zoom alternates.',
+        toggle('map_follow_loop', S.map_follow_loop !== false, showLoop)));
+      [['map_loop_sat_sec', 'Satellite for', 90, 10, 600, 10, 's'],
+       ['map_loop_sat_zoom', 'Satellite zoom', 17, 3, 18, 1, ''],
+       ['map_loop_base_sec', 'Basemap for', 30, 10, 600, 10, 's'],
+       ['map_loop_base_zoom', 'Basemap zoom', 16, 3, 18, 1, '']
+      ].forEach(function (o) {
+        var r = row(o[1], '', stepper(o[0], S[o[0]] == null ? o[2] : S[o[0]], o[3], o[4], o[5], o[6]));
+        loopRows.push(r);
+        gv.appendChild(r);
+      });
+      showLoop(S.map_follow_loop !== false);
+
       var cacheWrap = el('div', 'sx-ro');
       var cacheEl = el('span', '', 'counting…');
       cacheWrap.appendChild(cacheEl);

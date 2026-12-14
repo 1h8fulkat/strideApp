@@ -207,9 +207,12 @@ store explicitly disabled (`openssl verify -no-CApath -no-CAstore`):
 | `tile.openstreetmap.org` | GlobalSign | **OK** | OK |
 | `tile.opentopomap.org` | Let's Encrypt | fails | **OK** |
 | `a.tile-cyclosm.openstreetmap.fr` | Let's Encrypt | fails | **OK** |
+| `server.arcgisonline.com` (Sat) | Amazon, cross-signed by Starfield G2 | **OK** | OK |
 
-So the default basemap needs no help at all, and the two alternatives need the
-bundled root. X1 is what both Let's Encrypt chains terminate at today, because
+So the default basemap and Sat need no help at all, and the other two need the
+bundled root. Sat was checked against the console's own store (13 Dec 2026):
+Esri sends Amazon Root CA 1 cross-signed by Starfield Services Root G2, which is
+in it. X1 is what both Let's Encrypt chains terminate at today, because
 the servers send the cross-signed path; **X2 alone is not enough** for CyclOSM.
 Both are bundled, X2 against the day the cross-sign goes away.
 
@@ -233,7 +236,7 @@ route.
 
 ## Tiles
 
-The page asks for `https://tiles.stride/{z}/{x}/{y}.png`. That host does not
+The page asks for `https://tiles.stride/{tag}/{z}/{x}/{y}.png`. That host does not
 exist and is never resolved — `Tiles.kt` answers it from the WebView's
 `shouldInterceptRequest`, serving from a disk cache and only then from the
 network. So:
@@ -244,17 +247,40 @@ network. So:
   fixable. Inside a WebView they are a choice between trusting everything and
   drawing nothing.
 
-**Choosing a basemap.** `Settings → My routes` offers Standard, Topo and Cycle
-as one tap each, and a free-text `{z}/{x}/{y}` template for anything else,
-including a keyed provider. Topo draws contours and footpaths, which read
-better behind a route than the standard style does.
+**Choosing a basemap.** `Settings → My routes` offers Standard (the default),
+Topo, Cycle and Sat as one tap each, and a free-text `{z}/{x}/{y}` template for
+anything else, including a keyed provider. Topo draws contours and footpaths,
+which read better behind a route than the standard style does. Sat is Esri
+World Imagery, whose template is `{z}/{y}/{x}`.
 
-All three presets are volunteer-run servers with their own terms. This console
+The four presets are named (`Settings.BASEMAPS`), and the name is the `{tag}`
+in the path. Tiles fetches a named tag from that basemap's template whatever is
+configured, which is how the follow loop below shows satellite over any
+basemap. Any other tag means the template configured now. Tiles are cached
+under the host and a digest of the template either way, so naming the basemaps
+kept the caches consoles already had. Tiles are served as the type their first
+bytes say (Esri's are JPEG, Tracestrack's WebP), whatever the `.png` file name.
+
+**Terms.** Sat is under Esri's own terms, not OpenStreetMap's; read them before
+relying on it. The other three presets are volunteer-run servers with their own terms. This console
 is a polite client by construction: it sends an identifying user agent, fetches
 one tile at a time, caches everything it draws, and **never pre-fetches ground
 you have not walked** — which is the thing OpenStreetMap's tile usage policy
 specifically rules out. If you want a whole route's corridor fetched up front,
 use a provider whose terms allow it.
+
+**Following, and the follow loop.** A route's map opens on the whole route.
+`WHOLE ROUTE` / `FOLLOWING` switches between that and a view that keeps the
+dot centred. If nobody presses it within 30 seconds of the map first showing
+on a route walk, the map follows by itself. A press before then cancels that
+for the rest of the walk, and a new route arms it again. While following, the
+map alternates satellite for 90 seconds at zoom 17 and the basemap for 30 at
+zoom 16, starting with satellite; with Sat as the basemap only the zoom
+alternates. Going back to the whole route returns to the basemap. All of it is
+in `Settings → My routes` (0 seconds turns the automatic follow off, and the
+loop can be switched off). From Scott-Ain's fork, with his values as the
+defaults. Satellite while following does fetch Esri tiles along the route,
+one at a time as the map shows them, never ahead.
 
 **Disk.** 128 MB by default, adjustable from 16 to 512 in steps of 16, oldest
 fetched dropped first. `Settings → My routes` shows what is in use and can empty it.
