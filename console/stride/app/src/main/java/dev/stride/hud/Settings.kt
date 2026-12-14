@@ -154,6 +154,8 @@ class Settings(context: Context) {
          * ends all of that for the walk. The idea of following by itself came
          * from Scott-Ain's fork, which alternated satellite and basemap instead.
          */
+        /** "0", "0.5" or "1.0": percent added to the deck on route walks. See [FlatOffset]. */
+        const val ROUTE_FLAT_OFFSET = "route_flat_offset"
         const val MAP_AUTO_FOLLOW_SEC = "map_auto_follow_sec"
         const val MAP_CYCLE = "map_cycle"
         const val MAP_CYCLE_FOLLOW_SEC = "map_cycle_follow_sec"
@@ -608,6 +610,9 @@ class Settings(context: Context) {
      */
     // Clamped like the cache: zoom to what the tile layer allows (3..18), and
     // seconds so a typo cannot flip the map every second or never.
+    fun routeFlatOffset(): Double =
+        FlatOffset.of(prefs.getString(ROUTE_FLAT_OFFSET, "0")?.toDoubleOrNull() ?: 0.0)
+
     fun mapAutoFollowSec(): Int = prefs.getInt(MAP_AUTO_FOLLOW_SEC, 30).coerceIn(0, 600)
     fun mapCycle(): Boolean = prefs.getBoolean(MAP_CYCLE, true)
     fun mapCycleFollowSec(): Int = prefs.getInt(MAP_CYCLE_FOLLOW_SEC, 60).coerceIn(10, 600)
@@ -993,6 +998,7 @@ class Settings(context: Context) {
         .put(MAP_ATTRIBUTION, mapAttribution())
         .put("map_tiles_tag", mapTilesTag())
         .put(MAP_CACHE_MB, mapCacheMb())
+        .put(ROUTE_FLAT_OFFSET, when (routeFlatOffset()) { 0.5 -> "0.5"; 1.0 -> "1.0"; else -> "0" })
         .put(MAP_AUTO_FOLLOW_SEC, mapAutoFollowSec())
         .put(MAP_CYCLE, mapCycle())
         .put(MAP_CYCLE_FOLLOW_SEC, mapCycleFollowSec())

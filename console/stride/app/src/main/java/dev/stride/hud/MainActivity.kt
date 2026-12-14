@@ -672,6 +672,21 @@ class MainActivity : Activity() {
      */
     @Volatile internal var route: Route? = null
 
+    /** This route walk's flat offset, read from Settings when it was chosen. */
+    @Volatile internal var routeFlatOffset = 0.0
+
+    /**
+     * The offset in force on the deck right now: only while a route is walked
+     * (ACTIVE, not its warm-up or cool-down) and is driving the deck. A hand
+     * on the incline takes the deck back, and from then until the next
+     * segment the walker's grade is just the grade. See [FlatOffset].
+     */
+    private fun flatOffsetNow(): Double =
+        if (route != null && inclineAuto && session == Session.ACTIVE) routeFlatOffset else 0.0
+
+    /** A deck grade as the heart models and the walk's figures read it (C-1). */
+    private fun outdoorGrade(deck: Double): Double = FlatOffset.outdoor(deck, flatOffsetNow())
+
     /**
      * Whether this walk is the route out and then home again.
      *
@@ -1431,6 +1446,7 @@ class MainActivity : Activity() {
     internal fun clearPlan() {
         clearTarget()
         route = null
+        routeFlatOffset = 0.0
         routeLooped = false
         planFinished = false
         planName = ""
@@ -1533,7 +1549,7 @@ class MainActivity : Activity() {
             Log.i(TAG, "route: segment ${idx + 1}/${r.segments.size} at " +
                     "${"%.0f".format(metres)} m — ${"%.1f".format(r.segments[idx].incline)}%")
         }
-        driveIncline(r.inclineAt(metres))
+        driveIncline(FlatOffset.deck(r.inclineAt(metres), flatOffsetNow(), minGrade, maxGrade))
     }
 
     private fun planTick(elapsed: Double) {
@@ -1716,7 +1732,7 @@ class MainActivity : Activity() {
         val hill = zoneTarget in 1..HrZones.TOP && zoneAuto && session == Session.ACTIVE && !dmk &&
             planSteps.isNotEmpty() && inclineAuto
         if (hill && !zoneHillPacing) {
-            zoneFlatKph = HillPace.flat(targetKph, targetGrade, gain.kRun, gain.kgsRun)
+            zoneFlatKph = HillPace.flat(targetKph, outdoorGrade(targetGrade), gain.kRun, gain.kgsRun)
             Log.i(TAG, "zone: pacing with the grade — flat ${"%.1f".format(zoneFlatKph)} km/h " +
                 "(belt ${"%.1f".format(targetKph)} at ${"%.1f".format(targetGrade)}%), " +
                 "K ${"%.1f".format(gain.kRun)}, hill ${"%.2f".format(gain.kgsRun)} bpm per % per km/h")
@@ -1791,7 +1807,7 @@ class MainActivity : Activity() {
 
         if (d != null) zoneFlatKph = d.kph
         val ceiling = if (walkerMaxAutoKph > 0.0) Math.min(maxKph, walkerMaxAutoKph) else maxKph
-        val belt = paceKph(HillPace.belt(zoneFlatKph, targetGrade, gain.kRun, gain.kgsRun, ceiling))
+        val belt = paceKph(HillPace.belt(zoneFlatKph, outdoorGrade(targetGrade), gain.kRun, gain.kgsRun, ceiling))
         if (d != null) {
             Log.i(TAG, "zone: speed -> ${"%.1f".format(zoneFlatKph)} km/h flat, belt " +
                 "${"%.1f".format(belt)} at ${"%.1f".format(targetGrade)}% — ${d.why}")
@@ -1885,7 +1901,7 @@ class MainActivity : Activity() {
         // the model's short mean: a strap that died this second must not
         // leave a prediction standing on the frame.
         hrPredicted = if (pulse > 0)
-            HrPredictor.predictedEq(model.fit(), model.recentHr(), targetKph, targetGrade) else 0
+            HrPredictor.predictedEq(model.fit(), model.recentHr(), targetKph, outdoorGrade(targetGrade)) else 0
 
         // One line a second while a walk is on: what the heart was asked to
         // answer and what it said. The model's own line below is every 10 s
@@ -2875,11 +2891,15 @@ class MainActivity : Activity() {
             sessionDistance = (rawDistance - baseDistance).coerceAtLeast(0.0)
             sessionCalories = (rawCalories - baseCalories).coerceAtLeast(0.0)
             if (speed > maxSpeed) maxSpeed = speed
-            if (incline > maxIncline) maxIncline = incline
+            // Outdoor terms while a route's flat offset is on the deck, so a
+            // route's climb and inclines compare with the walks before the
+            // offset was set (C-1, FlatOffset). The same as `incline` otherwise.
+            val ground = outdoorGrade(incline)
+            if (ground > maxIncline) maxIncline = ground
             // Uphill frames only — see climbingFrames for why averaging the
             // whole walk reported zero on every loop.
-            if (incline > 0.0) {
-                inclineSum += incline
+            if (ground > 0.0) {
+                inclineSum += ground
                 climbingFrames++
             }
 
@@ -2895,8 +2915,8 @@ class MainActivity : Activity() {
             // uses — Route.outAndBack sums the absolute rise of every segment,
             // and it is what each route's stated `climb_m` was measured as.
             val ran = sessionDistance - lastClimbMetres
-            if (ran > 0.0 && ran < 100.0 && incline > 0.0) {
-                climbM += ran * incline / 100.0
+            if (ran > 0.0 && ran < 100.0 && ground > 0.0) {
+                climbM += ran * ground / 100.0
             }
             lastClimbMetres = sessionDistance
 
@@ -2973,7 +2993,8 @@ class MainActivity : Activity() {
         // setpoint follows physical presses too, through the board's echo.
         // The incline is the measured one: the deck takes seconds per percent
         // to get where it was told, and the heart answers the deck.
-        feedHrModel(pulse, speed, incline)
+        // Outdoor grade while a route's flat offset is on the deck (C-1).
+        feedHrModel(pulse, speed, outdoorGrade(incline))
 
         val step = currentStep()
         val hiitNow = hiitSteps.getOrNull(stepIndex.coerceAtLeast(0))

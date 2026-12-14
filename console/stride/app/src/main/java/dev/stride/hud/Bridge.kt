@@ -346,6 +346,10 @@ class Bridge(private val a: MainActivity) {
         a.baselineKph = 0.0
         a.inclineAuto = true
         a.lastInclineMoveAt = 0L
+        // Read once per walk: changing it in Settings mid-walk is not a jolt
+        // of the deck under somebody's feet.
+        a.routeFlatOffset = a.cfg.routeFlatOffset()
+        if (a.routeFlatOffset > 0.0) Log.i(TAG, "route: flat offset +${a.routeFlatOffset}% on the deck")
 
         a.workout = WORKOUT
         a.planFinished = false

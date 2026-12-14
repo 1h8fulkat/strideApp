@@ -1732,6 +1732,18 @@
        a template has no coordinates, so there is nothing a map could draw
        and the setting would be a switch that did nothing. */
     var gv = group('While you walk');
+    /* The flat offset (fork-merge C6, from Scott-Ain's fork): added to the
+       deck on route walks only, never stored in the route, so its climb and
+       bests stay outdoor figures. See FlatOffset.kt. */
+    gv.appendChild(row('Make routes steeper by',
+      'A belt at 0% is easier than the pavement it stands in for. This raises ' +
+      'the deck by the same amount all the way along a route, so flat ground ' +
+      'is walked a little uphill. Climb, bests and heart-rate pacing still use ' +
+      'the outdoor grade. Downhill stretches can go no lower than the deck ' +
+      'does, so with this on a route loses slightly more of its descent ' +
+      'than its card says. Guided walks and HIIT are not changed.',
+      segment('route_flat_offset', [['0', 'Off'], ['0.5', '0.5%'], ['1.0', '1%']],
+        S.route_flat_offset || '0')));
     gv.appendChild(row('What the middle of the screen shows',
       'The path ahead is the view this console has always drawn: the ground ' +
       'coming towards you, hills rising before you reach them, and no network ' +
