@@ -16,6 +16,10 @@
          grants nothing until "draw over other apps" is allowed for STRIDE. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- moveTaskToFront: a second STRIDE screen hands the walker back to the
+         one driving the board, by task id (MainActivity.onCreate). -->
+    <uses-permission android:name="android.permission.REORDER_TASKS" />
+
     <!-- Bluetooth heart rate straps.
 
          Not required: the console runs fine without Bluetooth hardware, it

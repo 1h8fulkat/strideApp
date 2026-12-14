@@ -44,6 +44,7 @@ class MainActivity : Activity() {
          * (see the manifest comment, and [duplicate]).
          */
         @Volatile private var live: MainActivity? = null
+        private var lives = 0
         const val ACTION_USB_PERMISSION = "dev.stride.hud.USB_PERMISSION"
         const val POLL_MS = 200L
 
@@ -2439,9 +2440,18 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
     /** True for an instance that found another already driving the board. */
     private var duplicate = false
+    /** Which MainActivity this is since the process started, for the lifecycle log. */
+    private val life = ++lives
+
+    /** One line per lifecycle step: which instance, which task, and why. */
+    private fun lifeLog(what: String) = Log.i(TAG, "life #$life task ${taskId}: $what" +
+        (if (duplicate) " (duplicate)" else "") + " session=${Session.name(session)}")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifeLog("create from ${intent?.action} ${intent?.categories ?: ""} flags=0x${Integer.toHexString(intent?.flags ?: 0)}" +
+            (if (savedInstanceState != null) ", restored" else "") +
+            ", live=${live?.let { "#" + it.life + if (it.isDestroyed) " destroyed" else if (it.isFinishing) " finishing" else "" } ?: "none"}")
 
         // Never two drivers on one board. A second instance closes before it
         // opens the connection, starts a poll loop or loads the page, and
@@ -2451,10 +2461,25 @@ class MainActivity : Activity() {
             duplicate = true
             Log.w(TAG, "a second STRIDE screen was started (${intent?.action}, " +
                 "${intent?.categories}) — closing it and returning to the one driving the board")
+            // Two ways back, because each fails where the other works (both
+            // seen on the console, 14 Dec 2026):
+            //  - The intent. Android resolves it, and when the live one sits in
+            //    the home stack (started by the HOME key) it hands it straight
+            //    back to this duplicate, which closes and leaves the walker on
+            //    the launcher. Recents does not list home-stack tasks either.
+            //  - The task id. Android ignores moveTaskToFront for 5 s after a
+            //    HOME press unless the caller holds STOP_APP_SWITCHES, which an
+            //    app cannot. A startActivity from the app on screen is exempt.
+            // Intent first, task id last, so the task id has the final word
+            // whenever Android accepts it.
             try {
                 startActivity(Intent(this, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-            } catch (e: Exception) { Log.w(TAG, "could not return to it: ${e.message}") }
+            } catch (e: Exception) { Log.w(TAG, "could not return to it by intent: ${e.message}") }
+            try {
+                (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager)
+                    .moveTaskToFront(other.taskId, 0)
+            } catch (e: Exception) { Log.w(TAG, "could not return to it by task: ${e.message}") }
             finish()
             return
         }
@@ -3392,19 +3417,32 @@ class MainActivity : Activity() {
         )
     }
 
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        lifeLog("new intent ${intent?.action} ${intent?.categories ?: ""}")
+    }
+
+    override fun onStop() {
+        lifeLog("stop")
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        lifeLog("resume")
         if (duplicate) return
         inFront = true
         stepWarn.hide()
     }
 
     override fun onPause() {
+        lifeLog("pause")
         if (!duplicate) inFront = false
         super.onPause()
     }
 
     override fun onDestroy() {
+        lifeLog("destroy finishing=$isFinishing config=$isChangingConfigurations")
         // A duplicate opened nothing, and must not close what the live one
         // is using: the connection and receivers below are per instance, but
         // the board and the radio are not.
