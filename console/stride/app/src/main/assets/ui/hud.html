@@ -1186,6 +1186,10 @@ button.pulse{animation:pulse .9s ease-out 2}
 .hiithero .hc{margin-top:4px;height:150px;font-size:150px;font-weight:200;line-height:150px;
               font-variant-numeric:tabular-nums;text-shadow:0 0 44px rgba(var(--accent-rgb),.35)}
 .hiithero .hw{height:32px;font-size:24px;font-weight:300}
+/* The plan-override line (D9): 24 px of the hero's 32 spare, kept even when
+   empty so nothing below it jumps when a hand moves the belt. */
+.hiithero .hp{height:24px;font-size:18px;line-height:24px;letter-spacing:.06em;color:var(--accent-warm);
+              white-space:nowrap;overflow:hidden}
 .hiithero .hg{height:28px;margin-top:2px;font-size:19px;color:var(--accent-warm)}
 .hiithero .hb{width:520px;height:6px;margin:10px auto 0;border-radius:3px;background:var(--track-line);overflow:hidden}
 .hiithero .hb i{display:block;height:6px;width:0;background:var(--accent);border-radius:3px}
@@ -1463,6 +1467,7 @@ button.pulse{animation:pulse .9s ease-out 2}
     <div class="hm" id="hhMeta"></div>
     <div class="hc" id="hhClock">0:00</div>
     <div class="hw" id="hhNow"></div>
+    <div class="hp" id="hhPlan"></div>
     <div class="hg" id="hhGroup"></div>
     <div class="hb"><i id="hhBar"></i></div>
     <div class="hrow"><div class="hx" id="hhNext"></div><button id="hhSkip">NEXT</button></div>
@@ -4391,6 +4396,27 @@ window.render = function(s){
    that wakes the panel lands on the sleep cover, not here (see wake()). */
 let hiitMoving = false;
 tap($('hhSkip'), () => { if (hiitMoving) Stride.hiitNext(); });
+/* "plan 7.0 · +0.5" (fork-merge D9): a hand has the belt 0.1 or more off
+   what the workout wants, or the deck 0.5% off it. The grade part only
+   once the incline has been taken by hand: until then the deck is still
+   travelling to the plan, and that is not an override. Both clear at the
+   next phase, which takes the belt and the deck back. Differences are
+   taken in the console's unit, so 0.1 means a tenth of what is shown. */
+function hiitOverride(s, imperial){
+  const conv = k => imperial ? k / MPH : k;
+  const out = [];
+  const pk = s.hiitPlanKph || 0, tk = s.targetSpeed || 0;
+  if (pk > 0 && tk > 0) {
+    const d = Math.round((conv(tk) - conv(pk)) * 10) / 10;
+    if (Math.abs(d) >= 0.1) out.push(`plan ${conv(pk).toFixed(1)} · ${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(1)}`);
+  }
+  if (s.inclineAuto === false) {
+    const dg = Math.round(((s.targetIncline || 0) - (s.hiitPlanGrade || 0)) * 10) / 10;
+    if (Math.abs(dg) >= 0.5)
+      out.push(`plan ${(s.hiitPlanGrade || 0).toFixed(1)}% · ${dg > 0 ? '+' : '−'}${Math.abs(dg).toFixed(1)}`);
+  }
+  return out.join('   ');
+}
 function renderHiit(s, imperial){
   hiitMoving = s.mode === 'running';
   $('hhSkip').disabled = !hiitMoving;
@@ -4410,6 +4436,7 @@ function renderHiit(s, imperial){
     (rampK ? `${displaySpeed(s.phaseKph || 0, imperial)} → ${displaySpeed(ek, imperial)} ${unit}`
            : `${displaySpeed(s.phaseKph || 0, imperial)} ${unit}`) + ' · ' +
     (rampG ? `${g0.toFixed(1)} → ${g1.toFixed(1)}%` : `${(st ? st.incline : 0).toFixed(1)}%`);
+  $('hhPlan').textContent = hiitOverride(s, imperial);
   /* Only inside a group: the rounds, counting down. */
   $('hhGroup').textContent = s.rounds > 0
     ? `${s.groupName} · round ${s.round} of ${s.rounds} · ` +

@@ -769,6 +769,16 @@ class MainActivity : Activity() {
     @Volatile internal var hiitRampKph = 0.0
     private var hiitRampAt = 0L
 
+    /**
+     * The speed the workout means the belt to be at now (fork-merge D9). On a
+     * ramp still being followed, that is the last speed the ramp wrote: the
+     * belt trails the line by up to a write step, and that lag is not a hand.
+     * Held, it is where the ramp has got to. A flat phase is its own speed.
+     */
+    internal fun hiitPlanKph(st: Hiit.Step): Double =
+        if (st.endKph != st.kph && !hiitRampHeld && hiitRampKph > 0.0) hiitRampKph
+        else quantise(paceKph(st.kphAt(planElapsed)), KPH_STEP)
+
     /** A HIIT phase whose speed ramps, and is not already held by hand. */
     internal fun hiitRampable(): Boolean {
         val st = hiitSteps.getOrNull(stepIndex) ?: return false
@@ -3191,6 +3201,8 @@ class MainActivity : Activity() {
             phaseEndKph = hiitNow?.endKph ?: 0.0,
             phaseGrade = hiitNow?.grade ?: 0.0,
             phaseEndGrade = hiitNow?.endGrade ?: 0.0,
+            hiitPlanKph = hiitNow?.let { hiitPlanKph(it) } ?: 0.0,
+            hiitPlanGrade = hiitNow?.let { it.gradeAt(planElapsed).coerceIn(minGrade, maxGrade) } ?: 0.0,
             groupName = hiitNow?.groupName ?: "",
             round = hiitNow?.round ?: 0,
             rounds = hiitNow?.rounds ?: 0,

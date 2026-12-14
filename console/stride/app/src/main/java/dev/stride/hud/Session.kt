@@ -325,6 +325,14 @@ data class Snapshot(
     val phaseEndKph: Double = 0.0,
     val phaseGrade: Double = 0.0,
     val phaseEndGrade: Double = 0.0,
+    /**
+     * What the workout itself wants now (fork-merge D9), for the HUD's
+     * "plan 7.0 · +0.5" when a hand has moved the belt or the deck off it.
+     * The speed is the console's own intention, not the raw ramp, so a ramp
+     * the belt is following never reads as an override.
+     */
+    val hiitPlanKph: Double = 0.0,
+    val hiitPlanGrade: Double = 0.0,
     /** The group the current phase is in, "" when none, and which round of how many. */
     val groupName: String = "",
     val round: Int = 0,
@@ -484,6 +492,8 @@ data class Snapshot(
         append("\"phaseEndKph\":${"%.2f".format(phaseEndKph)},")
         append("\"phaseGrade\":${"%.1f".format(phaseGrade)},")
         append("\"phaseEndGrade\":${"%.1f".format(phaseEndGrade)},")
+        append("\"hiitPlanKph\":${"%.2f".format(hiitPlanKph)},")
+        append("\"hiitPlanGrade\":${"%.1f".format(hiitPlanGrade)},")
         append("\"groupName\":\"${esc(groupName)}\",")
         append("\"round\":$round,")
         append("\"rounds\":$rounds,")

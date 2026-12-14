@@ -1558,6 +1558,21 @@ JSDOM.fromFile(path, {
     check('a ramped phase reads start → end', () =>
       $('hhNow').textContent === '3.5 → 2.5 mph · 0.0 → 2.0%' ? $('hhNow').textContent : '!' + $('hhNow').textContent);
     w.render(hf);
+    check('on the plan, no override line', () =>
+      $('hhPlan').textContent === '' ? 'empty' : '!' + $('hhPlan').textContent);
+    // 8.047 km/h is 5.0 mph; a hand has it at 5.5 mph.
+    w.render(Object.assign({}, hf, { hiitPlanKph: 8.047, targetSpeed: 5.5 * MPH }));
+    check('a hand on the speed shows the plan and the difference', () =>
+      $('hhPlan').textContent === 'plan 5.0 · +0.5' ? $('hhPlan').textContent : '!' + $('hhPlan').textContent);
+    w.render(Object.assign({}, hf, { hiitPlanKph: 8.047, targetSpeed: 8.047, targetIncline: 0,
+      hiitPlanGrade: 4, inclineAuto: true }));
+    check('a deck still travelling to the plan is not an override', () =>
+      $('hhPlan').textContent === '' ? 'empty' : '!' + $('hhPlan').textContent);
+    w.render(Object.assign({}, hf, { hiitPlanKph: 8.047, targetSpeed: 8.047, targetIncline: 3,
+      hiitPlanGrade: 4, inclineAuto: false }));
+    check('the incline taken by hand shows the plan grade', () =>
+      $('hhPlan').textContent === 'plan 4.0% · −1.0' ? $('hhPlan').textContent : '!' + $('hhPlan').textContent);
+    w.render(hf);
     calls.length = 0;
     click($('hhSkip'));
     check('NEXT asks the console to end the phase', () =>
