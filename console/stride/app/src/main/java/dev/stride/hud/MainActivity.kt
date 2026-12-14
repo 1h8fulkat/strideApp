@@ -974,6 +974,8 @@ class MainActivity : Activity() {
     // Speed-probe bookkeeping — see probeSpeed().
     /** Last board mode we logged, so transitions are visible without spam. */
     @Volatile internal var lastBoardMode: Int? = null
+    /** The start command an IDLE has already been sent ahead of; see the poll loop. */
+    private var idleLeadFor: Map<FitPro.Field, Double>? = null
 
     /** Sticky safety-key alarm — see accumulate(). Cleared only by acknowledging. */
     @Volatile internal var dmkLatched = false
@@ -2585,7 +2587,22 @@ class MainActivity : Activity() {
              * nothing because the belt has already stopped. */
             var queued = pendingWrite
             var rest: Map<FitPro.Field, Double>? = null
-            if (queued != null && queued.size > 1 &&
+            /* A start the board will refuse from where it is (RESULTS, which
+               it drifts into ten minutes after a pause): IDLE goes first, on
+               its own, and the whole start follows it once it lands. Once per
+               command, by identity: if IDLE is refused too, the give-up below
+               promotes the same start, which is then sent as before rather
+               than led by IDLE again for ever. See FitPro.Mode.acceptsStart. */
+            val start = queued
+            if (start != null && start !== idleLeadFor &&
+                start[FitPro.Field.WORKOUT_MODE] == FitPro.Mode.RUNNING.toDouble() &&
+                !FitPro.Mode.acceptsStart(lastBoardMode)) {
+                idleLeadFor = start
+                Log.i(TAG, "start: board is ${FitPro.Mode.name(lastBoardMode ?: 0)}, " +
+                           "which refuses a start — sending idle first")
+                rest = start
+                queued = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.IDLE.toDouble())
+            } else if (queued != null && queued.size > 1 &&
                 queued.containsKey(FitPro.Field.WORKOUT_MODE)) {
                 rest = queued.filterKeys { it != FitPro.Field.WORKOUT_MODE }
                 queued = mapOf(FitPro.Field.WORKOUT_MODE to

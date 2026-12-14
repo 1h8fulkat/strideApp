@@ -101,6 +101,19 @@ object FitPro {
         const val LOCKED = 14
         const val PAUSE_OVERRIDE = 20
 
+        /**
+         * Whether the board takes a start (a write of [RUNNING]) from [mode].
+         *
+         * Measured on the console, 13 Dec 2026: from PAUSE and IDLE it does;
+         * from RESULTS, where the board puts itself ten minutes after a pause
+         * on its own timer, every RUNNING write comes back `status:failed`, so
+         * a walk chosen then never started the belt. Writing [IDLE] first gets
+         * it out, as [SLEEP]'s note says. Unknown (null: no frame yet), the
+         * safety key being out, and states already moving are left alone.
+         */
+        fun acceptsStart(mode: Int?): Boolean = mode == null || mode in setOf(
+            IDLE, RUNNING, PAUSE, WARM_UP, COOL_DOWN, DMK, RESUME, PAUSE_OVERRIDE)
+
         fun name(v: Int) = when (v) {
             UNKNOWN -> "unknown"; IDLE -> "idle"; RUNNING -> "running"
             PAUSE -> "pause"; RESULTS -> "results"; DEBUG -> "debug"
