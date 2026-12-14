@@ -91,7 +91,9 @@ JSDOM.fromFile(path, {
           /* The basemap tag, which is what keeps one basemap's tiles out of
              another's cache — Settings.mapTilesTag(). The page puts it in the
              path, so this is the shape the console really asks for. */
-          map_tiles_tag: 'tile.openstreetmap.org-96db88'
+          /* For a named basemap the tag is its name (fork-merge B4); Tiles
+             keeps caching it under host-digest. */
+          map_tiles_tag: 'standard'
         }),
         currentUi: () => light ? 'light' : 'dark',
         /* Light also runs as the 1920x1080 panel, so the scaled page goes
@@ -273,7 +275,10 @@ JSDOM.fromFile(path, {
       const img = w.document.querySelector('#rmapView img.leaflet-tile');
       const host = img ? new w.URL(img.src).host : '(none)';
       const want = asConsole ? 'tiles.stride' : 'tile.openstreetmap.org';
-      return host === want ? host : '!got ' + host + ', wanted ' + want;
+      if (host !== want) return '!got ' + host + ', wanted ' + want;
+      // On the console, under the basemap's name, which Tiles routes by.
+      const p = img ? new w.URL(img.src).pathname : '';
+      return !asConsole || /^\/standard\/\d+\/\d+\/\d+\.png$/.test(p) ? host + p.replace(/\/\d.*/, '') : '!path ' + p;
     });
     check('follow button toggles', () => {
       const b = w.document.getElementById('rmapBtn');

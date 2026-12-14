@@ -39,4 +39,45 @@ class TilesTest {
         // A WebP cut off before its form tag cannot be told from anything else.
         assertEquals("image/png", tileMime(ascii("RIFF") + bytes(0x24, 0, 0, 0) + ascii("WE")))
     }
+
+    // --- which template, which directory (named basemaps) -------------------
+
+    private val osm = Settings.DEFAULT_TILE_URL
+    private val esri = Settings.BASEMAPS.getValue("sat").first
+    private val tracestrack = "https://tile.tracestrack.com/topo__/{z}/{x}/{y}.webp?key=abc"
+
+    @Test fun osmStaysTheDefaultAndKeepsItsCache() {
+        assertEquals("https://tile.openstreetmap.org/{z}/{x}/{y}.png", osm)
+        // The directories the owner's console filled before basemaps had names
+        // (`ls files/tiles`, 13 Dec 2026). Tiles cached there must still be
+        // found under the named tags, not fetched again.
+        assertEquals(Pair(osm, "tile.openstreetmap.org-f65928"), tileRoute("standard", esri))
+        assertEquals("tile.opentopomap.org-96db88", tileRoute("topo", osm).second)
+        assertEquals("a.tile-cyclosm.openstreetmap.fr-972eb0", tileRoute("cycle", osm).second)
+    }
+
+    @Test fun namedTagsPickTheirOwnTemplateWhateverIsConfigured() {
+        val (t, dir) = tileRoute("sat", osm)
+        assertEquals(esri, t)
+        assertEquals(Settings.cacheTagOf(esri), dir)
+        assertEquals("server.arcgisonline.com", dir.substringBeforeLast('-'))
+        assertEquals(Settings.BASEMAPS.getValue("topo").first, tileRoute("topo", tracestrack).first)
+    }
+
+    @Test fun anyOtherTagMeansTheConfiguredTemplate() {
+        val configured = Pair(tracestrack, Settings.cacheTagOf(tracestrack))
+        assertEquals(configured, tileRoute(Settings.cacheTagOf(tracestrack), tracestrack))
+        assertEquals(configured, tileRoute("", tracestrack))
+        // A page still asking under the tag of a basemap no longer configured.
+        assertEquals(configured, tileRoute("tile.openstreetmap.org-f65928", tracestrack))
+    }
+
+    @Test fun thePageTagIsTheNameForNamedBasemapsOnly() {
+        assertEquals("sat", Settings.mapTilesTagFor(esri))
+        assertEquals("standard", Settings.mapTilesTagFor(osm))
+        assertEquals("standard", Settings.mapTilesTagFor("  $osm "))
+        val custom = Settings.mapTilesTagFor(tracestrack)
+        assertEquals("tile.tracestrack.com", custom.substringBeforeLast('-'))
+        assertEquals(custom, Settings.cacheTagOf(tracestrack))
+    }
 }

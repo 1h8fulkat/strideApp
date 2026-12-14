@@ -1757,7 +1757,11 @@
        ['Topo', 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
         '\u00a9 OpenStreetMap, SRTM | \u00a9 OpenTopoMap (CC-BY-SA)'],
        ['Cycle', 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',
-        '\u00a9 OpenStreetMap contributors | CyclOSM']
+        '\u00a9 OpenStreetMap contributors | CyclOSM'],
+       /* Must match Settings.BASEMAPS, which is how Tiles knows these by name.
+          Esri's template is {z}/{y}/{x}. From Scott-Ain's fork. */
+       ['Sat', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        'Tiles \u00a9 Esri']
       ].forEach(function (o) {
         var on = (S.map_tile_url || '') === o[1];
         presets.appendChild(press(el('button', 'sx-pill' + (on ? ' sx-go' : ''), o[0]),
@@ -1774,8 +1778,9 @@
       });
       gv.appendChild(row('Basemap',
         'Topo draws contours and footpaths, which read better behind a route ' +
-        'than the standard style does. All three are volunteer-run servers ' +
-        'with their own terms; this console fetches slowly, caches what it ' +
+        'than the standard style does. Sat is Esri World Imagery, under Esri\'s ' +
+        'own terms; the other three are volunteer-run servers with theirs. ' +
+        'This console fetches slowly, caches what it ' +
         'draws and never pre-fetches ground you have not walked. Each one ' +
         'brings its own credit line for the corner of the map.', presets));
 

@@ -149,6 +149,56 @@ class Settings(context: Context) {
         const val DEFAULT_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         const val DEFAULT_ATTRIBUTION = "© OpenStreetMap contributors"
 
+        /**
+         * The named basemaps: name -> (tile template, credit line). From
+         * Scott-Ain's fork, except that OSM stays the default here where his
+         * fork made it Sat.
+         *
+         * The name is what the page puts in the tile path
+         * (`https://tiles.stride/sat/{z}/{x}/{y}.png`), and Tiles fetches from
+         * the named template whatever basemap is configured. That is what lets
+         * the map follow loop show satellite and the basemap in turn. Each
+         * name must always mean the same template: the WebView caches a tile
+         * URL for a year. The templates must match the presets in
+         * stride-settings.js. Sat is Esri World Imagery, which has its own
+         * terms, and note Esri's {z}/{y}/{x} order.
+         */
+        val BASEMAPS: Map<String, Pair<String, String>> = linkedMapOf(
+            "standard" to Pair(DEFAULT_TILE_URL, DEFAULT_ATTRIBUTION),
+            "topo" to Pair("https://tile.opentopomap.org/{z}/{x}/{y}.png",
+                "© OpenStreetMap, SRTM | © OpenTopoMap (CC-BY-SA)"),
+            "cycle" to Pair("https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
+                "© OpenStreetMap contributors | CyclOSM"),
+            "sat" to Pair(
+                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                "Tiles © Esri")
+        )
+
+        /** The tag the page puts in tile paths for [url]: see [mapTilesTag]. */
+        fun mapTilesTagFor(url: String): String = basemapOf(url) ?: cacheTagOf(url)
+
+        /** The basemap [url] is, by name, or null for any other template. */
+        fun basemapOf(url: String): String? =
+            BASEMAPS.entries.firstOrNull { it.value.first == url.trim() }?.key
+
+        /**
+         * The directory a template's tiles are cached under: host plus a
+         * digest of the whole template. Named basemaps are stored this way too,
+         * so a console that cached OSM before basemaps had names keeps that
+         * cache rather than fetching it all again.
+         */
+        fun cacheTagOf(url: String): String {
+            val host = try {
+                java.net.URL(url).host?.replace(Regex("[^A-Za-z0-9.-]"), "_") ?: "tiles"
+            } catch (e: Exception) { "tiles" }
+            val digest = try {
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(url.toByteArray())
+                    .take(3).joinToString("") { "%02x".format(it) }
+            } catch (e: Exception) { "000000" }
+            return "$host-$digest"
+        }
+
         // --- display ---
         const val SLEEP_MIN = "sleep_min"
         const val CLOCK_24 = "clock_24"
@@ -525,19 +575,12 @@ class Settings(context: Context) {
      *
      * Host plus a digest rather than a digest alone: `find files/tiles` should
      * be readable by whoever is wondering where their basemap went.
+     *
+     * For a named basemap (see [BASEMAPS]) it is now the name instead, which
+     * still changes when the basemap does. The cache directory is then
+     * [cacheTagOf] the name's template, so the first job is unchanged.
      */
-    fun mapTilesTag(): String {
-        val url = mapTileUrl()
-        val host = try {
-            java.net.URL(url).host?.replace(Regex("[^A-Za-z0-9.-]"), "_") ?: "tiles"
-        } catch (e: Exception) { "tiles" }
-        val digest = try {
-            java.security.MessageDigest.getInstance("SHA-256")
-                .digest(url.toByteArray())
-                .take(3).joinToString("") { "%02x".format(it) }
-        } catch (e: Exception) { "000000" }
-        return "$host-$digest"
-    }
+    fun mapTilesTag(): String = mapTilesTagFor(mapTileUrl())
     /**
      * Clamped: a cache big enough to fill the console's storage is not a
      * setting, it is a fault waiting for the walk you care about.

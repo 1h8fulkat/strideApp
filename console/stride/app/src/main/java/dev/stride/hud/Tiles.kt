@@ -115,11 +115,8 @@ class Tiles(context: Context, private val cfg: Settings) {
         val span = 1 shl z
         if (x < 0 || y < 0 || x >= span || y >= span) return blank()
 
-        /* Under the basemap's own directory. The tag in the path is ignored
-           for storage on purpose: what is authoritative is the basemap that is
-           configured *now*, and a page still asking under an older tag should
-           be answered from where the tiles for the current one live. */
-        val bucket = File(dir, cfg.mapTilesTag())
+        val (template, bucketName) = tileRoute(m.groupValues[1], cfg.mapTileUrl())
+        val bucket = File(dir, bucketName)
         val file = File(bucket, "$z/$x/$y.png")
         if (file.isFile && file.length() > 0L) return image(file)
 
@@ -136,7 +133,7 @@ class Tiles(context: Context, private val cfg: Settings) {
         try {
             synchronized(gate) {
                 if (file.isFile && file.length() > 0L) return image(file)
-                val bytes = fetch(z, x, y) ?: return blank()
+                val bytes = fetch(template, z, x, y) ?: return blank()
                 store(file, bytes)
                 return image(ByteArrayInputStream(bytes), tileMime(bytes))
             }
@@ -172,8 +169,8 @@ class Tiles(context: Context, private val cfg: Settings) {
 
     // --- the network ---------------------------------------------------------
 
-    private fun fetch(z: Int, x: Int, y: Int): ByteArray? {
-        val url = cfg.mapTileUrl()
+    private fun fetch(template: String, z: Int, x: Int, y: Int): ByteArray? {
+        val url = template
             .replace("{z}", z.toString())
             .replace("{x}", x.toString())
             .replace("{y}", y.toString())
@@ -471,4 +468,20 @@ internal fun tileMime(b: ByteArray): String = when {
         b[8] == 'W'.code.toByte() && b[9] == 'E'.code.toByte() &&
         b[10] == 'B'.code.toByte() && b[11] == 'P'.code.toByte() -> "image/webp"
     else -> "image/png"
+}
+
+/**
+ * Which template to fetch a tile from, and which cache directory it lives in,
+ * for the tag in a tile path and the template configured now.
+ *
+ * A tag that names a basemap (`sat`, `topo`, ...) is honoured whatever is
+ * configured: the map follow loop asks for `sat` tiles over any basemap. Any
+ * other tag (none, or the host-and-digest tag of a typed URL) means the
+ * template configured now, so a page still asking under an older tag gets the
+ * current basemap's tiles. Either way the directory is [Settings.cacheTagOf]
+ * the template, so one template's tiles are never served for another's.
+ */
+internal fun tileRoute(tag: String, configured: String): Pair<String, String> {
+    val template = Settings.BASEMAPS[tag]?.first ?: configured
+    return Pair(template, Settings.cacheTagOf(template))
 }
