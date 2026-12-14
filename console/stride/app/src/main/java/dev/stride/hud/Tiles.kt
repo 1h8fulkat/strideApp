@@ -121,7 +121,7 @@ class Tiles(context: Context, private val cfg: Settings) {
            be answered from where the tiles for the current one live. */
         val bucket = File(dir, cfg.mapTilesTag())
         val file = File(bucket, "$z/$x/$y.png")
-        if (file.isFile && file.length() > 0L) return png(FileInputStream(file))
+        if (file.isFile && file.length() > 0L) return image(file)
 
         // One thread fetches; anyone else asking for the same tile waits for it
         // and then finds it on disk. Without this, a pan that brings a tile
@@ -135,10 +135,10 @@ class Tiles(context: Context, private val cfg: Settings) {
         val gate = inFlight.putIfAbsent(key, fresh) ?: fresh
         try {
             synchronized(gate) {
-                if (file.isFile && file.length() > 0L) return png(FileInputStream(file))
+                if (file.isFile && file.length() > 0L) return image(file)
                 val bytes = fetch(z, x, y) ?: return blank()
                 store(file, bytes)
-                return png(ByteArrayInputStream(bytes))
+                return image(ByteArrayInputStream(bytes), tileMime(bytes))
             }
         } finally {
             inFlight.remove(key, gate)
@@ -192,7 +192,7 @@ class Tiles(context: Context, private val cfg: Settings) {
                 // a stock WebView user agent is the thing most likely to be
                 // rate limited on sight.
                 setRequestProperty("User-Agent", UA)
-                setRequestProperty("Accept", "image/png,image/*;q=0.8")
+                setRequestProperty("Accept", "image/webp,image/png,image/jpeg,image/*;q=0.8")
             }
             if (conn is HttpsURLConnection) conn.sslSocketFactory = tolerantSsl().socketFactory
             val code = conn.responseCode
@@ -377,11 +377,24 @@ class Tiles(context: Context, private val cfg: Settings) {
 
     // --- responses -----------------------------------------------------------
 
-    private fun png(stream: InputStream) = WebResourceResponse(
-        "image/png", null, 200, "OK",
+    /**
+     * A tile, served as whatever it actually is. Esri's imagery is JPEG and
+     * Tracestrack's is WebP, and Chromium 51 decodes both, but only when the
+     * response does not claim to be a PNG. Files on disk keep the `.png` name
+     * whatever they hold, so the type comes from the first bytes. From
+     * Scott-Ain's fork.
+     */
+    private fun image(stream: InputStream, mime: String) = WebResourceResponse(
+        mime, null, 200, "OK",
         mapOf("Cache-Control" to "max-age=31536000",
               "Access-Control-Allow-Origin" to "*"),
         stream)
+
+    private fun image(file: File): WebResourceResponse {
+        val head = ByteArray(12)
+        val n = try { FileInputStream(file).use { it.read(head) } } catch (e: Exception) { -1 }
+        return image(FileInputStream(file), tileMime(if (n > 0) head.copyOf(n) else ByteArray(0)))
+    }
 
     /**
      * A transparent tile, served with a 200.
@@ -440,4 +453,22 @@ class Tiles(context: Context, private val cfg: Settings) {
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk" +
             "YPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", Base64.DEFAULT)
     }
+}
+
+/**
+ * JPEG (`FF D8 FF`), WebP (`RIFF` <size> `WEBP`) or, for anything else, PNG,
+ * from a tile's first bytes. PNG is the default because it is what every
+ * basemap served before Sat, and a wrong guess the other way would stop tiles
+ * that drew yesterday from drawing. Top level rather than in Tiles' companion,
+ * whose initialiser calls android.util.Base64, so TilesTest can run on the JVM.
+ */
+internal fun tileMime(b: ByteArray): String = when {
+    b.size >= 3 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() && b[2] == 0xFF.toByte() ->
+        "image/jpeg"
+    b.size >= 12 &&
+        b[0] == 'R'.code.toByte() && b[1] == 'I'.code.toByte() &&
+        b[2] == 'F'.code.toByte() && b[3] == 'F'.code.toByte() &&
+        b[8] == 'W'.code.toByte() && b[9] == 'E'.code.toByte() &&
+        b[10] == 'B'.code.toByte() && b[11] == 'P'.code.toByte() -> "image/webp"
+    else -> "image/png"
 }
