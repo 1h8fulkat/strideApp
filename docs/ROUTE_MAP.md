@@ -255,8 +255,8 @@ World Imagery, whose template is `{z}/{y}/{x}`.
 
 The four presets are named (`Settings.BASEMAPS`), and the name is the `{tag}`
 in the path. Tiles fetches a named tag from that basemap's template whatever is
-configured, which is how the follow loop below shows satellite over any
-basemap. Any other tag means the template configured now. Tiles are cached
+configured, so a page can ask for a particular basemap by name. Any other
+tag means the template configured now. Tiles are cached
 under the host and a digest of the template either way, so naming the basemaps
 kept the caches consoles already had. Tiles are served as the type their first
 bytes say (Esri's are JPEG, Tracestrack's WebP), whatever the `.png` file name.
@@ -269,18 +269,18 @@ you have not walked** — which is the thing OpenStreetMap's tile usage policy
 specifically rules out. If you want a whole route's corridor fetched up front,
 use a provider whose terms allow it.
 
-**Following, and the follow loop.** A route's map opens on the whole route.
+**Following by itself.** A route's map opens on the whole route, on the
+basemap chosen in Settings, and stays on that basemap throughout.
 `WHOLE ROUTE` / `FOLLOWING` switches between that and a view that keeps the
-dot centred. If nobody presses it within 30 seconds of the map first showing
-on a route walk, the map follows by itself. A press before then cancels that
-for the rest of the walk, and a new route arms it again. While following, the
-map alternates satellite for 90 seconds at zoom 17 and the basemap for 30 at
-zoom 16, starting with satellite; with Sat as the basemap only the zoom
-alternates. Going back to the whole route returns to the basemap. All of it is
-in `Settings → My routes` (0 seconds turns the automatic follow off, and the
-loop can be switched off). From Scott-Ain's fork, with his values as the
-defaults. Satellite while following does fetch Esri tiles along the route,
-one at a time as the map shows them, never ahead.
+dot centred (zoom 16 by default). If nobody presses it within 30 seconds of
+the map first showing on a route walk, the map follows by itself, and then
+alternates: following for 60 seconds, the whole route for 15, following
+again. A press of the button stops everything automatic for the rest of the
+walk, and a new route arms it again. All of it is in `Settings → My routes`
+(0 seconds turns the automatic follow off, and the alternating can be
+switched off so it just keeps following). The idea came from Scott-Ain's fork,
+which alternated satellite and the basemap instead; the owner chose this
+(13 Dec 2026).
 
 **Disk.** 128 MB by default, adjustable from 16 to 512 in steps of 16, oldest
 fetched dropped first. `Settings → My routes` shows what is in use and can empty it.

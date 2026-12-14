@@ -288,15 +288,17 @@ JSDOM.fromFile(path, {
       return b.textContent;
     });
 
-    /* ---- the follow loop and auto-follow (fork-merge B5) ------------------
-       A fake clock for this block: every setTimeout is recorded and fired by
-       hand, so 30 s and 90 s pass instantly. */
+    /* ---- following by itself (fork-merge B5, owner's version 13 Dec) -------
+       The basemap never changes; after 30 s the map follows, then alternates
+       following 60 s and the whole route 15 s. A fake clock for this block:
+       every setTimeout is recorded and fired by hand. */
     {
       const realST = w.setTimeout, realCT = w.clearTimeout, realStride = w.Stride;
       let timers = [], nextId = 1;
       w.setTimeout = (fn, ms) => { const t = { id: nextId++, fn, ms: ms || 0, dead: false }; timers.push(t); return t.id; };
       w.clearTimeout = id => timers.forEach(t => { if (t.id === id) t.dead = true; });
       const pending = ms => timers.filter(t => !t.dead && t.ms === ms);
+      const live = () => timers.filter(t => !t.dead && [30000, 60000, 15000, 20000, 5000].indexOf(t.ms) >= 0);
       const fire = ms => { const t = pending(ms)[0]; if (!t) return false; t.dead = true; t.fn(); return true; };
       let extra = {};
       if (asConsole) {
@@ -311,60 +313,64 @@ JSDOM.fromFile(path, {
         b.dispatchEvent(new w.MouseEvent('click', {bubbles:true})); };
       const rm = () => w.eval('routeMap');
       const url = () => rm().tiles._url;
-      const satRe = asConsole ? /tiles\.stride\/sat\// : /arcgisonline/;
       const start = () => {
         w.plan({ name: r.name, loops: false, byDistance: true, routeId: r.id, routeLooped: false, steps });
         w.render(frame(300, 60));
       };
 
       start();
+      const url0 = url();
       check('a route map arms auto-follow for 30 s and shows the whole route', () =>
         pending(30000).length === 1 && btn().textContent === 'WHOLE ROUTE' && !rm().following()
           ? '30 s pending' : '!' + pending(30000).length + ' ' + btn().textContent);
       w.render(frame(310, 61));
       check('only the first frame starts the clock', () => pending(30000).length === 1 || '!' + pending(30000).length);
       fire(30000);
-      check('after 30 s it follows, on satellite at zoom 17', () =>
-        rm().following() && btn().textContent === 'FOLLOWING' && satRe.test(url()) &&
-        rm().leaflet.getZoom() === 17 ? url() : '!' + btn().textContent + ' ' + url() + ' z' + rm().leaflet.getZoom());
-      check('satellite carries Esri\'s credit', () =>
-        /Esri/.test(w.document.querySelector('#rmapView .leaflet-control-attribution').textContent) || '!no credit');
-      fire(90000);
-      check('after 90 s the basemap at zoom 16', () =>
-        !satRe.test(url()) && rm().leaflet.getZoom() === 16 && pending(30000).length === 1
-          ? url() : '!' + url() + ' z' + rm().leaflet.getZoom());
-      fire(30000);
-      check('then satellite again', () => satRe.test(url()) || '!' + url());
+      check('after 30 s it follows at zoom 16, on the same basemap', () =>
+        rm().following() && btn().textContent === 'FOLLOWING' && url() === url0 &&
+        rm().leaflet.getZoom() === 16 && pending(60000).length === 1
+          ? url() : '!' + btn().textContent + ' ' + url() + ' z' + rm().leaflet.getZoom());
+      fire(60000);
+      check('after 60 s following, the whole route for 15 s', () =>
+        !rm().following() && btn().textContent === 'WHOLE ROUTE' && url() === url0 && pending(15000).length === 1
+          ? 'whole route' : '!' + btn().textContent + ' ' + pending(15000).length);
+      fire(15000);
+      check('then following again, and so on', () =>
+        rm().following() && btn().textContent === 'FOLLOWING' && pending(60000).length === 1 || '!' + btn().textContent);
       press();
-      check('the button ends it: whole route, the basemap, no loop timer', () =>
-        !rm().following() && btn().textContent === 'WHOLE ROUTE' && !satRe.test(url()) &&
-        !pending(90000).length && !pending(30000).length ? 'stopped' : '!' + btn().textContent + ' ' + url());
-      press(); press();
-      check('following again by hand never re-arms auto-follow', () => !pending(30000).length || '!re-armed');
+      check('the button ends it: whole route, no timer left', () =>
+        !rm().following() && btn().textContent === 'WHOLE ROUTE' && !live().length ? 'stopped' : '!' + live().length);
+      press();
+      check('following by hand starts nothing automatic', () =>
+        rm().following() && !live().length ? 'following, no timer' : '!' + live().length);
 
       start();
-      check('a new route re-arms it', () => pending(30000).length === 1 && !rm().following() || '!' + pending(30000).length);
+      check('a new route re-arms it, on the whole route', () =>
+        pending(30000).length === 1 && !rm().following() || '!' + pending(30000).length);
       press(); press();
-      check('a press before 30 s cancels it for the walk', () => !pending(30000).length || '!still pending');
+      check('a press before 30 s cancels it for the walk', () => !live().length || '!still pending');
 
-      start();
+      start(); fire(30000);
       w.render({ mode: 'summary', units: 'km', elapsed: 600, distance: 900 });
-      check('the summary clears the timer', () => !pending(30000).length || '!still pending');
+      check('the summary ends it', () => !live().length && !rm().following() ? 'cleared' : '!' + live().length);
 
       if (asConsole) {
         extra = { map_auto_follow_sec: 0 };
         start();
         check('0 s never follows by itself', () =>
-          !pending(30000).length && !w.eval('autoFollowArmed') ? 'not armed' : '!armed');
-        extra = { map_follow_loop: false };
+          !live().length && !w.eval('autoFollowArmed') ? 'not armed' : '!armed');
+        extra = { map_cycle: false };
         start(); fire(30000);
-        check('loop off: following stays on the basemap', () =>
-          rm().following() && !satRe.test(url()) && !pending(90000).length ? url() : '!' + url());
-        extra = { map_tiles_tag: 'sat', map_attribution: 'Tiles (c) Esri' };
+        check('cycle off: it follows and stays following', () =>
+          rm().following() && !live().length ? 'following' : '!' + live().length);
+        extra = { map_tiles_tag: 'sat', map_attribution: 'Tiles (c) Esri', map_follow_zoom: 18,
+                  map_cycle_follow_sec: 20, map_cycle_route_sec: 5 };
         start(); fire(30000);
-        const z1 = rm().leaflet.getZoom(); fire(90000); const z2 = rm().leaflet.getZoom();
-        check('basemap already Sat: satellite throughout, only the zoom alternates', () =>
-          satRe.test(url()) && z1 === 17 && z2 === 16 ? 'z ' + z1 + ' then ' + z2 : '!' + url() + ' ' + z1 + '/' + z2);
+        const zf = rm().leaflet.getZoom(), u = url();
+        fire(20000); const whole = !rm().following(); fire(5000);
+        check('Sat stays Sat; zoom and times come from Settings', () =>
+          /\/sat\//.test(u) && url() === u && zf === 18 && whole && rm().following()
+            ? 'sat, z18, 20 s / 5 s' : '!' + u + ' z' + zf + ' ' + whole);
         extra = {};
         start();
       }

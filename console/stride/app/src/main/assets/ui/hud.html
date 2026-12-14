@@ -3222,61 +3222,52 @@ let routeGeom = null;
 let routeView = 'path';
 let tileUrl = '', tileAttribution = '';
 
-/* --- the map follow loop (fork-merge B5, from Scott-Ain's fork) ------------
-   A route walk's map opens on the whole route. If nobody presses the map
-   button within map_auto_follow_sec of the map first showing, it goes to
-   FOLLOWING by itself. The press cancels that for the rest of the walk, and a
-   new route arms it again. While following, the loop alternates satellite and
-   the basemap, each for its own seconds at its own zoom; stride-route's
-   setFollowLoop runs it. With the basemap already Sat, both phases are
-   satellite and only the zoom alternates. Settings are re-read on every plan
-   push, like the rest of the route view. */
-let followCfg = { autoSec: 30, loop: true, satSec: 90, satZoom: 17, baseSec: 30, baseZoom: 16 };
-let baseIsSat = false;
-/* Must match Settings.BASEMAPS["sat"]. `direct` is for a desktop browser,
-   which has no interceptor; Esri's order is {z}/{y}/{x}. */
-const SAT = {
-  direct: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-  attribution: 'Tiles \u00a9 Esri'
-};
-function followLoopPhases(){
-  if (!followCfg.loop) return null;
-  const base = { url: tileUrl || undefined, attribution: tileAttribution };
-  const sat = baseIsSat ? base
-    : { url: standalone ? SAT.direct : 'https://tiles.stride/sat/{z}/{x}/{y}.png', attribution: SAT.attribution };
-  return [
-    { url: sat.url, attribution: sat.attribution, zoom: followCfg.satZoom, seconds: followCfg.satSec },
-    { url: base.url, attribution: base.attribution, zoom: followCfg.baseZoom, seconds: followCfg.baseSec }
-  ];
-}
+/* --- following by itself (fork-merge B5) ----------------------------------
+   As the owner asked for it (13 Dec 2026). The map stays on the basemap chosen
+   in Settings throughout. A route walk's map opens on the whole route; if the
+   map button has not been pressed map_auto_follow_sec after the map first
+   shows (0 = never), it follows. Then, with map_cycle on, it alternates:
+   following for map_cycle_follow_sec, the whole route for
+   map_cycle_route_sec, following again. A press of the button ends all of it
+   for the walk; a new route arms it again. Settings are re-read on every plan
+   push, like the rest of the route view. The idea of following by itself is
+   from Scott-Ain's fork, which alternated satellite and basemap instead. */
+let followCfg = { autoSec: 30, cycle: true, followSec: 60, routeSec: 15, zoom: 16 };
 
-let autoFollowArmed = false, autoFollowTimer = null, mapShowing = false;
+let autoFollowArmed = false, mapTimer = null, mapShowing = false;
+function clearMapTimer(){
+  if (mapTimer){ clearTimeout(mapTimer); mapTimer = null; }
+}
 function cancelAutoFollow(){
   autoFollowArmed = false;
-  if (autoFollowTimer){ clearTimeout(autoFollowTimer); autoFollowTimer = null; }
+  clearMapTimer();
 }
 function armAutoFollow(){
   cancelAutoFollow();
   autoFollowArmed = followCfg.autoSec > 0;
 }
+/* One step of the automatic view, then the timer for the next. Stops if the
+   walk has moved on since (the map is no longer on screen). */
+function autoView(follow){
+  mapTimer = null;
+  if (!routeMap || !mapShowing){ cancelAutoFollow(); return; }
+  syncFollowBtn(routeMap.setFollowing(follow));
+  if (!followCfg.cycle) return;
+  mapTimer = setTimeout(() => autoView(!follow),
+                        (follow ? followCfg.followSec : followCfg.routeSec) * 1000);
+}
 /* From render(), every frame the map is on screen; only the first after
    arming starts the clock. */
 function startAutoFollow(){
-  if (!autoFollowArmed || autoFollowTimer) return;
-  autoFollowTimer = setTimeout(() => {
-    autoFollowTimer = null;
-    autoFollowArmed = false;
-    // The walk may have moved on since, and the map says whether it follows.
-    if (!routeMap || !mapShowing || routeMap.following()) return;
-    syncFollowBtn(routeMap.setFollowing(true));
-  }, followCfg.autoSec * 1000);
+  if (!autoFollowArmed || mapTimer) return;
+  autoFollowArmed = false;
+  mapTimer = setTimeout(() => autoView(true), followCfg.autoSec * 1000);
 }
 function syncFollowBtn(on){
   $('rmapBtn').classList.toggle('on', !!on);
   $('rmapBtn').textContent = on ? 'FOLLOWING' : 'WHOLE ROUTE';
 }
-/* The walk is over (summary or welcome): no timer left to fire, and no loop
-   left swapping tiles behind a hidden map. */
+/* The walk is over (summary or welcome): no timer left to fire. */
 function endMapFollow(){
   cancelAutoFollow();
   mapShowing = false;
@@ -3354,13 +3345,13 @@ function readRouteSettings(){
     tileUrl = standalone ? (cfg.map_tile_url || '')
                          : 'https://tiles.stride/' + (cfg.map_tiles_tag || 'tiles') +
                            '/{z}/{x}/{y}.png';
-    baseIsSat = cfg.map_tiles_tag === 'sat' || (standalone && cfg.map_tile_url === SAT.direct);
     const num = (v, d) => typeof v === 'number' && isFinite(v) ? v : d;
     followCfg = {
       autoSec: num(cfg.map_auto_follow_sec, 30),
-      loop: cfg.map_follow_loop !== false,
-      satSec: num(cfg.map_loop_sat_sec, 90), satZoom: num(cfg.map_loop_sat_zoom, 17),
-      baseSec: num(cfg.map_loop_base_sec, 30), baseZoom: num(cfg.map_loop_base_zoom, 16)
+      cycle: cfg.map_cycle !== false,
+      followSec: num(cfg.map_cycle_follow_sec, 60),
+      routeSec: num(cfg.map_cycle_route_sec, 15),
+      zoom: num(cfg.map_follow_zoom, 16)
     };
   } catch (e) {
     routeView = 'path';
@@ -3426,7 +3417,7 @@ function buildRouteView(){
     /* Settings were just re-read, so the basemap and the loop follow them.
        Before setTiles a map kept from an earlier walk kept its old basemap. */
     routeMap.setTiles(tileUrl || undefined, tileAttribution);
-    routeMap.setFollowLoop(followLoopPhases());
+    routeMap.setFollowZoom(followCfg.zoom);
     routeMap.resize();
     syncFollowBtn(false);
     return;
@@ -3443,11 +3434,10 @@ function ensureMap(){
   routeMap = STRIDE_ROUTE.map($('rmapView'), {
     tileUrl: tileUrl || undefined,
     attribution: tileAttribution,
-    followZoom: 16,
+    followZoom: followCfg.zoom,
     colours: { ahead: PAL.mapAhead, done: PAL.accent }
   });
   if (!routeMap) return;
-  routeMap.setFollowLoop(followLoopPhases());
   routeMap.setRoute(routeGeom);
   routeMap.resize();
   syncFollowBtn(false);
