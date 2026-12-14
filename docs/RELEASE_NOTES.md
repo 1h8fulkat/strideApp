@@ -1,3 +1,63 @@
+# Since v0.8.0: from Scott-Ain's fork, and more HIIT
+
+Not released yet. These are on the `fork-merge` branch, tested on the
+NordicTrack C 1750 console.
+
+Several of these come from [Scott-Ain's fork](https://github.com/Scott-Ain/strideApp).
+His changes were rewritten for this tree rather than copied, so any bugs are
+ours. Thank you, Scott.
+
+## From Scott's fork
+
+- **1920 × 1080 panels.** STRIDE measures the screen at start-up and scales
+  its 1280 × 800 layout up to fill a larger panel. Override it under Settings
+  → Display → Screen resolution.
+- **A route grid.** With more than four routes, the picker becomes a grid,
+  four across, that scrolls.
+- **Map styles.** Standard (OpenStreetMap), Topo, Cycle and **Sat** (Esri
+  satellite imagery) under Settings → My routes. Map tiles are stored as
+  whatever image type the server sends, so satellite JPEGs cache properly.
+- **The map follows you by itself.** On a route, the map switches from the
+  whole route to following you after a set time. It can then alternate
+  between following and the whole route. Pressing the map button stops all
+  of that for the walk.
+- **Make routes steeper.** Settings → My routes can add 0.5% or 1% to every
+  route's incline, for the effort a treadmill takes away outdoors. Heart
+  models, climb and the summary still count the route's real grade.
+- **HIIT warning over other apps.** Run a HIIT workout under a film: for the
+  last 10 seconds of each phase, a card over whatever app is in front shows
+  the next phase's speed and incline. Off by default, under Settings →
+  Display. Android asks for "draw over other apps" the first time.
+- **No false "Belt still moving" alarm at the end of a run.** After STRIDE
+  stops the belt, the belt now has a few seconds to run down (3 s plus 0.7 s
+  per km/h, at most 12) before it counts as a runaway. Before, a run ending
+  at jogging pace often raised the alarm. The stop commands still go out at
+  once. See [SAFETY.md](https://github.com/keranm/strideApp/blob/main/SAFETY.md).
+
+## HIIT
+
+- **Ramps.** A phase can slide its speed, its incline or both from a start
+  value to an end value. The Beginner and Advanced cool-downs are now a
+  single 4-minute ramp from 3.5 to 2.5 mph. Pressing SPEED during a ramp
+  holds your speed until the next phase.
+- **NEXT** skips to the next phase, or reads FINISH on the last one.
+- **"plan 7.0 · +0.5"** shows when you have moved the speed or incline away
+  from what the workout wants. It clears at the next phase.
+- **START in the editor** runs the workout as edited, without saving it.
+
+## Fixes
+
+- **A walk started from the results screen now starts the belt.** The
+  treadmill refuses to start from its own results screen, so STRIDE now
+  returns it to idle first.
+- **STRIDE no longer runs twice.** With STRIDE as the console's home app,
+  pressing the home button mid-workout could start a second STRIDE. The
+  second one stopped the belt and then fought the first for the treadmill.
+  There is now only ever one, and every way back (home button, app icon,
+  Recents) returns to it.
+
+---
+
 # STRIDE v0.8.0
 
 Zwift can see your treadmill now.

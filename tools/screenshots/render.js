@@ -62,7 +62,10 @@ const SETTINGS = {
 };
 
 async function page(b, theme, opts) {
-  const p = await b.newPage({ viewport: { width: VW, height: VH } });
+  // opts.res renders one page at another panel size (the 1920 gallery shot);
+  // opts.routes swaps the three fixture routes for more (the picker grid).
+  const res = (opts && opts.res) || RES;
+  const p = await b.newPage({ viewport: { width: +res.split('x')[0], height: +res.split('x')[1] } });
   await p.addInitScript(([S, T, R, theme, opts, res]) => {
     delete Element.prototype.attachShadow;   // lay out like Chromium 51
     let ui = theme, view = opts.view || 'path', walker = 'Alex';
@@ -102,7 +105,7 @@ async function page(b, theme, opts) {
       }
     };
     window.Stride = new Proxy({ pause() {} }, { get: (t, k) => answers[k] || t[k] || (() => {}) });
-  }, [SETTINGS, TRACE, ROUTES, theme, opts || {}, RES]);
+  }, [SETTINGS, TRACE, (opts && opts.routes) || ROUTES, theme, opts || {}, res]);
   p.on('pageerror', e => console.log(theme, 'pageerror', e.message));
   await p.clock.setFixedTime(new Date('2026-12-12T07:15:00'));
   await p.goto(UI);
@@ -206,5 +209,36 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
     }
     await p.close();
   }
+
+  // From the fork-merge work (14 Dec 2026): Dark only.
+  // The route picker as a grid, once there are more routes than fit a row.
+  const names = ['Lakeside loop', 'Hill repeats', 'River path 5k', 'Harbour 10k', 'Old mill climb',
+    'Park run', 'Ridge 8k', 'Canal towpath', 'Forest loop'];
+  let p = await page(b, 'dark', { routes: names.map((n, i) => Object.assign(route(),
+    { id: 'gpx-' + i, name: n, distance_m: 3000 + i * 700, climb_m: 18 + i * 11 })) });
+  await p.evaluate(() => pickWalker('Alex'));
+  await p.evaluate(() => $('pickRoutes').click());
+  await shot(p, 'dark-routes-grid');
+  await p.close();
+
+  // A HIIT phase that ramps: the editor, then the phase sheet with RAMP on.
+  p = await page(b, 'dark', {});
+  await p.evaluate(() => { pickWalker('Alex'); openEditor({ id: 'w', name: 'Hills', items: [
+    { type: 'phase', name: 'Warm-up', sec: 300, kph: 5.2, grade: 0 },
+    { type: 'group', name: 'Climbs', rounds: 4, phases: [
+      { type: 'phase', name: 'Climb', sec: 120, kph: 6.0, grade: 1, end_kph: 8.0, end_grade: 5 },
+      { type: 'phase', name: 'Walk', sec: 90, kph: 4.8, grade: 0 }] },
+    { type: 'phase', name: 'Cool-down', sec: 240, kph: 5.633, grade: 0, end_kph: 4.023 }] });
+    ed.items.push({ type: 'phase', name: 'Stretch', sec: 60, kph: 3.2, grade: 0 }); drawEditor(); });
+  await shot(p, 'dark-hiit-editor');
+  await p.evaluate(() => openPhase(ed.items[1].phases[0], ed.items[1]));
+  await shot(p, 'dark-hiit-ramp');
+  await p.close();
+
+  // The 1280 layout scaled up to fill a 1920 x 1080 panel.
+  p = await page(b, 'dark', { res: '1920x1080' });
+  await p.waitForTimeout(1300);
+  await shot(p, 'dark-welcome-1920');
+  await p.close();
   await b.close();
 })();

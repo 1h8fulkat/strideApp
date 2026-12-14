@@ -27,7 +27,7 @@ IMAGE="${STRIDE_PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.49.0-noble}"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
-DARK="welcome choose history routes-pick oval-zone zone-menu guided-path route-path hiit
+DARK="welcome welcome-1920 choose history routes-pick routes-grid oval-zone zone-menu guided-path route-path hiit hiit-editor hiit-ramp
       summary summary-heart alarm-runaway alarm-key settings-people settings-hr
       settings-ha settings-deck settings-routes settings-coach settings-ui
       settings-screen settings-about"

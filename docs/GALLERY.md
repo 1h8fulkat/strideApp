@@ -52,6 +52,10 @@ and back.
 
 ![Pick a route](screenshots/dark-routes-pick.png)
 
+With more than four routes the row becomes a grid, four across, that scrolls.
+
+![Pick a route, many routes](screenshots/dark-routes-grid.png)
+
 ---
 
 ## During a walk
@@ -91,10 +95,19 @@ at the same point, and the summary says whether you beat it.
 ![Walking a route, Light](screenshots/light-route-path.png)
 
 ### HIIT
-The current phase and its countdown, the round, and what comes next. END
-finishes the workout straight to the summary.
+The current phase and its countdown, the round, and what comes next. NEXT
+skips to the next phase (FINISH on the last one). END finishes the workout
+straight to the summary.
 
 ![HIIT](screenshots/dark-hiit.png)
+
+Workouts are built on the treadmill. A phase can ramp, with its speed and
+incline sliding from a start value to an end value over the phase. START runs
+the workout as it stands, and says NOT SAVED when it differs from what is saved.
+
+![HIIT editor](screenshots/dark-hiit-editor.png)
+
+![A ramped phase](screenshots/dark-hiit-ramp.png)
 
 ---
 
@@ -188,9 +201,14 @@ Dark or Light. The treadmill behaves identically in both.
 ![Interface](screenshots/dark-settings-ui.png)
 
 ### Display
-Kilometres or miles everywhere, sleep, clock, brightness.
+Kilometres or miles everywhere, screen resolution, sleep, clock, brightness,
+and the HIIT warning over other apps.
 
 ![Display](screenshots/dark-settings-screen.png)
+
+On a 1920 × 1080 panel the same screens are scaled up to fill it.
+
+![Welcome at 1920 × 1080](screenshots/dark-welcome-1920.png)
 
 ### About
 The app version, and the motor board read over USB at start-up.
