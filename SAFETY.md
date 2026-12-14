@@ -171,6 +171,16 @@ running it will:
   standing on a moving belt is looking;
 * raise a runaway alarm in Home Assistant and write the incident to disk.
 
+After a stop the console itself commanded (the end of a walk, STOP, a pause),
+the belt is given time to run down before the alarm, the incident and the
+Home Assistant runaway: 3 seconds plus 0.7 seconds per km/h it was stopped
+from, at most 12. Without it, every walk ending at a jog was recorded as a
+runaway. The stop commands still go out from the first moment, and a belt
+that speeds up instead is declared at once. A belt moving with no stop
+behind it, such as one started from the treadmill's own keys, gets no grace.
+In a real runaway straight after a commanded stop, this delays the alarm by
+up to 12 seconds — one more reason it is not the emergency stop.
+
 **None of that is a guarantee, and it is not the emergency stop.** The physical
 stop button and the safety key are. If a belt is moving and you did not ask it
 to, use them — do not wait for the console to win the argument, because

@@ -50,6 +50,9 @@ class BeltGuard(private val a: MainActivity) {
     private var idleOdoMetres = -1.0
     private var idleOdoAt = 0L
 
+    /** The coast allowed after a stop the console commanded; see [CoastGrace]. */
+    internal val coast = CoastGrace()
+
     /** How many times we have had to re-command a stop. Reset when it takes. */
     @Volatile internal var stopNags = 0
 
@@ -193,6 +196,9 @@ class BeltGuard(private val a: MainActivity) {
      * directly and owes nothing to any of this.
      */
     internal fun stopBelt(why: String) {
+        // From the speed it was last told, before that is zeroed: the belt
+        // runs down from there, and gets the time to (E12, every stop).
+        coast.commanded(SystemClock.elapsedRealtime(), a.targetKph)
         a.targetKph = 0.0
         a.rampReason = ""
         a.pendingWrite = mapOf(
@@ -264,9 +270,9 @@ class BeltGuard(private val a: MainActivity) {
         if (Session.isMoving(a.session)) return null
         if (actualKph < STOPPED_KPH) return null
         stopNags++
-        runawayKph = actualKph
-        runawayPeakKph = maxOf(runawayPeakKph, actualKph)
-        if (stopNags == 1) {
+        // Stop commands go out from the first poll, grace or not (below);
+        // only the declaration waits for a coasting belt. See CoastGrace.
+        if (coast.moving(SystemClock.elapsedRealtime(), actualKph)) {
             runawayAtWall = System.currentTimeMillis()
             runawayAtUptime = SystemClock.elapsedRealtime()
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
@@ -275,6 +281,10 @@ class BeltGuard(private val a: MainActivity) {
                     "(session=${Session.name(a.session)}, boardMode=${a.lastBoardMode}) " +
                     "— commanding stop")
             a.mqtt.publishRunaway(true, actualKph, stamp, 0L)
+        }
+        if (coast.declared) {
+            runawayKph = actualKph
+            runawayPeakKph = maxOf(runawayPeakKph, actualKph)
         }
         if (stopNags == 1 || stopNags % 25 == 0) {
             Log.w(TAG, "belt still moving at ${"%.1f".format(actualKph)} km/h " +

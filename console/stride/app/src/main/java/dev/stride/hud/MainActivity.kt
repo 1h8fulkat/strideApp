@@ -2961,12 +2961,17 @@ class MainActivity : Activity() {
         // the nag counter without anything having stopped.
         if (guard.beltStillKph() < STOPPED_KPH && guard.stopNags > 0) {
             Log.i(TAG, "belt confirmed stopped after ${guard.stopNags} nag(s)")
-            val ran = (SystemClock.elapsedRealtime() - guard.runawayAtUptime) / 1000
-            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
-                .format(java.util.Date(guard.runawayAtWall))
-            guard.recordIncident("belt stopped after ${ran}s unattended, " +
-                    "peak ${"%.1f".format(guard.runawayPeakKph)} km/h, ${guard.stopNags} nag(s)")
-            mqtt.publishRunaway(false, guard.runawayPeakKph, stamp, ran)
+            if (guard.coast.stopped()) {
+                val ran = (SystemClock.elapsedRealtime() - guard.runawayAtUptime) / 1000
+                val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+                    .format(java.util.Date(guard.runawayAtWall))
+                guard.recordIncident("belt stopped after ${ran}s unattended, " +
+                        "peak ${"%.1f".format(guard.runawayPeakKph)} km/h, ${guard.stopNags} nag(s)")
+                mqtt.publishRunaway(false, guard.runawayPeakKph, stamp, ran)
+            } else {
+                // Inside the grace a stopping belt is not an incident (E12).
+                Log.i(TAG, "belt coasted to a stop inside its grace — no runaway")
+            }
             guard.runawayPeakKph = 0.0
             guard.runawayKph = 0.0
             guard.stopNags = 0
