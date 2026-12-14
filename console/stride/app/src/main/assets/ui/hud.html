@@ -929,6 +929,18 @@ button.pulse{animation:pulse .9s ease-out 2}
    ordinary flow, so a second line pushes the rest down instead of landing on
    it — the padding is all it needs. */
 .plan.route .pn{padding:0 50px;font-size:18px;letter-spacing:.06em;line-height:1.25}
+/* More than four routes: a grid, four across, that scrolls (from Scott-Ain's
+   fork, which lifted the four-card limit). The cards are shorter than the row
+   of four so that three rows, 12 cards, fit between the question and the BACK
+   button. No flex gap on Chromium 51, so the spacing is margins, and the width
+   is exactly four cards with their margins. Cards pick on touchend
+   (tapScroll), so a swipe up the list does not choose whatever it started on. */
+.plans.grid{position:relative;display:flex;flex-wrap:wrap;justify-content:flex-start;align-content:flex-start;
+  width:1088px;height:514px;margin:20px auto 0;overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch}
+.plans.grid .plan{margin:0 11px 14px;padding:14px 16px 12px}
+.plans.grid .plan canvas{margin-top:4px}
+.plans.grid::-webkit-scrollbar{display:none}
 .tgtkinds{margin-top:34px;display:flex;justify-content:center}
 .tgtkinds .chip{width:170px;height:72px;font-size:20px;letter-spacing:.12em;text-transform:uppercase}
 /* The editor under the four kinds: − value unit +. Same sizes as the age
@@ -1840,15 +1852,20 @@ function buildGuidedStep(){
   });
 
   const plans = $('plans');
+  // The loop mark rebuilds this step; a scrolled grid must stay where it was.
+  const keepScroll = plans.scrollTop;
   plans.innerHTML = '';
+  plans.classList.remove('grid');
   /* Routes get the whole step or none of it, never a fifth card beside the
      four shapes: five entries push the row into the BACK button, which is what
      the console showed the first time. They are chosen on the step before. */
   if (planMode === 'routes') {
     $('durations').style.display = 'none';
     $('askHow').style.display = 'none';
-    $('askShape').textContent = 'Which route?';
-    myRoutes().slice(0, 4).forEach(r => {
+    const all = myRoutes(), grid = all.length > 4;
+    $('askShape').textContent = all.length > 12 ? 'Which route? Scroll for more' : 'Which route?';
+    plans.classList.toggle('grid', grid);
+    all.forEach(r => {
       const b = document.createElement('button');
       b.className = 'plan route' + (r.id === chosenRoute ? ' on' : '');
       /* Looped, the card describes the walk it will actually be: twice the
@@ -1865,11 +1882,11 @@ function buildGuidedStep(){
                     (on ? '<br>there and back' : '') + '</div>' +
                     STRIDE.loopMark(on);
       const cv = document.createElement('canvas');
-      cv.width = 210; cv.height = 56;
+      cv.width = 210; cv.height = grid ? 40 : 56;
       b.appendChild(cv);
       plans.appendChild(b);
       sparkline(cv, STRIDE.routePoints(r));
-      tap(b, (e) => {
+      (grid ? tapScroll : tap)(b, (e) => {
         // One handler for both halves of the card — the mark cannot be a button
         // of its own inside this one. See stride-core tappedLoop().
         if (STRIDE.tappedLoop(e)){
@@ -1888,6 +1905,12 @@ function buildGuidedStep(){
         [...plans.children].forEach(c => c.classList.toggle('on', c === b));
       });
     });
+    plans.scrollTop = keepScroll;
+    // Opened fresh with the chosen route below the third row: bring it up.
+    // offsetTop is in the page's own pixels, so this holds when scaled.
+    const on = grid && !keepScroll && plans.querySelector('.plan.on');
+    if (on && on.offsetTop + on.offsetHeight > plans.clientHeight)
+      plans.scrollTop = on.offsetTop - 14;
     return;
   }
 

@@ -1614,6 +1614,48 @@ JSDOM.fromFile(path, {
     w.Stride = real;
   }
 
+  /* ---- Route picker grid (fork-merge A2, 13 Dec 2026) ---------------------
+     Four routes or fewer: the row of cards exactly as before. More: every
+     route, in a 4-across grid that scrolls, picking on touchend so a swipe
+     up the list does not choose a route. */
+  {
+    const real = w.Stride;
+    let n = 0;
+    const mk = i => Object.assign({}, CONSOLE_ROUTES[0], { id: 'g' + i, name: 'Route ' + i });
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (k === 'routes') return () => JSON.stringify(Array.from({ length: n }, (_, i) => mk(i)));
+      return real[k];
+    }});
+    const $ = id => w.document.getElementById(id);
+    const open = count => { n = count; w.eval("planMode = 'routes'; chosenRoute = null; buildGuidedStep()"); };
+    open(4);
+    check('four routes: the row, not the grid', () =>
+      $('plans').children.length === 4 && !$('plans').classList.contains('grid') ? '4 cards' :
+        '!' + $('plans').children.length + ' ' + $('plans').className);
+    open(13);
+    check('thirteen routes: all of them, in the grid', () =>
+      $('plans').children.length === 13 && $('plans').classList.contains('grid') &&
+      /Scroll for more/.test($('askShape').textContent) ? $('askShape').textContent :
+        '!' + $('plans').children.length + ' ' + $('plans').className);
+    const card = $('plans').children[9];
+    const touch = (type, y) => {
+      const ev = new w.Event(type, { bubbles: true, cancelable: true });
+      const pt = [{ clientX: 300, clientY: y, target: card }];
+      ev.touches = type === 'touchend' ? [] : pt; ev.changedTouches = pt;
+      card.dispatchEvent(ev);
+    };
+    touch('touchstart', 400); touch('touchmove', 340); touch('touchend', 340);
+    check('a swipe that starts on a card does not pick it', () =>
+      w.eval('chosenRoute') === null ? 'nothing chosen' : '!' + w.eval('chosenRoute'));
+    touch('touchstart', 400); touch('touchend', 400);
+    check('a tap on a grid card picks it on touchend', () =>
+      w.eval('chosenRoute') === 'g9' && card.classList.contains('on') ? 'g9' : '!' + w.eval('chosenRoute'));
+    check('the grid has no flex gap (Chromium 51)', () =>
+      !/\.plans\.grid\{[^}]*\bgap:/.test(w.document.documentElement.innerHTML) ? 'margins' : '!gap');
+    open(0);
+    w.Stride = real;
+  }
+
   if (errors.length) { console.log('\nUNCAUGHT:'); errors.forEach(e=>console.log('  '+e)); }
   console.log(fails.length || errors.length ? '\nFAILURES: ' + (fails.join(', ') || '(uncaught errors)') : '\nall checks passed');
   process.exit(fails.length || errors.length ? 1 : 0);
