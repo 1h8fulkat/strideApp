@@ -1448,7 +1448,10 @@ class MainActivity : Activity() {
         // Recorded before the screen draws, so the summary can show what this
         // walk beat. Guests are summarised and forgotten — see History.record.
         // A finished route's line comes first: it is about this walk alone.
-        earned = (listOfNotNull(routeBestLine) + history.record(History.Walk(
+        // The walk keeps what its summary shows, trace included, so it can be
+        // opened from History later (14 Dec 2026). The trace is cut at the
+        // run's end, as the summary's heart view cuts it.
+        earned = history.record(History.Walk(
             who = walker,
             startedAt = sessionStartWall(),
             elapsed = run.elapsed,
@@ -1464,7 +1467,13 @@ class MainActivity : Activity() {
             kind = kind,
             routeKey = routeKey,
             vo2max = run.vo2max,
-        ))).take(History.MAX_SHOWN)
+            avgIncline = run.avgIncline,
+            zoneSecs = run.zoneSecs,
+            zoneFloors = if (run.zoneSecs.isEmpty()) emptyList() else walkerZoneFloors.toList(),
+            coachLine = summaryLine,
+        ), lead = listOfNotNull(routeBestLine),
+           trace = walkTrace.samples().filter { it.at <= run.elapsed + 0.5 },
+           bucketSec = walkTrace.bucketSec)
         publishLastRun(run, whole)
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
         // Park the deck and the fan, then put the stop in front of them.

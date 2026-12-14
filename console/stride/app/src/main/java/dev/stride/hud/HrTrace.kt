@@ -14,10 +14,12 @@ package dev.stride.hud
  * the second to two, and the walk never has to say in advance how long it is
  * going to be.
  *
- * **In memory, for this walk only.** The owner chose that: the trace feeds the
- * live graph and the post-workout summary and is then gone. Nothing here is
- * written to [History], which stores aggregates and would need a size budget
- * and a retention rule before it stored a time series for 750 walks.
+ * **Kept with the walk since 14 Dec 2026.** Until then the owner's choice was
+ * in memory, for this walk only. They reversed it so a past walk can be opened
+ * from History as its summary was shown: at the end of a recorded walk the
+ * trace, cut at the end of the run, is written to its own file beside
+ * history.json and is deleted with its walk — see [History.record]. The size
+ * budget is this class's own cap: at most [CAP] points, about 7 KB.
  *
  * **A bpm of 0 is "no reading", the same as everywhere else in this console.**
  * It is never averaged in — a strap that drops out for thirty seconds must not

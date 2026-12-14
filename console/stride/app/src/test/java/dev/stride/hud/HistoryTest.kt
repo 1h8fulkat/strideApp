@@ -2,6 +2,8 @@ package dev.stride.hud
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -54,6 +56,13 @@ class HistoryTest {
         assertEquals(0.0, w.vo2max, 0.0)
         assertEquals("Hilly 5k", w.plan)
         assertEquals("casual", History.kindOf(w))
+        // And the 14 Dec 2026 fields: an old walk has no id, so it does not open.
+        assertEquals("", w.id)
+        assertEquals(0.0, w.avgIncline, 0.0)
+        assertTrue(w.zoneSecs.isEmpty())
+        assertTrue(w.zoneFloors.isEmpty())
+        assertEquals("", w.coachLine)
+        assertTrue(w.earned.isEmpty())
     }
 
     @Test fun kindRouteAndVo2SurviveASaveAndReload() {
@@ -131,5 +140,100 @@ class HistoryTest {
         for (d in 0..2) h.record(walk(d, "casual", distance = 2000.0, elapsed = 1200.0, avgSpeed = 5.0))
         val big = h.record(walk(3, "casual", distance = 9000.0, elapsed = 4000.0, avgSpeed = 8.0))
         assertEquals(History.MAX_SHOWN, big.size)
+    }
+
+    // --- stored detail, for opening a past walk (14 Dec 2026) ---------------
+
+    private fun trace(n: Int) = List(n) { HrTrace.Sample(it * 5.0, 100 + it, 6.0 + it * 0.1, 1.5) }
+    private fun traceDir() = File(tmp.root, "traces")
+
+    @Test fun theSummaryDetailSurvivesASaveAndReload() {
+        val f = File(tmp.root, "history.json")
+        history(f).record(walk(0, "casual").copy(
+            avgIncline = 2.34, zoneSecs = listOf(10, 20, 30, 40, 0, 0),
+            zoneFloors = listOf(0, 95, 114, 133, 152, 171), coachLine = "Strong finish."))
+        val w = history(f).recent("alex", 10).single()
+        assertEquals(8, w.id.length)
+        assertEquals(2.3, w.avgIncline, 1e-9)
+        assertEquals(listOf(10, 20, 30, 40, 0, 0), w.zoneSecs)
+        assertEquals(listOf(0, 95, 114, 133, 152, 171), w.zoneFloors)
+        assertEquals("Strong finish.", w.coachLine)
+    }
+
+    @Test fun theStoredPillsAreTheOnesTheSummaryShowed() {
+        val h = history()
+        for (d in 0..2) h.record(walk(d * 3, "casual", distance = 2000.0))
+        val shown = h.record(walk(10, "casual", distance = 9000.0, elapsed = 4000.0, avgSpeed = 8.0),
+            lead = listOf("New best on this route"))
+        assertEquals("New best on this route", shown.first())
+        assertEquals(History.MAX_SHOWN, shown.size)
+        assertEquals(shown, h.recent("alex", 1).single().earned)
+    }
+
+    @Test fun aWalkNotRecordedStillGetsItsLeadLine() {
+        val h = history()
+        assertEquals(listOf("lead"), h.record(walk(0, "route", who = ""), lead = listOf("lead")))
+        assertEquals(listOf("lead"), h.record(walk(0, "route", distance = 100.0), lead = listOf("lead")))
+    }
+
+    @Test fun aTraceIsStoredWithItsWalkAndReadBack() {
+        val f = File(tmp.root, "history.json")
+        history(f).record(walk(0, "casual"), trace = trace(4), bucketSec = 10.0)
+        val h = history(f)
+        val id = h.recent("alex", 1).single().id
+        val t = h.trace("alex", id)
+        assertNotNull(t)
+        assertEquals(10.0, t!!.bucketSec, 0.0)
+        assertEquals(4, t.samples.size)
+        assertEquals(103, t.samples[3].bpm)
+        assertEquals(6.3, t.samples[3].kph, 1e-9)
+        assertEquals(1.5, t.samples[3].grade, 1e-9)
+    }
+
+    @Test fun aTraceIsOnlyHandedToItsOwnWalker() {
+        val h = history()
+        h.record(walk(0, "casual"), trace = trace(3))
+        val id = h.recent("alex", 1).single().id
+        assertNull(h.trace("sam", id))
+        assertNull(h.trace("alex", "../history"))
+        assertNull(h.trace("alex", ""))
+    }
+
+    @Test fun guestsAndShortWalksWriteNoTrace() {
+        val h = history()
+        h.record(walk(0, "casual", who = ""), trace = trace(3))
+        h.record(walk(0, "casual", distance = 100.0), trace = trace(3))
+        assertTrue((traceDir().listFiles() ?: emptyArray()).isEmpty())
+    }
+
+    @Test fun aTraceGoesWhenItsWalkIsTrimmed() {
+        val h = history()
+        h.record(walk(0, "casual"), trace = trace(3))
+        val first = h.recent("alex", 1).single().id
+        assertTrue(File(traceDir(), "$first.json").exists())
+        for (i in 1..History.KEEP) h.record(walk(i, "casual"))
+        assertFalse(File(traceDir(), "$first.json").exists())
+        assertEquals(History.KEEP, h.recent("alex", History.KEEP + 10).size)
+    }
+
+    @Test fun anOrphanTraceIsSweptAtLoad() {
+        val f = File(tmp.root, "history.json")
+        history(f).record(walk(0, "casual"), trace = trace(3))
+        traceDir().mkdirs()
+        File(traceDir(), "deadbeef.json").writeText("{}")
+        File(traceDir(), "cafef00d.json.tmp").writeText("{")
+        val h = history(f)
+        val id = h.recent("alex", 1).single().id
+        assertEquals(listOf("$id.json"), traceDir().list()!!.toList())
+    }
+
+    @Test fun anUnreadableTraceIsNullAndTheHistoryStillLoads() {
+        val f = File(tmp.root, "history.json")
+        history(f).record(walk(0, "casual"), trace = trace(3))
+        val id = history(f).recent("alex", 1).single().id
+        File(traceDir(), "$id.json").writeText("{\"samples\":[[1,")
+        val h = history(f)
+        assertNull(h.trace("alex", id))
+        assertEquals(1, h.recent("alex", 10).size)
     }
 }

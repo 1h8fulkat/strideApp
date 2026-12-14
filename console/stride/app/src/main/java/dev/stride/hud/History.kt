@@ -38,6 +38,19 @@ class History(
     constructor(context: Context) : this(File(context.filesDir, "history.json"))
 
     /**
+     * One file per recorded walk holding its heart-rate and pace trace, named
+     * by [Walk.id], so a past walk can be opened from History and drawn as
+     * its summary was (owner, 14 Dec 2026: "save it on the console").
+     *
+     * Kept beside history.json rather than inside it: the History screen
+     * reads the whole list every time it opens, and 750 traces at ~7 KB each
+     * would make that a 5 MB parse to draw a table. A trace is read only when
+     * its walk is opened. It lives and dies with its walk — see [record] and
+     * [sweepTraces].
+     */
+    private val traceDir = File(file.parentFile, "traces")
+
+    /**
      * Newest first, so the reads that matter — "the last few walks" — are the
      * front of the list, and the trim is a single drop from the tail.
      */
@@ -48,9 +61,10 @@ class History(
      * One finished walk, reduced to the figures a later walk can be measured
      * against.
      *
-     * Deliberately not a full trace. A per-second recording of five hundred
-     * walks is a database, and the console has a summary screen to draw, not a
-     * dataset to serve. What is here is what an achievement can be built from.
+     * Not a trace: the walk's downsampled heart-rate trace is kept in its own
+     * file (see [traceDir]), so this list stays small enough to read whole
+     * every time the History screen opens. What is here is what an
+     * achievement can be built from, plus what its summary showed.
      */
     data class Walk(
         val who: String,
@@ -76,6 +90,31 @@ class History(
         val routeKey: String = "",
         /** The run's own VO2 max estimate, mL/kg/min; 0 when it gave none. */
         val vo2max: Double = 0.0,
+        /**
+         * Everything from here down was added on 14 Dec 2026 so a past walk
+         * can be opened as its summary was shown. A walk recorded before then
+         * has none of it, and an empty [id] is how the page knows not to
+         * offer it (owner, D-3: a walk with no stored detail does not open).
+         *
+         * [id] names the walk's trace file. Not [startedAt]: a walk that
+         * began before the console's clock was set has 0 there, and so would
+         * every other one like it. Given by [record], never by the caller.
+         */
+        val id: String = "",
+        /** Over climbing frames only, as on the summary — see RunTotals. */
+        val avgIncline: Double = 0.0,
+        /** Seconds in each zone 0-5; empty when the walker had no max HR. */
+        val zoneSecs: List<Int> = emptyList(),
+        /**
+         * The bpm each zone started at *on this walk*. Kept because the zones
+         * move — a birthday, a new resting rate, a measured max — and a past
+         * walk coloured by today's zones would show it in zones it was never in.
+         */
+        val zoneFloors: List<Int> = emptyList(),
+        /** The coach's closing line, as the summary showed it; may be empty. */
+        val coachLine: String = "",
+        /** What the walk beat, as the summary's pills showed it. Set by [record]. */
+        val earned: List<String> = emptyList(),
     ) {
         fun json(): JSONObject = JSONObject()
             .put("who", who)
@@ -93,9 +132,20 @@ class History(
             .put("kind", kind)
             .put("routeKey", routeKey)
             .put("vo2max", round1(vo2max))
+            .put("id", id)
+            .put("avgIncline", round1(avgIncline))
+            .put("zoneSecs", JSONArray(zoneSecs))
+            .put("zoneFloors", JSONArray(zoneFloors))
+            .put("coachLine", coachLine)
+            .put("earned", JSONArray(earned))
 
         companion object {
             private fun round1(v: Double) = Math.round(v * 10.0) / 10.0
+
+            private fun ints(a: JSONArray?): List<Int> =
+                if (a == null) emptyList() else List(a.length()) { a.optInt(it) }
+            private fun strings(a: JSONArray?): List<String> =
+                if (a == null) emptyList() else List(a.length()) { a.optString(it) }
 
             fun from(o: JSONObject) = Walk(
                 who = o.optString("who"),
@@ -115,6 +165,13 @@ class History(
                 kind = o.optString("kind", ""),
                 routeKey = o.optString("routeKey", ""),
                 vo2max = o.optDouble("vo2max", 0.0).let { if (it.isNaN()) 0.0 else it },
+                // Absent from every walk recorded before 14 Dec 2026.
+                id = o.optString("id", ""),
+                avgIncline = o.optDouble("avgIncline", 0.0).let { if (it.isNaN()) 0.0 else it },
+                zoneSecs = ints(o.optJSONArray("zoneSecs")),
+                zoneFloors = ints(o.optJSONArray("zoneFloors")),
+                coachLine = o.optString("coachLine", ""),
+                earned = strings(o.optJSONArray("earned")),
             )
         }
     }
@@ -127,6 +184,22 @@ class History(
             emptyList()
         }
         log(false, "loaded ${walks.size} recorded walk(s)")
+        sweepTraces()
+    }
+
+    /**
+     * Delete any trace whose walk is gone, and any half-written one.
+     *
+     * The trace is written before history.json, so power lost between the two
+     * leaves a trace with no walk rather than a walk pointing at nothing. This
+     * is what clears that up, at the next boot.
+     */
+    private fun sweepTraces() {
+        val files = traceDir.listFiles() ?: return
+        val keep = walks.mapTo(HashSet()) { it.id + ".json" }
+        var gone = 0
+        for (f in files) if (f.name !in keep && f.delete()) gone++
+        if (gone > 0) log(false, "removed $gone trace file(s) with no walk")
     }
 
     private fun parse(text: String): List<Walk> {
@@ -145,26 +218,94 @@ class History(
      * compared against a list that already contains it beats nothing and every
      * session would come back with no achievements at all.
      *
-     * Returns the achievement lines, newest walk already accounted for.
+     * [lead] goes in front of the achievements — the route-best line, which
+     * is about this walk alone — and the whole list, capped at [MAX_SHOWN],
+     * is both returned for the summary and stored on the walk, so opening it
+     * later shows the same pills. [trace] is the walk's heart-rate and pace
+     * trace, already cut at the end of the run; it is stored only with a
+     * recorded walk.
+     *
+     * Returns the lines for the summary; [lead] alone for a walk not recorded.
      */
     @Synchronized
-    fun record(walk: Walk): List<String> {
+    fun record(
+        walk: Walk,
+        lead: List<String> = emptyList(),
+        trace: List<HrTrace.Sample> = emptyList(),
+        bucketSec: Double = HrTrace.BASE_BUCKET_SEC,
+    ): List<String> {
         if (walk.who.isBlank()) {
             log(false, "guest walk — summarised but not recorded")
-            return emptyList()
+            return lead.take(MAX_SHOWN)
         }
         if (walk.distance < MIN_DISTANCE_M || walk.elapsed < MIN_ELAPSED_S) {
             log(false, "walk too short to record (${"%.0f".format(walk.distance)} m)")
-            return emptyList()
+            return lead.take(MAX_SHOWN)
         }
         val previous = walks.filter { it.who == walk.who }
-        val earned = achievements(walk, previous.filter { kindOf(it) == kindOf(walk) })
+        val found = achievements(walk, previous.filter { kindOf(it) == kindOf(walk) })
+        val earned = (lead + found).take(MAX_SHOWN)
+        val stored = walk.copy(id = newId(), earned = earned)
 
-        walks = (listOf(walk) + walks).take(KEEP)
+        // The trace first: see sweepTraces for why that order.
+        val traced = trace.isNotEmpty() && saveTrace(stored.id, trace, bucketSec)
+        val all = listOf(stored) + walks
+        walks = all.take(KEEP)
         save()
+        for (w in all.drop(KEEP)) if (w.id.isNotEmpty()) traceFile(w.id).delete()
         log(false, "recorded walk for ${walk.who} " +
-                "(${previous.size + 1} total), ${earned.size} achievement(s)")
+                "(${previous.size + 1} total), ${found.size} achievement(s)" +
+                if (traced) ", trace of ${trace.size} point(s)" else ", no trace")
         return earned
+    }
+
+    /** Eight hex digits: unique enough for 750 walks, and safe as a file name. */
+    private fun newId(): String {
+        while (true) {
+            val id = java.util.UUID.randomUUID().toString().take(8)
+            if (walks.none { it.id == id }) return id
+        }
+    }
+
+    private fun traceFile(id: String) = File(traceDir, "$id.json")
+
+    private fun saveTrace(id: String, trace: List<HrTrace.Sample>, bucketSec: Double): Boolean {
+        val pts = JSONArray()
+        for (s in trace) pts.put(JSONArray()
+            .put(Math.round(s.at * 10.0) / 10.0)
+            .put(s.bpm)
+            .put(Math.round(s.kph * 10.0) / 10.0)
+            .put(Math.round(s.grade * 10.0) / 10.0))
+        val text = JSONObject().put("v", 1).put("bucket", bucketSec).put("samples", pts).toString()
+        traceDir.mkdirs()
+        return writeWhole(traceFile(id), text)
+    }
+
+    /** A stored trace: its bucket width, seconds, and its points. */
+    class Trace(val bucketSec: Double, val samples: List<HrTrace.Sample>)
+
+    /**
+     * One of [who]'s walks' traces, or null — an unknown id, somebody else's
+     * walk, a walk recorded before traces were kept, or a file that will not
+     * parse. The id is checked against the walks rather than trusted as a
+     * path: it arrives from the page.
+     */
+    @Synchronized
+    fun trace(who: String, id: String): Trace? {
+        if (id.isEmpty() || walks.none { it.id == id && it.who == who }) return null
+        val f = traceFile(id)
+        if (!f.exists()) return null
+        return try {
+            val o = JSONObject(f.readText())
+            val arr = o.getJSONArray("samples")
+            Trace(o.optDouble("bucket", HrTrace.BASE_BUCKET_SEC), List(arr.length()) {
+                val p = arr.getJSONArray(it)
+                HrTrace.Sample(p.getDouble(0), p.getInt(1), p.getDouble(2), p.optDouble(3, 0.0))
+            })
+        } catch (e: JSONException) {
+            log(true, "trace $id unreadable (${e.message})")
+            null
+        }
     }
 
     /**
@@ -273,19 +414,25 @@ class History(
     private fun save() {
         val arr = JSONArray()
         for (w in walks) arr.put(w.json())
-        try {
-            // Written whole and moved into place: a console losing power
-            // mid-write is an ordinary event here, and a half-written history
-            // would be thrown away wholesale on the next boot.
-            val tmp = File(file.parentFile, "history.json.tmp")
-            tmp.writeText(arr.toString())
-            if (!tmp.renameTo(file)) {
-                file.writeText(arr.toString())
-                tmp.delete()
-            }
-        } catch (e: Exception) {
-            log(true, "could not save history (${e.message})")
+        writeWhole(file, arr.toString())
+    }
+
+    /**
+     * Written whole and moved into place: a console losing power mid-write is
+     * an ordinary event here, and a half-written history would be thrown away
+     * wholesale on the next boot. Used for history.json and every trace.
+     */
+    private fun writeWhole(target: File, text: String): Boolean = try {
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(target)) {
+            target.writeText(text)
+            tmp.delete()
         }
+        true
+    } catch (e: Exception) {
+        log(true, "could not save ${target.name} (${e.message})")
+        false
     }
 
     companion object {

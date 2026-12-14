@@ -884,9 +884,22 @@ class Bridge(private val a: MainActivity) {
      * seconds and doubles as the walk outgrows the buffer, which is worth
      * knowing for anything that wants to say what it is showing.
      */
-    @JavascriptInterface fun hrTrace(): String {
+    @JavascriptInterface fun hrTrace(): String =
+        traceJson(a.walkTrace.bucketSec, a.walkTrace.samples())
+
+    /**
+     * A recorded walk's trace, in the same shape as [hrTrace] so the page
+     * draws a past walk with the code that draws the live one. Empty samples
+     * for a walk with none — recorded before 14 Dec 2026, or not [who]'s.
+     */
+    @JavascriptInterface fun historyTrace(who: String, id: String): String {
+        val t = if (who.isBlank()) null else a.history.trace(who, id)
+        return traceJson(t?.bucketSec ?: HrTrace.BASE_BUCKET_SEC, t?.samples ?: emptyList())
+    }
+
+    private fun traceJson(bucket: Double, samples: List<HrTrace.Sample>): String {
         val pts = JSONArray()
-        for (s in a.walkTrace.samples()) {
+        for (s in samples) {
             pts.put(JSONArray().apply {
                 put(Math.round(s.at * 10.0) / 10.0)
                 put(s.bpm)
@@ -894,7 +907,7 @@ class Bridge(private val a: MainActivity) {
             })
         }
         return JSONObject()
-            .put("bucket", a.walkTrace.bucketSec)
+            .put("bucket", bucket)
             .put("samples", pts)
             .toString()
     }
