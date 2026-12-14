@@ -77,6 +77,16 @@ and guided walks end through it too. The summary leaves the cool-down out.
 average heart rate and climb, and a Heart view with the pulse and speed over
 the walk, time in each zone, and a VO2 max estimate from that run.
 
+**History.** Each person's workouts stay on the console: distance per week and
+VO2 max over the last twelve weeks, and every workout listed with its time,
+distance, pulse and VO2. Tap a workout to open its summary again, with both
+views, its heart-rate graph, and what it beat at the time. Workouts recorded
+before this feature can't be opened. Guests are not recorded.
+
+| | |
+|---|---|
+| ![History, Dark](docs/screenshots/dark-history.png) | ![A past workout's Heart view, Dark](docs/screenshots/dark-history-run-heart.png) |
+
 **A stop that stops.** If the belt keeps moving after the console has told it
 to stop, the console works through different stop commands and puts a
 full-screen **Belt still moving** alarm up, telling you to press the red
