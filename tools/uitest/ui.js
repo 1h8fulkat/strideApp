@@ -94,6 +94,9 @@ JSDOM.fromFile(path, {
           map_tiles_tag: 'tile.openstreetmap.org-96db88'
         }),
         currentUi: () => light ? 'light' : 'dark',
+        /* Light also runs as the 1920x1080 panel, so the scaled page goes
+           through the whole suite once and the unscaled one three times. */
+        resolution: () => light ? '1920x1080' : '1280x800',
         availableUis: () => '["dark","light"]',
         wakeState: () => 'awake',
         boardLimits: () => '{"min":-3,"max":12}',
@@ -144,6 +147,24 @@ JSDOM.fromFile(path, {
     w.document.documentElement.classList.contains('light') === light);
   check('the canvases draw in the same theme', () =>
     w.eval('PAL.accent') === (light ? '#0791bd' : '#39e0ff'));
+
+  /* The resolution script in <head>. At 1280x800 it must leave the page
+     exactly alone, because that is the panel the page was drawn for. At
+     1920x1080 it scales the body by min(1920/1280, 1080/800) = 1.35 and
+     centres it: (1920 - 1728) / 2 = 96 across, 0 down. */
+  const big = light;
+  const vp = w.document.querySelector('meta[name=viewport]').getAttribute('content');
+  check('resolution: ' + (big ? '1920x1080 scaled' : '1280x800 untouched'), () => {
+    const R = w.STRIDE_RES, de = w.document.documentElement;
+    if (!R) return '!no STRIDE_RES';
+    if (!big) return (R.scale === 1 && !de.classList.contains('res1920') &&
+                      /width=1280,height=800/.test(vp)) || '!' + JSON.stringify(R) + ' ' + vp;
+    const css = [].map.call(w.document.querySelectorAll('head style'), x => x.textContent).join('');
+    return (R.scale === 1.35 && de.classList.contains('res1920') &&
+            /width=1920,height=1080/.test(vp) &&
+            /scale\(1\.35\)/.test(css) && /left:96px;top:0px/.test(css)) ||
+           '!' + JSON.stringify(R) + ' ' + vp;
+  });
 
   const routes = JSON.parse(w.Stride.routes());
   const r = routes[0];

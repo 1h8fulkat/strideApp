@@ -7,6 +7,11 @@ const fs = require('fs');
 const UI = 'file:///repo/console/stride/app/src/main/assets/ui/hud.html';
 const OUT = (process.env.OUT || '/out') + '/';
 fs.mkdirSync(OUT, { recursive: true });
+/* RES=1920x1080 renders the larger console panel: the viewport is that size
+   and the stub bridge answers resolution() with it, so hud.html scales itself
+   up the way it does on that console. */
+const RES = /^\d+x\d+$/.test(process.env.RES || '') ? process.env.RES : '1280x800';
+const VW = +RES.split('x')[0], VH = +RES.split('x')[1];
 
 /* A 30 min run: 5 min warm walk, then running, pulse rising into zone 3-4. */
 function trace() {
@@ -57,8 +62,8 @@ const SETTINGS = {
 };
 
 async function page(b, theme, opts) {
-  const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
-  await p.addInitScript(([S, T, R, theme, opts]) => {
+  const p = await b.newPage({ viewport: { width: VW, height: VH } });
+  await p.addInitScript(([S, T, R, theme, opts, res]) => {
     delete Element.prototype.attachShadow;   // lay out like Chromium 51
     let ui = theme, view = opts.view || 'path', walker = 'Alex';
     const st = Object.assign({}, S, { route_view: view });
@@ -67,7 +72,7 @@ async function page(b, theme, opts) {
       return { floors: window.STRIDE ? STRIDE.zoneFloorsFor(a, r, 0) : [], max: STRIDE.maxPulse(a, 0), age: a, resting: r,
         karvonen: true, maxMeasured: false, guest: false, assumed: false }; };
     const answers = {
-      settingsJson: () => JSON.stringify(st), currentUi: () => ui, availableUis: () => '["dark","light"]',
+      settingsJson: () => JSON.stringify(st), currentUi: () => ui, resolution: () => res, availableUis: () => '["dark","light"]',
       hrZones: () => JSON.stringify(zones()), hrTrace: () => JSON.stringify({ bucket: 10, samples: opts.trace ? T : [] }),
       routes: () => JSON.stringify(R), wakeState: () => 'awake',
       boardLimits: () => '{"minKph":0.8,"maxKph":19.31,"minGrade":-3,"maxGrade":15}',
@@ -97,7 +102,7 @@ async function page(b, theme, opts) {
       }
     };
     window.Stride = new Proxy({ pause() {} }, { get: (t, k) => answers[k] || t[k] || (() => {}) });
-  }, [SETTINGS, TRACE, ROUTES, theme, opts || {}]);
+  }, [SETTINGS, TRACE, ROUTES, theme, opts || {}, RES]);
   p.on('pageerror', e => console.log(theme, 'pageerror', e.message));
   await p.clock.setFixedTime(new Date('2026-12-12T07:15:00'));
   await p.goto(UI);

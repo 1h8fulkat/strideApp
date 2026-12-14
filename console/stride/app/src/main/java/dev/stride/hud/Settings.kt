@@ -156,6 +156,17 @@ class Settings(context: Context) {
         const val KEEP_AWAKE = "keep_awake"
 
         /**
+         * The console's screen: "auto", "1280x800" or "1920x1080". hud.html is
+         * laid out in fixed pixels for 1280x800 and is scaled up to fill the
+         * larger panel (see the resolution script at the top of its <head>).
+         * Auto uses what [RESOLUTION_DETECTED] measured at the last start-up.
+         * After Scott-Ain's fork, which has the same setting.
+         */
+        const val RESOLUTION = "resolution"
+        const val RESOLUTION_DETECTED = "resolution_detected"
+        val RESOLUTIONS = listOf("1280x800", "1920x1080")
+
+        /**
          * How fast a guided walk may move the deck, as three named presets
          * rather than two millisecond fields.
          *
@@ -873,6 +884,27 @@ class Settings(context: Context) {
     fun clock24(): Boolean = prefs.getBoolean(CLOCK_24, true)
     fun keepAwake(): Boolean = prefs.getBoolean(KEEP_AWAKE, true)
 
+    /** What was asked for: "auto" or one of [RESOLUTIONS]. */
+    fun resolutionSetting(): String =
+        prefs.getString(RESOLUTION, "auto").let { if (it in RESOLUTIONS) it!! else "auto" }
+
+    /** What the display measured as at the last start-up, or null before one. */
+    fun resolutionDetected(): String? =
+        prefs.getString(RESOLUTION_DETECTED, null)?.takeIf { it in RESOLUTIONS }
+
+    /**
+     * The one the page is told to use. With nothing measured it is 1280x800,
+     * not the fork's 1920x1080: that is the panel the page was drawn for, and
+     * guessing wrong that way leaves a small page in the middle of a big screen
+     * rather than a big page cut off at the edges of a small one.
+     */
+    fun resolution(): String =
+        resolutionSetting().takeIf { it != "auto" } ?: resolutionDetected() ?: "1280x800"
+
+    fun saveDetectedResolution(res: String) {
+        if (res in RESOLUTIONS) prefs.edit().putString(RESOLUTION_DETECTED, res).apply()
+    }
+
     fun brightness(): Float = when (prefs.getString(BRIGHTNESS, "normal")) {
         "dim" -> 0.35f
         "bright" -> 1.0f
@@ -942,6 +974,9 @@ class Settings(context: Context) {
         .put(CLOCK_24, clock24())
         .put(BRIGHTNESS, prefs.getString(BRIGHTNESS, "normal"))
         .put(KEEP_AWAKE, keepAwake())
+        .put(RESOLUTION, resolutionSetting())
+        .put(RESOLUTION_DETECTED, resolutionDetected() ?: "")
+        .put("resolution_effective", resolution())
 
     /**
      * Save one value, typed by what the key expects rather than by what
@@ -976,9 +1011,13 @@ class Settings(context: Context) {
     fun resetSettings() {
         val keep = prefs.getString(PEOPLE, null)
         val ui = prefs.getString(MainActivity.PREF_UI, MainActivity.DEFAULT_UI)
+        // A measurement, not a setting: kept so Auto does not fall back to
+        // 1280x800 on a 1920 panel until the next start-up.
+        val detected = prefs.getString(RESOLUTION_DETECTED, null)
         prefs.edit().clear()
             .putString(PEOPLE, keep)
             .putString(MainActivity.PREF_UI, ui)
+            .putString(RESOLUTION_DETECTED, detected)
             .apply()
     }
 }

@@ -846,6 +846,11 @@ class Bridge(private val a: MainActivity) {
 
     @JavascriptInterface fun currentUi(): String = a.chosenUi()
 
+    /** "1280x800" or "1920x1080", read by the resolution script at the top of
+     *  hud.html before anything is drawn. Synchronous for the same reason
+     *  [currentUi] is. */
+    @JavascriptInterface fun resolution(): String = a.cfg.resolution()
+
     /** Only the ones actually in this build, so the settings screen cannot
      *  offer a blank page. */
     @JavascriptInterface fun availableUis(): String =

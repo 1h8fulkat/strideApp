@@ -1624,6 +1624,22 @@
       segment('units', [['km', 'Kilometres'], ['mi', 'Miles']], S.units || 'km')));
     sc.appendChild(gu);
 
+    /* The page is drawn for 1280 x 800 and scaled up on the larger panel (see
+       the resolution script at the top of hud.html). Auto uses what the console
+       measured at start-up, shown on the button. Changing it reloads the page,
+       so nothing here needs redrawing afterwards; with the belt moving the
+       reload waits for the next load. From Scott-Ain's fork. */
+    var gr = group('');
+    var det = S.resolution_detected || '';
+    gr.appendChild(row('Screen resolution',
+      'Auto is right unless the panel is being driven at something other than ' +
+      'its own size. The screen reloads when this changes, but not mid-walk.',
+      segment('resolution', [
+        ['auto', 'Auto' + (det ? ' (' + det.replace('x', ' × ') + ')' : '')],
+        ['1280x800', '1280 × 800'], ['1920x1080', '1920 × 1080']],
+        S.resolution || 'auto')));
+    sc.appendChild(gr);
+
     var g = group('');
     g.appendChild(row('Sleep after',
       'Shows a clock. Any tap wakes it, and the belt never sleeps mid-walk.',

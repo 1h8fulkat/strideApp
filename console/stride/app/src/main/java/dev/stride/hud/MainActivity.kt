@@ -1086,12 +1086,61 @@ class MainActivity : Activity() {
 
             Settings.HR_SOURCE, Settings.HR_ADDR -> applyStrap()
 
+            Settings.RESOLUTION -> applyResolution()
+
             // A reset changes everything at once.
             "" -> {
                 Thread { applyMqttSettings() }.start()
                 applyBrightness()
                 applyStrap()
+                applyResolution()
             }
+        }
+    }
+
+    /** What the page now on screen was loaded for; see [applyResolution]. */
+    @Volatile private var loadedRes = ""
+
+    /**
+     * The page works out its scale once, in its <head>, so a new resolution
+     * needs a reload. That is refused while the belt is moving, for the reason
+     * [switchUi] gives: during the reload there is no STOP button. The change is
+     * saved either way and the next load picks it up.
+     */
+    private fun applyResolution() {
+        val res = cfg.resolution()
+        if (res == loadedRes) return
+        if (Session.isMoving(session)) {
+            Log.i(TAG, "display: $res saved, applies at the next load (belt moving)")
+            return
+        }
+        Log.i(TAG, "display: reloading for $res")
+        runOnUiThread { loadUi() }
+    }
+
+    private fun loadUi() {
+        loadedRes = cfg.resolution()
+        web.loadUrl(uiUrl)
+    }
+
+    /**
+     * Measure the panel and save it for Auto. Real metrics, so the navigation
+     * bar this app hides is counted, and in dp, because that is what the page's
+     * CSS pixels are: a 1920x1080 panel at density 1.5 already gives the WebView
+     * a 1280-wide page and needs no scaling. The fork measures the same way.
+     */
+    private fun detectResolution() {
+        try {
+            val dm = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(dm)
+            val density = if (dm.density > 0f) dm.density else 1f
+            val across = Math.max(dm.widthPixels, dm.heightPixels) / density
+            val res = if (across >= 1600f) "1920x1080" else "1280x800"
+            Log.i(TAG, "display: ${dm.widthPixels}x${dm.heightPixels} @$density -> $res")
+            cfg.saveDetectedResolution(res)
+        } catch (e: Exception) {
+            Log.w(TAG, "display: could not measure (${e.message})")
         }
     }
 
@@ -1197,7 +1246,7 @@ class MainActivity : Activity() {
         prefs.edit().putString(PREF_UI, name).apply()
         Log.i(TAG, "ui: switching to $name")
         mqtt.publishUi(name)
-        runOnUiThread { web.loadUrl(uiUrl) }
+        runOnUiThread { loadUi() }
     }
 
     /**
@@ -2276,6 +2325,7 @@ class MainActivity : Activity() {
         cfg.seedRoutesFromBuildConfig()
         walker = cfg.defaultWalker()
         refreshWalkerZones()
+        detectResolution()
         applyBrightness()
         applyStrap()
 
@@ -2307,8 +2357,8 @@ class MainActivity : Activity() {
                     view: WebView?, request: WebResourceRequest
                 ): WebResourceResponse? = tiles.intercept(request)
             }
-            loadUrl(uiUrl)
         }
+        loadUi()
         setContentView(web)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.systemUiVisibility =

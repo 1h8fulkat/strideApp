@@ -15,6 +15,41 @@
   if (ui === 'light') document.documentElement.className += ' light';
 })();
 </script>
+<!-- Which panel. The page is laid out in fixed pixels for 1280x800. On the
+     1920x1080 panel the whole body is scaled to fit and centred, and the html
+     background fills the bands at the sides. The settings overlay is
+     position:fixed inside body, and a transformed body is its containing
+     block, so it scales with everything else. Nothing is done at 1280x800,
+     which keeps that console exactly as it was. Ported from the data-design
+     "1280" branch of stride-res.js in Scott-Ain's fork. ?res=1920x1080 forces
+     the large panel in a desktop browser. ES5, for Chromium 51. -->
+<script>
+(function (g) {
+  var res = '';
+  try { res = String(g.Stride.resolution()); } catch (e) {}
+  if (!/^\d+x\d+$/.test(res)) {
+    var m = /[?&]res=(\d+x\d+)/.exec(g.location.search);
+    res = m ? m[1] : '1280x800';
+  }
+  var p = res.split('x'), W = parseInt(p[0], 10), H = parseInt(p[1], 10);
+  var R = { res: res, w: W, h: H, scale: 1 };
+  g.STRIDE_RES = R;
+  if (W < 1600) return;
+  var meta = document.querySelector('meta[name=viewport]');
+  if (meta) meta.setAttribute('content', 'width=' + W + ',height=' + H + ',initial-scale=1');
+  var s = Math.min(W / 1280, H / 800);
+  var x = Math.round((W - 1280 * s) / 2), y = Math.round((H - 800 * s) / 2);
+  R.scale = s;
+  document.documentElement.className += ' res1920';
+  var st = document.createElement('style');
+  st.textContent =
+    'html{width:' + W + 'px!important;height:' + H + 'px!important;overflow:hidden}' +
+    'body{position:absolute!important;left:' + x + 'px;top:' + y + 'px;' +
+    'transform:scale(' + s + ');-webkit-transform:scale(' + s + ');' +
+    'transform-origin:0 0;-webkit-transform-origin:0 0;background:none!important}';
+  document.head.appendChild(st);
+})(window);
+</script>
 <!-- Leaflet, vendored into the APK. Loaded before this page's own styles so
      that anything here overrides it rather than the other way round: the map
      is a panel in an interface, not a web page with a map on it. -->
@@ -2495,7 +2530,12 @@ function dragOwn(r){
 }
 function dragMove(y){
   if (!drag) return;
-  drag.el.style.transform = `translateY(${y - drag.y0}px)`;
+  /* Touches and getBoundingClientRect are in screen pixels, and lengths set
+     in style are in the page's own. They differ once the body is scaled for
+     the 1920x1080 panel (see STRIDE_RES in <head>), so lengths are divided
+     back. Comparisons between two screen-pixel values need no change. */
+  const k = (window.STRIDE_RES && STRIDE_RES.scale) || 1;
+  drag.el.style.transform = `translateY(${(y - drag.y0) / k}px)`;
   const list = $('hedList'), lr = list.getBoundingClientRect();
   // Near either edge, scroll the list under the finger.
   if (y < lr.top + 50) list.scrollTop -= 14;
@@ -2513,7 +2553,7 @@ function dragMove(y){
   let at;
   if (gap < rows.length) at = rows[gap].el.getBoundingClientRect().top - 6;
   else at = rows.length ? rows[rows.length - 1].el.getBoundingClientRect().bottom + 2 : lr.top + 4;
-  line.style.top = (Math.max(lr.top, Math.min(lr.bottom, at)) - host.top) + 'px';
+  line.style.top = (Math.max(lr.top, Math.min(lr.bottom, at)) - host.top) / k + 'px';
   line.style.display = 'block';
 }
 function dragEnd(){
