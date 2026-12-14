@@ -1145,6 +1145,16 @@ button.pulse{animation:pulse .9s ease-out 2}
             font-variant-numeric:tabular-nums;border-radius:18px;border:2px solid var(--track-line);
             background:rgba(var(--panel-rgb),.55)}
 .hphcell .v small{font-size:20px;color:var(--ink-dim);margin-left:6px}
+/* A ramp (fork-merge D7) adds an end speed and an end incline beside the
+   start ones: three rows, so the cells get shorter. */
+.hphcell.end{display:none}
+.hphbox.ramp .hphcell.end{display:block}
+.hphbox.ramp .hphgrid{margin-top:12px}
+.hphbox.ramp .hphcell{height:112px;margin-bottom:6px}
+.hphbox.ramp .hphcell .row{margin-top:4px;height:90px}
+.hphbox.ramp .hphcell .v{height:80px;line-height:80px;font-size:46px}
+.hphbox.ramp .agebtn{height:80px}
+.hphbtns button.rmp.on{border-color:var(--accent);color:var(--accent)}
 .hphbtns{position:absolute;left:40px;right:40px;bottom:24px;height:76px;display:flex;justify-content:center}
 .hphbtns button{flex:none;width:210px;height:72px;max-width:none;margin:0 10px;border-radius:24px;
                 font-size:16px;letter-spacing:.14em}
@@ -1323,14 +1333,21 @@ button.pulse{animation:pulse .9s ease-out 2}
         <div class="hphcell"><div class="k">Seconds</div><div class="row">
           <button class="agebtn" id="hphSecDn">&minus;</button><div class="v" id="hphSec">00</div>
           <button class="agebtn" id="hphSecUp">+</button></div></div>
-        <div class="hphcell"><div class="k">Speed</div><div class="row">
+        <div class="hphcell"><div class="k" id="hphSpdK">Speed</div><div class="row">
           <button class="agebtn" id="hphSpdDn">&minus;</button><div class="v" id="hphSpd">3.0</div>
           <button class="agebtn" id="hphSpdUp">+</button></div></div>
-        <div class="hphcell"><div class="k">Incline</div><div class="row">
+        <div class="hphcell end"><div class="k">End speed</div><div class="row">
+          <button class="agebtn" id="hphEspDn">&minus;</button><div class="v" id="hphEsp">3.0</div>
+          <button class="agebtn" id="hphEspUp">+</button></div></div>
+        <div class="hphcell"><div class="k" id="hphIncK">Incline</div><div class="row">
           <button class="agebtn" id="hphIncDn">&minus;</button><div class="v" id="hphInc">0.0</div>
           <button class="agebtn" id="hphIncUp">+</button></div></div>
+        <div class="hphcell end"><div class="k">End incline</div><div class="row">
+          <button class="agebtn" id="hphEinDn">&minus;</button><div class="v" id="hphEin">0.0</div>
+          <button class="agebtn" id="hphEinUp">+</button></div></div>
       </div>
       <div class="hphbtns">
+        <button id="hphRamp" class="rmp">RAMP</button>
         <button id="hphDel" class="del">DELETE</button>
         <button id="hphCancel">CANCEL</button>
         <button id="hphOk" class="go">DONE</button>
@@ -2174,18 +2191,29 @@ function hiitPhaseCount(w){
   return n;
 }
 const hiitSecs = w => hiitFlat(w).reduce((a, p) => a + p.sec, 0);
+/* A ramped phase's end values; a steady phase ends where it starts. */
+const hEndKph = p => p.end_kph == null ? p.kph : p.end_kph;
+const hEndGrade = p => p.end_grade == null ? (p.grade || 0) : p.end_grade;
+const hRamped = p => p.end_kph != null || p.end_grade != null;
 
 function hiitBars(cv, w){
   const c = cv.getContext('2d'), W = cv.width, H = cv.height;
   c.clearRect(0, 0, W, H);
   const flat = hiitFlat(w), total = hiitSecs(w) || 1;
-  const top = Math.max.apply(null, flat.map(p => p.kph).concat([1]));
+  const top = Math.max.apply(null, flat.map(p => Math.max(p.kph, hEndKph(p))).concat([1]));
+  const ht = k => Math.max(3, k / top * (H - 4));
   let x = 0;
   flat.forEach(p => {
-    const bw = p.sec / total * W, bh = Math.max(3, p.kph / top * (H - 4));
-    c.fillStyle = p.kph >= top * 0.75 ? PAL.barHot : PAL.barCool;
-    c.fillRect(x, H - bh, Math.max(1, bw - 1), bh);
-    x += bw;
+    const bw = Math.max(1, p.sec / total * W - 1), e = hEndKph(p);
+    c.fillStyle = Math.max(p.kph, e) >= top * 0.75 ? PAL.barHot : PAL.barCool;
+    if (e === p.kph) c.fillRect(x, H - ht(p.kph), bw, ht(p.kph));
+    else {
+      // A ramp: its top slopes from the start speed to the end speed.
+      c.beginPath();
+      c.moveTo(x, H); c.lineTo(x, H - ht(p.kph)); c.lineTo(x + bw, H - ht(e)); c.lineTo(x + bw, H);
+      c.closePath(); c.fill();
+    }
+    x += p.sec / total * W;
   });
 }
 
@@ -2233,7 +2261,7 @@ function buildHiitStep(){
     row.className = 'hrow' + (w.id === hiitChosen ? ' on' : '');
     row.dataset.id = w.id;
     const flat = hiitFlat(w);
-    const kp = flat.map(p => p.kph);
+    const kp = flat.map(p => p.kph).concat(flat.map(hEndKph));
     const lo = Math.min.apply(null, kp), hi = Math.max.apply(null, kp);
     row.innerHTML =
       `<div class="hinfo"><div class="hn">${hEsc(w.name)}${w.preset ? '<i>preset</i>' : ''}</div>` +
@@ -2352,7 +2380,11 @@ function closeKb(){
 let ed = null;
 let edSelect = false;
 
-function copyPhase(p){ return { type: 'phase', name: p.name || '', sec: p.sec, kph: p.kph, grade: p.grade || 0 }; }
+function copyPhase(p){
+  const o = { type: 'phase', name: p.name || '', sec: p.sec, kph: p.kph, grade: p.grade || 0 };
+  if (hRamped(p)) { o.end_kph = hEndKph(p); o.end_grade = hEndGrade(p); }
+  return o;
+}
 function openEditor(w){
   hiitLoad();
   ed = w ? {
@@ -2443,8 +2475,11 @@ function phaseRow(p, group){
   row.appendChild(nm);
   row.insertAdjacentHTML('beforeend',
     `<div class="pv">${mmss(p.sec)}</div>` +
-    `<div class="pv" style="width:150px">${hSpd(p.kph)}<small>${hUnit()}</small></div>` +
-    `<div class="pv" style="width:104px">${(p.grade || 0).toFixed(1)}<small>%</small></div>`);
+    (hRamped(p)
+      ? `<div class="pv" style="width:150px">${hSpd(p.kph)}→${hSpd(hEndKph(p))}</div>` +
+        `<div class="pv" style="width:104px">${(p.grade || 0).toFixed(1)}→${hEndGrade(p).toFixed(1)}</div>`
+      : `<div class="pv" style="width:150px">${hSpd(p.kph)}<small>${hUnit()}</small></div>` +
+        `<div class="pv" style="width:104px">${(p.grade || 0).toFixed(1)}<small>%</small></div>`));
   row.appendChild(smallBtn('↑', '', () => edNudge(p, -1)));
   row.appendChild(smallBtn('↓', '', () => edNudge(p, +1)));
   row.appendChild(smallBtn('EDIT', 'txt', () => openPhase(p, group)));
@@ -2621,8 +2656,10 @@ function openPhase(p, group){
   // A new phase starts as a copy of the last one: intervals repeat.
   const src = p || lastP || { name: '', sec: 60, kph: hiitMi ? 3.0 * MPH : 5.0, grade: 0 };
   const spd = Math.round(hDisp(src.kph) * 100) / 100;
+  const esp = Math.round(hDisp(hEndKph(src)) * 100) / 100;
   ph = { target: p, group: group, name: p ? p.name : '', min: Math.floor(src.sec / 60),
-         sec: src.sec % 60, spd: spd, spd0: spd, kph0: src.kph, inc: src.grade || 0 };
+         sec: src.sec % 60, spd: spd, spd0: spd, kph0: src.kph, inc: src.grade || 0,
+         ramp: hRamped(src), esp: esp, esp0: esp, ekph0: hEndKph(src), ein: hEndGrade(src) };
   $('hphTitle').textContent = p ? 'Phase ' + phaseNo(p) : 'New phase';
   $('hphDel').style.display = p ? '' : 'none';
   drawPhase();
@@ -2635,6 +2672,12 @@ function drawPhase(){
   $('hphSec').textContent = pad2(ph.sec);
   $('hphSpd').innerHTML = hFmt(ph.spd) + `<small>${hUnit()}</small>`;
   $('hphInc').innerHTML = ph.inc.toFixed(1) + '<small>%</small>';
+  $('hphEsp').innerHTML = hFmt(ph.esp) + `<small>${hUnit()}</small>`;
+  $('hphEin').innerHTML = ph.ein.toFixed(1) + '<small>%</small>';
+  $('hph').querySelector('.hphbox').classList.toggle('ramp', ph.ramp);
+  $('hphRamp').classList.toggle('on', ph.ramp);
+  $('hphSpdK').textContent = ph.ramp ? 'Start speed' : 'Speed';
+  $('hphIncK').textContent = ph.ramp ? 'Start incline' : 'Incline';
   const chips = $('hphChips');
   if (!chips.firstChild) {
     ['Warm-up', 'Walk', 'Jog', 'Run', 'Sprint', 'Cool-down'].forEach(n => {
@@ -2657,15 +2700,26 @@ function stepPhase(field, dir, big){
   }
   if (field === 'spd') ph.spd = Math.max(spdLo, Math.min(spdHi, Math.round((ph.spd + dir * (big ? 0.5 : 0.1)) * 10) / 10));
   if (field === 'inc') ph.inc = Math.max(hiitLim.minGrade, Math.min(hiitLim.maxGrade, ph.inc + dir * (big ? 1 : 0.5)));
+  if (field === 'esp') ph.esp = Math.max(spdLo, Math.min(spdHi, Math.round((ph.esp + dir * (big ? 0.5 : 0.1)) * 10) / 10));
+  if (field === 'ein') ph.ein = Math.max(hiitLim.minGrade, Math.min(hiitLim.maxGrade, ph.ein + dir * (big ? 1 : 0.5)));
   if (ph.min >= 60) ph.sec = 0;
   if (phaseTotal() < 5) ph.sec = 5;
   drawPhase();
 }
-[['Min', 'min'], ['Sec', 'sec'], ['Spd', 'spd'], ['Inc', 'inc']].forEach(f => {
+[['Min', 'min'], ['Sec', 'sec'], ['Spd', 'spd'], ['Inc', 'inc'], ['Esp', 'esp'], ['Ein', 'ein']].forEach(f => {
   stepper($('hph' + f[0] + 'Dn'), big => stepPhase(f[1], -1, big), false, true);
   stepper($('hph' + f[0] + 'Up'), big => stepPhase(f[1], +1, big), false, true);
 });
 tap($('hphName'), () => openKb('Phase name', ph.name, 24, v => { ph.name = v; drawPhase(); }));
+/* RAMP on starts the end where the start is, so nothing changes until an
+   end stepper is touched; off drops the ends. */
+tap($('hphRamp'), () => {
+  if (!ph) return;
+  ph.ramp = !ph.ramp;
+  // The untouched start speed carries its exact km/h to the end too.
+  if (ph.ramp) { ph.esp = ph.spd; ph.esp0 = ph.spd0; ph.ekph0 = ph.kph0; ph.ein = ph.inc; }
+  drawPhase();
+});
 tap($('hphCancel'), () => { $('hph').classList.remove('on'); ph = null; });
 tap($('hphDel'), () => {
   if (ph && ph.target) {
@@ -2684,8 +2738,15 @@ tap($('hphOk'), () => {
   // drift to 8.0 by way of a rounded 5.0 mph.
   const kph = ph.spd === ph.spd0 ? ph.kph0 : Math.round((hiitMi ? ph.spd * MPH : ph.spd) * 1000) / 1000;
   const vals = { name: ph.name, sec: phaseTotal(), kph: kph, grade: Math.round(ph.inc * 10) / 10 };
+  if (ph.ramp) {
+    vals.end_kph = ph.esp === ph.esp0 ? ph.ekph0 : Math.round((hiitMi ? ph.esp * MPH : ph.esp) * 1000) / 1000;
+    vals.end_grade = Math.round(ph.ein * 10) / 10;
+  }
   const added = !ph.target;
-  if (ph.target) Object.keys(vals).forEach(k => { ph.target[k] = vals[k]; });
+  if (ph.target) {
+    delete ph.target.end_kph; delete ph.target.end_grade;
+    Object.keys(vals).forEach(k => { ph.target[k] = vals[k]; });
+  }
   else ed.items.push(Object.assign({ type: 'phase' }, vals));
   $('hph').classList.remove('on'); ph = null;
   drawEditor();
@@ -2718,7 +2779,7 @@ tap($('hedSave'), () => {
     openKb('Workout name', '', 40, v => { ed.name = v; drawEditor(); });
     return;
   }
-  const clean = p => ({ type: 'phase', name: p.name, sec: p.sec, kph: p.kph, grade: p.grade });
+  const clean = p => { const o = copyPhase(p); o.name = p.name; return o; };
   const out = { id: ed.id, name: ed.name, preset: ed.preset,
     items: ed.items.map(it => it.type === 'group'
       ? { type: 'group', name: it.name, rounds: it.rounds, phases: it.phases.map(clean) }
@@ -4328,8 +4389,13 @@ function renderHiit(s, imperial){
   $('hhMeta').textContent = `${s.plan} · phase ${s.segment} of ${s.segments} · ` +
     `${mmss(Math.max(0, total - (s.planElapsed || 0)))} left of ${mmss(total)}`;
   $('hhClock').textContent = mmss(left);
-  $('hhNow').textContent = `${displaySpeed(s.phaseKph || 0, imperial)} ${unit} · ` +
-    `${(st ? st.incline : 0).toFixed(1)}%`;
+  /* A ramp reads start → end: where the belt is going, not only where it is. */
+  const ek = s.phaseEndKph || 0, g0 = s.phaseGrade || 0, g1 = s.phaseEndGrade || 0;
+  const rampK = ek > 0 && Math.abs(ek - (s.phaseKph || 0)) > 0.01, rampG = Math.abs(g1 - g0) > 0.01;
+  $('hhNow').textContent =
+    (rampK ? `${displaySpeed(s.phaseKph || 0, imperial)} → ${displaySpeed(ek, imperial)} ${unit}`
+           : `${displaySpeed(s.phaseKph || 0, imperial)} ${unit}`) + ' · ' +
+    (rampG ? `${g0.toFixed(1)} → ${g1.toFixed(1)}%` : `${(st ? st.incline : 0).toFixed(1)}%`);
   /* Only inside a group: the rounds, counting down. */
   $('hhGroup').textContent = s.rounds > 0
     ? `${s.groupName} · round ${s.round} of ${s.rounds} · ` +

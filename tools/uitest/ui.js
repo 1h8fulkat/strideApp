@@ -1503,6 +1503,30 @@ JSDOM.fromFile(path, {
     check('and the editor closes onto the list with it picked', () =>
       !$('hiitEd').classList.contains('on') && shown() === 'step6' ? 'list' : '!still open');
 
+    // A ramp (fork-merge D7): RAMP adds end steppers that start where the start is.
+    saved = null;
+    click($('hiitNew'));
+    click($('hphRamp'));
+    check('RAMP adds an end speed and incline, starting at the start', () =>
+      $('hph').querySelector('.hphbox').classList.contains('ramp') && $('hphEsp').textContent === '3.0mph' &&
+      $('hphSpdK').textContent === 'Start speed' ? 'end 3.0 mph' : '!' + $('hphEsp').textContent);
+    for (let i = 0; i < 5; i++) press($('hphEspUp'));
+    press($('hphEinUp')); press($('hphEinUp'));
+    click($('hphOk'));
+    check('a ramped row reads start → end', () => {
+      const t = $('hedList').querySelector('.hrw').textContent;
+      return /3\.0→3\.5/.test(t) && /0\.0→1\.0/.test(t) ? t : '!' + t;
+    });
+    click($('hedName'));
+    'Up'.split('').forEach(c => click($('hkb').querySelector('button[data-ch="' + c.toLowerCase() + '"]')));
+    click($('hkbOk'));
+    click($('hedSave'));
+    check('SAVE sends the ends, the untouched start exact', () => {
+      const p = saved && saved.items[0];
+      return p && Math.abs(p.kph - 3.0 * MPH) < 1e-9 && Math.abs(p.end_kph - 3.5 * MPH) < 0.002 &&
+        p.end_grade === 1 ? JSON.stringify(p) : '!' + JSON.stringify(saved);
+    });
+
     // The HUD hero.
     w.plan({ name: 'Beginner', hiit: true, steps: [
       { start: 0, end: 300, incline: 0, label: 'Warm-up', kph: 5.23 },
@@ -1530,6 +1554,10 @@ JSDOM.fromFile(path, {
     check('what comes next, in the console unit', () =>
       $('hhNext').textContent === 'NEXTWalk · 2.8 mph · 0.0%' && !$('hhNext').classList.contains('soon')
         ? $('hhNext').textContent : '!' + $('hhNext').textContent);
+    w.render(Object.assign({}, hf, { phaseKph: 5.633, phaseEndKph: 4.023, phaseGrade: 0, phaseEndGrade: 2 }));
+    check('a ramped phase reads start → end', () =>
+      $('hhNow').textContent === '3.5 → 2.5 mph · 0.0 → 2.0%' ? $('hhNow').textContent : '!' + $('hhNow').textContent);
+    w.render(hf);
     check('no zone control and no cool-down on HIIT', () =>
       $('btnZone').style.display === 'none' && $('btnStop').textContent === 'END' ? 'ZONE hidden, END' : '!');
     w.render(Object.assign({}, hf, { segment: 3, segmentLabel: 'Walk', segmentLeft: 4, nextLabel: '',

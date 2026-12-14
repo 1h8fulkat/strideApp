@@ -2,6 +2,7 @@ package dev.stride.hud
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -14,20 +15,24 @@ class HiitTest {
     private fun run(w: Hiit.Workout) = Hiit.expand(w, 1.6, 19.0, -3.0, 12.0)
 
     @Test fun presetsPlayOutToTheOwnersLengths() {
-        // Warm-up 5 min, the intervals, then the cool-down.
+        // Warm-up 5 min, the intervals, then the cool-down: one 4-minute
+        // ramp from 3.5 to 2.5 mph (D-1, 13 Dec 2026).
         val b = run(Hiit.preset("preset-beginner")!!)
-        assertEquals(1 + 12 + 4, b.size)
+        assertEquals(1 + 12 + 1, b.size)
         assertEquals((5 + 12 + 4) * 60.0, b.last().endSec, 0.0)
         assertEquals("Warm-up", b[0].label)
         assertEquals(3.25, b[0].kph / 1.609344, 0.001)
-        assertEquals(listOf(3.5, 3.2, 2.8, 2.5), b.takeLast(4).map { Math.round(it.kph / 1.609344 * 10) / 10.0 })
+        assertEquals(3.5, b.last().kph / 1.609344, 0.001)
+        assertEquals(2.5, b.last().endKph / 1.609344, 0.001)
+        assertTrue(b.last().ramped)
+        assertFalse(b[0].ramped)
         val i = run(Hiit.preset("preset-intermediate")!!)
         assertEquals((5 + 15 + 5) * 60.0, i.last().endSec, 0.0)
         assertEquals(6.0, i[1].grade, 0.0)
         assertEquals(0.0, i[2].grade, 0.0)
         assertEquals(3.0, i.last().grade, 0.0)
         val a = run(Hiit.preset("preset-advanced")!!)
-        assertEquals(1 + 18 + 4, a.size)
+        assertEquals(1 + 18 + 1, a.size)
         assertEquals((5 + 36 + 4) * 60.0, a.last().endSec, 0.0)
         // 8.5 mph, stored in km/h, comes back as 8.5 mph.
         assertEquals(8.5, a[3].kph / 1.609344, 0.001)
@@ -78,7 +83,7 @@ class HiitTest {
         assertEquals(0, Hiit.indexAt(b, 299.9))
         assertEquals(1, Hiit.indexAt(b, 300.0))
         assertEquals(2, Hiit.indexAt(b, 330.0))
-        assertEquals(16, Hiit.indexAt(b, 1259.0))
+        assertEquals(13, Hiit.indexAt(b, 1259.0))
         assertEquals(-1, Hiit.indexAt(b, 1260.0))
         assertEquals(-1.0, Hiit.groupEndSec(b, 0), 0.0)     // the warm-up is in no group
         assertEquals(1020.0, Hiit.groupEndSec(b, 4), 0.0)
@@ -101,6 +106,66 @@ class HiitTest {
         }
     }
 
+    @Test fun rampsInterpolateAndClamp() {
+        val w = Hiit.Workout("w", "Ramp", null, listOf(
+            Hiit.Item.Single(Hiit.Phase("Up", 60, 6.0, 0.0)),
+            Hiit.Item.Single(Hiit.Phase("Climb", 100, 4.0, 1.0, endKph = 8.0, endGrade = 5.0)),
+            Hiit.Item.Single(Hiit.Phase("Grade only", 40, 5.0, 2.0, endGrade = 0.0)),
+        ))
+        val s = run(w)
+        val r = s[1]
+        assertEquals(4.0, r.kphAt(60.0), 1e-9)
+        assertEquals(6.0, r.kphAt(110.0), 1e-9)
+        assertEquals(8.0, r.kphAt(160.0), 1e-9)
+        assertEquals(3.0, r.gradeAt(110.0), 1e-9)
+        // Outside the phase it holds its ends, not a line carried on.
+        assertEquals(4.0, r.kphAt(0.0), 1e-9)
+        assertEquals(8.0, r.kphAt(500.0), 1e-9)
+        // A ramp may move only the deck.
+        assertEquals(5.0, s[2].kphAt(180.0), 1e-9)
+        assertEquals(1.0, s[2].gradeAt(180.0), 1e-9)
+        assertTrue(s[2].ramped)
+        // The ends are clamped to the board like the start.
+        val c = Hiit.expand(w, 1.6, 7.0, -3.0, 4.0)[1]
+        assertEquals(7.0, c.endKph, 0.0)
+        assertEquals(4.0, c.endGrade, 0.0)
+    }
+
+    @Test fun rampsRoundTripAndFlatPhasesStayFlat() {
+        val ramp = Hiit.Phase("Climb", 100, 4.0, 1.0, endKph = 8.0, endGrade = 5.0)
+        val flat = Hiit.Phase("Walk", 60, 5.0, 0.0)
+        val w = Hiit.Workout("w", "Ramp", null, listOf(Hiit.Item.Single(ramp), Hiit.Item.Single(flat)))
+        val back = (Hiit.parse(Hiit.toJson(w)) as Hiit.Result.Ok).workout
+        assertEquals(w, back)
+        // A flat phase writes no end keys, so an older build reads it as before.
+        val j = Hiit.toJson(flat)
+        assertFalse(j.has("end_kph")); assertFalse(j.has("end_grade"))
+        // And a phase from before ramps loads flat.
+        val old = Hiit.parse(JSONObject("""{"name":"x","items":[{"type":"phase","sec":30,"kph":8,"grade":1}]}"""))
+        assertNull((old as Hiit.Result.Ok).workout.phases[0].endKph)
+    }
+
+    @Test fun untouchedOldPresetsBecomeTheRampButEditedOnesStay() {
+        val mph = 1.609344
+        fun steps() = listOf(3.5, 3.2, 2.8, 2.5).map { Hiit.Item.Single(Hiit.Phase("Cool-down", 60, Math.round(it * mph * 1000.0) / 1000.0, 0.0)) }
+        val oldB = Hiit.PRESETS[0].let { it.copy(items = it.items.dropLast(1) + steps()) }
+        val oldA = Hiit.PRESETS[2].let { it.copy(items = it.items.dropLast(1) + steps()) }
+        // Through the file, as a console that shipped the old presets holds them.
+        val stored = Hiit.listJson(listOf(oldB, Hiit.PRESETS[1], oldA)).toString()
+        val dir = java.nio.file.Files.createTempDirectory("hiit").toFile()
+        try {
+            val f = File(dir, "hiit.json")
+            f.writeText(stored)
+            assertEquals(Hiit.PRESETS, Hiit.Store(f).all())
+            // An old preset somebody renamed was edited: it keeps its steps.
+            f.writeText(Hiit.listJson(listOf(oldB.copy(name = "Mine"))).toString())
+            assertEquals(4, Hiit.Store(f).byId("preset-beginner")!!.items.takeLast(4)
+                .count { (it as? Hiit.Item.Single)?.phase?.name == "Cool-down" })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun parseRefusesNonsense() {
         fun bad(json: String) = assertTrue(json, Hiit.parse(JSONObject(json)) is Hiit.Result.Bad)
         val ph = """{"type":"phase","sec":30,"kph":8,"grade":0}"""
@@ -114,6 +179,11 @@ class HiitTest {
         bad("""{"name":"x","items":[{"type":"group","rounds":51,"phases":[$ph]}]}""")
         bad("""{"name":"x","items":[{"type":"group","rounds":2,"phases":[]}]}""")
         bad("""{"name":"x","items":[{"type":"loop"}]}""")
+        // A ramp's ends answer to the same bounds as its start.
+        bad("""{"name":"x","items":[{"type":"phase","sec":30,"kph":8,"end_kph":0}]}""")
+        bad("""{"name":"x","items":[{"type":"phase","sec":30,"kph":8,"end_kph":45}]}""")
+        bad("""{"name":"x","items":[{"type":"phase","sec":30,"kph":8,"end_grade":40}]}""")
+        bad("""{"name":"x","items":[{"type":"phase","sec":30,"kph":8,"end_kph":"fast"}]}""")
         // 4 h of hour-long phases is over the 3 h guard.
         val hour = """{"type":"phase","sec":3600,"kph":5}"""
         bad("""{"name":"x","items":[$hour,$hour,$hour,$hour]}""")

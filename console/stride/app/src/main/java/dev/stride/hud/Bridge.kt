@@ -429,8 +429,10 @@ class Bridge(private val a: MainActivity) {
      * the easing once.
      */
     @JavascriptInterface fun resume() {
+        // A ramped phase resumes at the ramp's current point, not its start.
         val r = SessionRules.onResume(a.dmk, a.session, a.pausedInWarmup,
-            a.hiitSteps.getOrNull(a.stepIndex)?.kph, a.pausedKph, a.cfg.warmupKph()) ?: return
+            a.hiitSteps.getOrNull(a.stepIndex)?.let { a.quantise(it.kphAt(a.planElapsed), MainActivity.KPH_STEP) },
+            a.pausedKph, a.cfg.warmupKph()) ?: return
         // A cool-down is now a phase you can change your mind out of, not
         // just a countdown to the summary — COOL DOWN is the button that
         // starts it, and the screen it puts up offers the way back. From a
@@ -486,6 +488,8 @@ class Bridge(private val a: MainActivity) {
         // whatever the belt was doing at the press: the interval decides.
         if (r.hiitPhase) { a.hiitSpeedDue = false; a.inclineAuto = true }
         a.targetKph = a.paceKph(r.kph)
+        // A ramp carries on from here; a hold from before the pause is spent.
+        if (r.hiitPhase) { a.hiitRampHeld = false; a.hiitRampKph = a.targetKph }
         // Mode first, speed behind it — the board ignores a KPH write from
         // a console it does not think is running, and coming back from a
         // pause is exactly that case. The poll loop's split is what puts
@@ -597,6 +601,8 @@ class Bridge(private val a: MainActivity) {
         // limits still counts as taking it back: the walker pressed, and
         // what they meant was "stop steering", not "add a tenth".
         a.zoneTakenByHand()
+        // And a HIIT ramp, until the next phase (fork-merge D7).
+        if (a.hiitRampable()) { a.hiitRampHeld = true; Log.i(TAG, "hiit: ramp held by hand until the next phase") }
         var next = a.targetKph + delta
         // Below the machine's minimum there is no "slow", only stopped —
         // so stepping down out of the bottom of the range means stop, and

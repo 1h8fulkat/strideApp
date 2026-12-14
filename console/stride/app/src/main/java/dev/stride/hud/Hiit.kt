@@ -33,8 +33,21 @@ import java.io.File
  */
 object Hiit {
 
-    /** One timed block. A blank [name] means unnamed. */
-    data class Phase(val name: String, val sec: Int, val kph: Double, val grade: Double)
+    /**
+     * One timed block. A blank [name] means unnamed.
+     *
+     * [endKph] and [endGrade] make it a ramp (fork-merge D7): the belt and the
+     * deck move in a straight line from the start values to these over the
+     * phase. Null means flat, and a ramp may move only one of the two. Both are
+     * optional in the JSON (`end_kph`, `end_grade`), so a workout saved before
+     * ramps existed loads unchanged.
+     */
+    data class Phase(
+        val name: String, val sec: Int, val kph: Double, val grade: Double,
+        val endKph: Double? = null, val endGrade: Double? = null,
+    ) {
+        val ramped: Boolean get() = endKph != null || endGrade != null
+    }
 
     /** Adjacent phases played [rounds] times through, with a blank [name] meaning unnamed. */
     data class Group(val name: String, val rounds: Int, val phases: List<Phase>)
@@ -81,7 +94,21 @@ object Hiit {
         val group: Int,
         val round: Int,
         val rounds: Int,
-    )
+        /** Where a ramp ends; equal to [kph] and [grade] on a flat phase. */
+        val endKph: Double = kph,
+        val endGrade: Double = grade,
+    ) {
+        val ramped: Boolean get() = endKph != kph || endGrade != grade
+
+        private fun along(t: Double): Double =
+            if (endSec <= startSec) 0.0 else ((t - startSec) / (endSec - startSec)).coerceIn(0.0, 1.0)
+
+        /** The speed at [t] seconds into the workout: a straight line over the phase. */
+        fun kphAt(t: Double): Double = kph + (endKph - kph) * along(t)
+
+        /** The grade at [t] seconds into the workout. */
+        fun gradeAt(t: Double): Double = grade + (endGrade - grade) * along(t)
+    }
 
     // --- bounds: guards against a mistyped value, not judgements --------------
     const val MIN_SEC = 5
@@ -113,8 +140,14 @@ object Hiit {
      * mph" over 3–5 min: four 1-minute steps, at values that read cleanly in
      * mph. The intermediate cool-down, "walking on a comfortable incline", is
      * 5 min at 3.0 mph and 3%.
+     *
+     * Owner decision D-1 (13 Dec 2026): the step-down is now what the plan
+     * described, one 4-minute phase ramping from 3.5 to 2.5 mph. The four
+     * 1-minute steps it replaces are kept as [LEGACY_PRESETS], so a console
+     * whose hiit.json still holds them untouched gets the ramp.
      */
     private fun warmUp() = Item.Single(Phase("Warm-up", 5 * 60, mph(3.25), 0.0))
+    private fun rampDown() = listOf(Item.Single(Phase("Cool-down", 4 * 60, mph(3.5), 0.0, endKph = mph(2.5))))
     private fun stepDown() = listOf(3.5, 3.2, 2.8, 2.5).map { Item.Single(Phase("Cool-down", 60, mph(it), 0.0)) }
 
     val PRESETS: List<Workout> = listOf(
@@ -123,7 +156,7 @@ object Hiit {
                 Phase("Jog", 30, mph(5.0), 0.0),
                 Phase("Walk", 90, mph(2.75), 0.0),
             ))),
-        ) + stepDown()),
+        ) + rampDown()),
         Workout("preset-intermediate", "Intermediate", "intermediate", listOf(
             warmUp(),
             Item.Grouped(Group("Intervals", 6, listOf(
@@ -138,8 +171,18 @@ object Hiit {
                 Phase("Push", 120, mph(7.0), 0.0),
                 Phase("Sprint", 120, mph(8.5), 0.0),
             ))),
-        ) + stepDown()),
+        ) + rampDown()),
     )
+
+    /**
+     * Presets as they shipped before D-1, with the 4-step cool-down. A stored
+     * preset equal to one of these was never edited, so it is read as today's
+     * default; one that differs was edited by somebody and is left alone.
+     */
+    private val LEGACY_PRESETS: List<Workout> = PRESETS.map { w ->
+        if (w.id == "preset-intermediate") w
+        else w.copy(items = w.items.dropLast(1) + stepDown())
+    }.filter { it.id != "preset-intermediate" }
 
     fun preset(id: String): Workout? = PRESETS.firstOrNull { it.id == id }
 
@@ -157,9 +200,10 @@ object Hiit {
         fun label(p: Phase, n: Int) = p.name.ifBlank { "Phase $n" }
         fun add(p: Phase, n: Int, group: String, round: Int, rounds: Int) {
             val g = if (rounds > 0) groupNo else 0
-            val kph = p.kph.coerceAtMost(maxKph).coerceAtLeast(minKph)
-            val grade = p.grade.coerceAtMost(maxGrade).coerceAtLeast(minGrade)
-            out.add(Step(t, t + p.sec, kph, grade, label(p, n), group, g, round, rounds))
+            fun k(v: Double) = v.coerceAtMost(maxKph).coerceAtLeast(minKph)
+            fun gr(v: Double) = v.coerceAtMost(maxGrade).coerceAtLeast(minGrade)
+            out.add(Step(t, t + p.sec, k(p.kph), gr(p.grade), label(p, n), group, g, round, rounds,
+                endKph = k(p.endKph ?: p.kph), endGrade = gr(p.endGrade ?: p.grade)))
             t += p.sec
         }
         for (item in w.items) when (item) {
@@ -196,6 +240,10 @@ object Hiit {
     fun toJson(p: Phase): JSONObject = JSONObject()
         .put("type", "phase").put("name", p.name).put("sec", p.sec)
         .put("kph", p.kph).put("grade", p.grade)
+        .apply {
+            p.endKph?.let { put("end_kph", it) }
+            p.endGrade?.let { put("end_grade", it) }
+        }
 
     fun toJson(w: Workout): JSONObject {
         val items = JSONArray()
@@ -272,7 +320,12 @@ object Hiit {
         if (kph.isNaN() || kph <= 0.0 || kph > MAX_KPH) return null
         if (grade.isNaN() || grade < MIN_GRADE || grade > MAX_GRADE) return null
         if (name.length > MAX_PART_NAME) return null
-        return Phase(name, sec, kph, grade)
+        // Ramp ends: absent is flat; present must pass the same bounds as the start.
+        val endKph = if (j.has("end_kph") && !j.isNull("end_kph")) j.optDouble("end_kph", Double.NaN) else null
+        val endGrade = if (j.has("end_grade") && !j.isNull("end_grade")) j.optDouble("end_grade", Double.NaN) else null
+        if (endKph != null && (endKph.isNaN() || endKph <= 0.0 || endKph > MAX_KPH)) return null
+        if (endGrade != null && (endGrade.isNaN() || endGrade < MIN_GRADE || endGrade > MAX_GRADE)) return null
+        return Phase(name, sec, kph, grade, endKph, endGrade)
     }
 
     sealed class Result {
@@ -289,7 +342,11 @@ object Hiit {
      * round that rule.
      */
     fun withPresets(list: List<Workout>): List<Workout> {
-        val presets = PRESETS.map { d -> list.firstOrNull { it.id == d.id }?.copy(preset = d.preset) ?: d }
+        val presets = PRESETS.map { d ->
+            val stored = list.firstOrNull { it.id == d.id }?.copy(preset = d.preset)
+            // Untouched since an older default shipped: today's default.
+            if (stored == null || LEGACY_PRESETS.any { it == stored }) d else stored
+        }
         return presets + list.filter { w -> PRESETS.none { it.id == w.id } }
     }
 

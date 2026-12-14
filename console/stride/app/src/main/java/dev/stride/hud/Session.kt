@@ -320,6 +320,11 @@ data class Snapshot(
     /** The current phase's speed and the next phase's, km/h. nextKph is 0 on the last phase. */
     val phaseKph: Double = 0.0,
     val nextKph: Double = 0.0,
+    /** A ramped phase's ends: the speed it ramps to (= phaseKph when steady),
+     *  and its incline at the start and the end. */
+    val phaseEndKph: Double = 0.0,
+    val phaseGrade: Double = 0.0,
+    val phaseEndGrade: Double = 0.0,
     /** The group the current phase is in, "" when none, and which round of how many. */
     val groupName: String = "",
     val round: Int = 0,
@@ -476,6 +481,9 @@ data class Snapshot(
         append("\"hiit\":$hiit,")
         append("\"phaseKph\":${"%.2f".format(phaseKph)},")
         append("\"nextKph\":${"%.2f".format(nextKph)},")
+        append("\"phaseEndKph\":${"%.2f".format(phaseEndKph)},")
+        append("\"phaseGrade\":${"%.1f".format(phaseGrade)},")
+        append("\"phaseEndGrade\":${"%.1f".format(phaseEndGrade)},")
         append("\"groupName\":\"${esc(groupName)}\",")
         append("\"round\":$round,")
         append("\"rounds\":$rounds,")

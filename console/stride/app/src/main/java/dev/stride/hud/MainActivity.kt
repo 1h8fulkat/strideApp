@@ -73,6 +73,8 @@ class MainActivity : Activity() {
          *  to reach 6.5. Grade is deliberately not quantised — its step size is
          *  not settled here and incline is not what was reported broken. */
         const val KPH_STEP = 0.1
+        /** A HIIT ramp writes no more often than this; see hiitTick. */
+        const val RAMP_WRITE_MS = 2000L
 
         /** How often the heart model is logged during a walk. Often enough to
          *  watch it converge in `logcat -d`, rarely enough not to bury it. */
@@ -413,7 +415,7 @@ class MainActivity : Activity() {
     private var writeTries = 0
     @Volatile private var lastSnap: Snapshot? = null
     /** Snap to a step grid, killing float drift like 6.500000000000001. */
-    private fun quantise(v: Double, step: Double) = Math.round(v / step) * step
+    internal fun quantise(v: Double, step: Double) = Math.round(v / step) * step
 
     /**
      * A pace the console is about to ask for, inside what the machine accepts.
@@ -746,6 +748,22 @@ class MainActivity : Activity() {
     /** The phase has changed and its speed has not been written yet; held
      *  until no other write is queued, because the board takes one per poll. */
     @Volatile internal var hiitSpeedDue = false
+    /**
+     * A hand took the speed during a ramped phase: the ramp stops writing
+     * until the next phase, as a press on a flat phase holds until then.
+     * Set by the speed buttons, and by hiitTick when the setpoint is found
+     * away from the ramp's last write (the treadmill's own keys).
+     */
+    @Volatile internal var hiitRampHeld = false
+    /** The speed the ramp last wrote, and when; see [hiitTick]. */
+    @Volatile internal var hiitRampKph = 0.0
+    private var hiitRampAt = 0L
+
+    /** A HIIT phase whose speed ramps, and is not already held by hand. */
+    internal fun hiitRampable(): Boolean {
+        val st = hiitSteps.getOrNull(stepIndex) ?: return false
+        return st.endKph != st.kph && !hiitRampHeld
+    }
 
     /**
      * An open-ended route: walk until you decide to stop, and the ground goes
@@ -1458,6 +1476,7 @@ class MainActivity : Activity() {
         planSteps = emptyList()
         hiitSteps = emptyList()
         hiitSpeedDue = false
+        hiitRampHeld = false
         stepIndex = -1
         baselineKph = 0.0
         inclineAuto = false
@@ -1649,19 +1668,41 @@ class MainActivity : Activity() {
             stepIndex = idx
             inclineAuto = true
             hiitSpeedDue = true
+            hiitRampHeld = false
             val st = steps[idx]
             Log.i(TAG, "hiit: phase ${idx + 1}/${steps.size} — ${st.label}" +
                 (if (st.rounds > 0) " (${st.groupName}, round ${st.round}/${st.rounds})" else "") +
-                ", ${"%.1f".format(st.kph)} km/h at ${"%.1f".format(st.grade)}%")
+                ", ${"%.1f".format(st.kph)} km/h at ${"%.1f".format(st.grade)}%" +
+                if (st.ramped) " ramping to ${"%.1f".format(st.endKph)} km/h at ${"%.1f".format(st.endGrade)}%" else "")
         }
         val step = steps[stepIndex]
+        val now = SystemClock.elapsedRealtime()
         if (hiitSpeedDue && pendingWrite == null && !dmk) {
             hiitSpeedDue = false
-            targetKph = paceKph(step.kph)
+            // At the ramp's current point, which at a phase edge is its start.
+            targetKph = quantise(paceKph(step.kphAt(elapsed)), KPH_STEP)
             pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
+            hiitRampKph = targetKph
+            hiitRampAt = now
             return
         }
-        driveIncline(step.grade)
+        // A hand on the speed (the SPEED buttons, or the treadmill's own keys
+        // through the echo) sets hiitRampHeld; the ramp then leaves the belt
+        // alone until the next phase.
+        if (step.endKph != step.kph && !hiitRampHeld && !dmk && pendingWrite == null) {
+            // Moved at least 0.1 km/h, and no more often than every 2 s: a
+            // stream of tiny setpoints is noise to the board's motor ramp. On
+            // the board's own 0.1 step, so its echo matches what was written.
+            val want = quantise(paceKph(step.kphAt(elapsed)), KPH_STEP)
+            if (Math.abs(want - hiitRampKph) >= 0.1 - 1e-9 && now - hiitRampAt >= RAMP_WRITE_MS) {
+                targetKph = want
+                pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
+                hiitRampKph = want
+                hiitRampAt = now
+                return
+            }
+        }
+        driveIncline(step.gradeAt(elapsed))
     }
 
     /**
@@ -2756,6 +2797,13 @@ class MainActivity : Activity() {
                         zoneTakenByHand(" on the treadmill's keys " +
                             "(${"%.1f".format(targetKph)} -> ${"%.1f".format(echo)} km/h)")
                     }
+                    // The same press holds a HIIT ramp until the next phase.
+                    if (hiitRampable() && session == Session.ACTIVE && !dmk && pendingWrite == null &&
+                        ZoneControl.isHandEcho(echo, targetKph)) {
+                        hiitRampHeld = true
+                        Log.i(TAG, "hiit: ramp held on the treadmill's keys at " +
+                            "${"%.1f".format(echo)} km/h until the next phase")
+                    }
                     targetKph = echo
                 }
                 v[FitPro.Field.GRADE]?.let { targetGrade = it }
@@ -3114,6 +3162,9 @@ class MainActivity : Activity() {
             hiit = hiitNow != null,
             phaseKph = hiitNow?.kph ?: 0.0,
             nextKph = hiitSteps.getOrNull(stepIndex + 1)?.kph ?: 0.0,
+            phaseEndKph = hiitNow?.endKph ?: 0.0,
+            phaseGrade = hiitNow?.grade ?: 0.0,
+            phaseEndGrade = hiitNow?.endGrade ?: 0.0,
             groupName = hiitNow?.groupName ?: "",
             round = hiitNow?.round ?: 0,
             rounds = hiitNow?.rounds ?: 0,
