@@ -1394,6 +1394,8 @@ JSDOM.fromFile(path, {
         saved = JSON.parse(json);
         return JSON.stringify({ ok: true, id: 'w2', workouts: list.concat([Object.assign({}, saved, { id: 'w2' })]) });
       };
+      if (k === 'hiitCheck') return json => { calls.push('hiitCheck'); return JSON.parse(json).items.length ? '{"ok":true}' : '{"ok":false,"error":"no phases"}'; };
+      if (k === 'chooseHiitJson') return json => { calls.push('chooseHiitJson:' + JSON.parse(json).name + ':' + JSON.parse(json).items.length); return '{"ok":true}'; };
       if (k === 'chooseHiit' || k === 'choose' || k === 'hiitNext')
         return (...a) => calls.push(k + (a.length ? '(' + a.join(',') + ')' : ''));
       return real[k];
@@ -1527,6 +1529,35 @@ JSDOM.fromFile(path, {
         p.end_grade === 1 ? JSON.stringify(p) : '!' + JSON.stringify(saved);
     });
 
+    // START from the editor (fork-merge D10).
+    const editOf = id => rows().filter(r => r.dataset.id === id)[0].querySelector('.hpill');
+    click(editOf('w1'));
+    check('a saved workout, untouched: START plainly', () =>
+      $('hedStart').textContent === 'START' ? 'START' : '!' + $('hedStart').textContent);
+    calls.length = 0;
+    click($('hedStart'));
+    check('and START runs the saved one', () =>
+      calls.join(';') === 'chooseHiit(w1)' && !$('hiitEd').classList.contains('on') ? calls.join(';') : '!' + calls.join(';'));
+    click(editOf('w1'));
+    click($('hedAdd')); click($('hphOk'));
+    check('an edit makes it START (not saved)', () =>
+      $('hedStart').textContent === 'STARTNOT SAVED' ? 'START / NOT SAVED' : '!' + $('hedStart').textContent);
+    calls.length = 0;
+    click($('hedStart'));
+    check('which runs it as edited, without saving', () =>
+      calls.join(';') === 'hiitCheck;chooseHiitJson:Mine:2' && saved.name === 'Up'
+        ? calls.join(';') : '!' + calls.join(';'));
+    click($('hiitNew')); click($('hphCancel'));
+    calls.length = 0;
+    click($('hedStart'));
+    check('an empty workout does not start', () =>
+      !calls.length && $('hedMsg').textContent === 'Add a phase first' ? $('hedMsg').textContent : '!' + calls.join(';'));
+    click($('hedAdd')); click($('hphOk'));
+    calls.length = 0;
+    click($('hedStart'));
+    check('a new one with no name runs as Unsaved workout', () =>
+      calls.join(';') === 'hiitCheck;chooseHiitJson:Unsaved workout:1' ? calls.join(';') : '!' + calls.join(';'));
+
     // The HUD hero.
     w.plan({ name: 'Beginner', hiit: true, steps: [
       { start: 0, end: 300, incline: 0, label: 'Warm-up', kph: 5.23 },
@@ -1585,14 +1616,15 @@ JSDOM.fromFile(path, {
     w.render(hf);
     check('NEXT is at least 64 px and has no flex gap', () => {
       const css = w.document.documentElement.outerHTML;
-      return /\.hiithero \.hrow button\{[^}]*height:64px/.test(css) && !/\.hrow\{[^}]*gap:/.test(css) ? '64 px' : '!';
+      return /\.hiithero \.hxrow button\{[^}]*height:64px/.test(css) && !/\.hxrow\{[^}]*gap:/.test(css) ? '64 px' : '!';
     });
     check('no zone control and no cool-down on HIIT', () =>
       $('btnZone').style.display === 'none' && $('btnStop').textContent === 'END' ? 'ZONE hidden, END' : '!');
     w.render(Object.assign({}, hf, { segment: 3, segmentLabel: 'Walk', segmentLeft: 4, nextLabel: '',
       nextKph: 0, groupName: '', round: 0, rounds: 0, groupLeft: 0 }));
     check('the last phase says finish, lit in the last seconds', () =>
-      $('hhNext').textContent === 'NEXTfinish' && $('hhNext').classList.contains('soon') && $('hhGroup').textContent === ''
+      $('hhNext').textContent === 'NEXTfinish' && $('hhNext').classList.contains('soon') && $('hhGroup').textContent === '' &&
+      $('hhSkip').textContent === 'FINISH'
         ? 'finish, lit, no group line' : '!' + $('hhNext').textContent);
     w.render(Object.assign({}, hf, { hiit: false, segments: 0, segment: 0 }));
     check('an ordinary walk gets its button and its clock back', () =>

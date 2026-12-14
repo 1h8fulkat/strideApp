@@ -245,8 +245,51 @@ class Bridge(private val a: MainActivity) {
             Log.w(TAG, "hiit: no such workout: $id")
             return
         }
+        startHiit(w)
+    }
+
+    /**
+     * Run a workout straight from the editor, as edited, without saving it
+     * (fork-merge D10). Parsed and refused exactly as [hiitSave] would, and
+     * never written to hiit.json. History records it under the name it was
+     * run with. Answers {"ok":true} or {"ok":false,"error":…} so the editor
+     * can say why.
+     */
+    @JavascriptInterface fun chooseHiitJson(json: String): String {
+        val out = JSONObject()
+        if (a.dmk) return out.put("ok", false).put("error", "the safety key is out").toString()
+        val r = try { Hiit.parse(JSONObject(json)) } catch (e: Exception) {
+            Hiit.Result.Bad("not readable")
+        }
+        when (r) {
+            is Hiit.Result.Bad -> {
+                Log.w(TAG, "hiit: unsaved start refused — ${r.why}")
+                out.put("ok", false).put("error", r.why)
+            }
+            is Hiit.Result.Ok -> {
+                Log.i(TAG, "hiit: starting \"${r.workout.name}\" as edited, not saved")
+                out.put("ok", startHiit(r.workout))
+            }
+        }
+        return out.toString()
+    }
+
+    /** Would [hiitSave] or [chooseHiitJson] take this? Changes nothing. */
+    @JavascriptInterface fun hiitCheck(json: String): String {
+        val r = try { Hiit.parse(JSONObject(json)) } catch (e: Exception) {
+            Hiit.Result.Bad("not readable")
+        }
+        val out = JSONObject()
+        return when (r) {
+            is Hiit.Result.Bad -> out.put("ok", false).put("error", r.why)
+            is Hiit.Result.Ok -> out.put("ok", true)
+        }.toString()
+    }
+
+    /** Start [w]; false if it expands to nothing on this board. */
+    private fun startHiit(w: Hiit.Workout): Boolean {
         val steps = Hiit.expand(w, a.minKph, a.maxKph, a.minGrade, a.maxGrade)
-        if (steps.isEmpty()) return
+        if (steps.isEmpty()) return false
         a.clearPlan()
         a.hiitSteps = steps
         a.hiitSpeedDue = false
@@ -279,6 +322,7 @@ class Bridge(private val a: MainActivity) {
             "grade to ${a.minGrade}..${a.maxGrade}")
         a.pushPlan()
         a.repaint()
+        return true
     }
 
     /**

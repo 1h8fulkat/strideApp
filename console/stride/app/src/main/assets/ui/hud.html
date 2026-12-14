@@ -1098,6 +1098,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 .hedfoot{position:absolute;left:30px;right:30px;bottom:18px;height:76px;display:flex;justify-content:center}
 .hedfoot button{flex:none;width:200px;height:72px;max-width:none;margin:0 8px;border-radius:24px;
                 font-size:16px;letter-spacing:.14em}
+.hedfoot button small{display:block;font-size:12px;letter-spacing:.12em;color:var(--accent-warm);margin-top:2px}
 .hedfoot button.go{border-color:var(--accent);color:var(--accent);background:rgba(var(--accent-rgb),.12)}
 .hrw{position:relative;display:flex;align-items:center;height:68px;margin:0 0 8px;padding:0 8px;
      border-radius:18px;border:2px solid var(--track-line);background:rgba(var(--panel-rgb),.55)}
@@ -1193,13 +1194,13 @@ button.pulse{animation:pulse .9s ease-out 2}
 .hiithero .hg{height:28px;margin-top:2px;font-size:19px;color:var(--accent-warm)}
 .hiithero .hb{width:520px;height:6px;margin:10px auto 0;border-radius:3px;background:var(--track-line);overflow:hidden}
 .hiithero .hb i{display:block;height:6px;width:0;background:var(--accent);border-radius:3px}
-.hiithero .hrow{width:660px;height:64px;margin:12px auto 0;display:flex}
-.hiithero .hrow .hx{flex:1;width:auto;margin:0}
+.hiithero .hxrow{width:660px;height:64px;margin:12px auto 0;display:flex}
+.hiithero .hxrow .hx{flex:1;width:auto;margin:0}
 /* NEXT (fork-merge D8): a real button, 64 px, beside the preview it acts on. */
-.hiithero .hrow button{flex:none;width:140px;height:64px;max-width:none;margin:0 0 0 14px;border-radius:20px;
+.hiithero .hxrow button{flex:none;width:140px;height:64px;max-width:none;margin:0 0 0 14px;border-radius:20px;
               font-size:18px;letter-spacing:.16em;border-color:var(--accent);color:var(--accent);
               background:rgba(var(--accent-rgb),.10)}
-.hiithero .hrow button:disabled{opacity:.35}
+.hiithero .hxrow button:disabled{opacity:.35}
 .hiithero .hx{width:640px;height:62px;margin:14px auto 0;border-radius:20px;
               border:2px solid var(--track-line);background:rgba(var(--panel-rgb),.55);
               font-size:23px;line-height:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -1330,7 +1331,8 @@ button.pulse{animation:pulse .9s ease-out 2}
     <button id="hedAdd">+ PHASE</button>
     <button id="hedSelect">GROUP…</button>
     <button id="hedCancel">CANCEL</button>
-    <button id="hedSave" class="go">SAVE</button>
+    <button id="hedSave">SAVE</button>
+    <button id="hedStart" class="go">START</button>
   </div>
   <div class="hph" id="hph">
     <div class="hphbox">
@@ -1470,7 +1472,7 @@ button.pulse{animation:pulse .9s ease-out 2}
     <div class="hp" id="hhPlan"></div>
     <div class="hg" id="hhGroup"></div>
     <div class="hb"><i id="hhBar"></i></div>
-    <div class="hrow"><div class="hx" id="hhNext"></div><button id="hhSkip">NEXT</button></div>
+    <div class="hxrow"><div class="hx" id="hhNext"></div><button id="hhSkip">NEXT</button></div>
   </div>
 
   <!-- The route on a real map: the fourth tenant of the same 732x404 hole,
@@ -2406,12 +2408,25 @@ function openEditor(w){
       : copyPhase(it))
   } : { id: '', name: '', preset: null, items: [] };
   edSelect = false;
+  // What was saved, to tell START whether it would run something unsaved.
+  edBase = w ? JSON.stringify(edOut()) : null;
   $('hedTitle').textContent = w ? (w.preset ? 'Edit preset' : 'Edit workout') : 'New workout';
   $('hedMsg').textContent = '';
   $('hiitEd').classList.add('on');
   drawEditor();
   if (!w) openPhase(null, null);
 }
+/* The editor's workout as the console takes it: names where given, ramps'
+   ends where set, nothing of the page's own (sel). */
+let edBase = null;
+function edOut(){
+  const clean = p => { const o = copyPhase(p); o.name = p.name; return o; };
+  return { id: ed.id, name: ed.name, preset: ed.preset,
+    items: ed.items.map(it => it.type === 'group'
+      ? { type: 'group', name: it.name, rounds: it.rounds, phases: it.phases.map(clean) }
+      : clean(it)) };
+}
+const edDirty = () => !!ed && (edBase === null || JSON.stringify(edOut()) !== edBase);
 function closeEditor(){
   ed = null;
   $('hph').classList.remove('on');
@@ -2573,6 +2588,8 @@ function drawEditor(){
   $('hedSelect').textContent = edSelect ? (n ? `GROUP ${n}` : 'PICK PHASES') : 'GROUP…';
   $('hedSelect').classList.toggle('go', edSelect && n > 0);
   $('hedAdd').textContent = edSelect ? 'DONE PICKING' : '+ PHASE';
+  // START says when what it would run is not what is saved.
+  $('hedStart').innerHTML = edDirty() ? 'START<small>NOT SAVED</small>' : 'START';
 }
 
 /* ---- drag to reorder -------------------------------------------------------
@@ -2784,6 +2801,33 @@ tap($('hedSelect'), () => {
   drawEditor();
 });
 tap($('hedCancel'), closeEditor);
+/* START (fork-merge D10) runs the workout as it stands in the editor. Saved
+   and untouched, it is simply that workout; otherwise it goes to the
+   console as edited and is not saved, which the label says. A workout
+   with no name yet runs as "Unsaved workout" rather than stopping for the
+   keyboard with the belt about to start. */
+tap($('hedStart'), () => {
+  if (!ed || !ed.items.length) { if (ed) $('hedMsg').textContent = 'Add a phase first'; return; }
+  const id = ed.id, dirty = edDirty();
+  const out = edOut();
+  if (!out.name) out.name = 'Unsaved workout';
+  if (!dirty && id) {
+    closeEditor();
+    hiitChosen = id;
+    armWalk(() => Stride.chooseHiit(id));
+    return;
+  }
+  /* Checked before the editor closes, so a refusal can be read where it can
+     be fixed. The run itself waits for armWalk's age prompt, if any. */
+  let res = null;
+  try { res = JSON.parse(Stride.hiitCheck(JSON.stringify(out))); } catch (e) {}
+  if (!res || !res.ok) {
+    $('hedMsg').textContent = 'Cannot start: ' + ((res && res.error) || 'the console did not answer');
+    return;
+  }
+  closeEditor();
+  armWalk(() => Stride.chooseHiitJson(JSON.stringify(out)));
+});
 tap($('hedSave'), () => {
   if (!ed) return;
   if (!ed.name) {
@@ -2791,11 +2835,7 @@ tap($('hedSave'), () => {
     openKb('Workout name', '', 40, v => { ed.name = v; drawEditor(); });
     return;
   }
-  const clean = p => { const o = copyPhase(p); o.name = p.name; return o; };
-  const out = { id: ed.id, name: ed.name, preset: ed.preset,
-    items: ed.items.map(it => it.type === 'group'
-      ? { type: 'group', name: it.name, rounds: it.rounds, phases: it.phases.map(clean) }
-      : clean(it)) };
+  const out = edOut();
   let res = null;
   try { res = JSON.parse(Stride.hiitSave(JSON.stringify(out))); } catch (e) {}
   if (!res || !res.ok) {
@@ -4415,11 +4455,13 @@ function hiitOverride(s, imperial){
     if (Math.abs(dg) >= 0.5)
       out.push(`plan ${(s.hiitPlanGrade || 0).toFixed(1)}% · ${dg > 0 ? '+' : '−'}${Math.abs(dg).toFixed(1)}`);
   }
-  return out.join('   ');
+  return out.join(' — ');
 }
 function renderHiit(s, imperial){
   hiitMoving = s.mode === 'running';
   $('hhSkip').disabled = !hiitMoving;
+  // On the last phase it ends the workout, and says so.
+  $('hhSkip').textContent = s.nextLabel ? 'NEXT' : 'FINISH';
   const unit = imperial ? 'mph' : 'km/h';
   const left = s.segmentLeft || 0;
   const st = planSteps[(s.segment || 1) - 1];
