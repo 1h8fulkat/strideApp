@@ -1798,6 +1798,107 @@ JSDOM.fromFile(path, {
     w.Stride = real;
   }
 
+  /* ---- a past walk, opened from History (history-detail, 14 Dec 2026) -----
+     A walk with a stored summary (an id) opens it: the summary's own two
+     views and carousel, drawn from what History kept — including the zones
+     the walk was zoned by, not today's. A walk without one does not open. */
+  {
+    const real = w.Stride, traced = [];
+    const day = 86400000, now = Date.now();
+    const tr = [];
+    for (let t = 0; t <= 1800; t += 10) tr.push([t, t < 60 ? 0 : 140 + Math.round(t / 100), 10.0]);
+    const walks = [
+      { id:'a1b2c3d4', who:'Sam', startedAt: now - day, elapsed: 1800, distance: 5021, calories: 342,
+        climbM: 30, avgSpeed: 10.0, maxSpeed: 11.0, avgIncline: 1.7, maxIncline: 4, avgPulse: 152, maxPulse: 166,
+        plan: 'Hilly 5k', kind: 'route', routeKey: 'r1', vo2max: 0,
+        zoneSecs: [60, 0, 300, 900, 540, 0], zoneFloors: [60, 110, 125, 140, 155, 170],
+        coachLine: 'You held it together on the last hill.', earned: ['New best on this route', 'Furthest you have gone'] },
+      { id:'0f0f0f0f', who:'Sam', startedAt: 0, elapsed: 1200, distance: 2400, calories: 120,
+        climbM: 0, avgSpeed: 6.0, maxSpeed: 6.0, avgIncline: 0, maxIncline: 0, avgPulse: 0, maxPulse: 0,
+        plan: '', kind: 'casual', vo2max: 0, zoneSecs: [], zoneFloors: [], coachLine: '', earned: [] },
+      { who:'Sam', startedAt: now - 9 * day, elapsed: 1680, distance: 3100, avgPulse: 150,
+        plan: 'Intermediate', kind: 'hiit', routeKey: '', vo2max: 42.6 }
+    ];
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (k === 'history') return () => JSON.stringify(walks);
+      if (k === 'historyTrace') return (who, id) => { traced.push(who + ',' + id);
+        return JSON.stringify({ bucket: 10, samples: id === 'a1b2c3d4' ? tr : [] }); };
+      // Today's zones differ from the walk's: the past walk must not use them.
+      if (k === 'hrZones') return () => JSON.stringify({ floors: [60, 100, 115, 130, 145, 160], resting: 60 });
+      if (k === 'hrTrace') return () => JSON.stringify({ bucket: 10, samples: [] });
+      if (k === 'settingsJson') return () => '{"units":"km"}';
+      if (k === 'routes') return () => '[]';
+      return real[k];
+    }});
+    const $ = id => w.document.getElementById(id);
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    const run = $('histRun');
+    const f = name => run.querySelector('[data-f="' + name + '"]');
+    w.render({ mode: 'welcome' });
+    w.pickWalker('Sam');
+    click($('btnHistory'));
+    const rows = () => [...$('histList').children];
+    check('a walk with a stored summary has a chevron; one without does not', () =>
+      rows()[0].querySelector('.hc-go').textContent === '›' &&
+      rows()[2].querySelector('.hc-go').textContent === '' ? 'chevron on 2 of 3' : '!');
+    click(rows()[2]);
+    check('a walk with nothing stored does not open', () =>
+      !run.classList.contains('on') && traced.length === 0 ? 'stays on the list' : '!opened');
+    check('the copy has no ids of its own', () =>
+      run.querySelectorAll('[id]').length === 1 && run.querySelectorAll('.sumpage').length === 2
+        ? 'two pages, only BACK has an id' : '!' + run.querySelectorAll('[id]').length + ' ids');
+
+    click(rows()[0]);
+    check('tapping it opens its summary, figures first', () =>
+      run.classList.contains('on') && f('sumTime').textContent === '30:00' &&
+      f('sumDist').textContent === '5021' && f('sumInc').textContent === '1.7' &&
+      f('sumHr').textContent === '152' && f('sumPageMain').style.visibility === 'visible'
+        ? f('sumTime').textContent + ', ' + f('sumDist').textContent + ' m' : '!' + f('sumTime').textContent);
+    check('the date and time on top, the workout under it', () =>
+      / · \d/.test(f('sumHead').textContent) && f('sumSub').textContent === '🗺️ Hilly 5k'
+        ? f('sumHead').textContent + ' / ' + f('sumSub').textContent : '!' + f('sumHead').textContent);
+    check('its coach line and the pills it earned', () =>
+      f('sumCoach').textContent === 'You held it together on the last hill.' &&
+      f('sumWins').children.length === 2 && f('sumWins').classList.contains('on') ? 'both' : '!');
+    check('its trace is asked for by walker and id', () =>
+      traced[0] === 'Sam,a1b2c3d4' ? traced[0] : '!' + traced.join(';'));
+    check('coloured by the zones it was walked in, not today\'s', () => {
+      const labs = Array.prototype.map.call(f('hvLabels').children, d => d.textContent);
+      return labs.indexOf('155') >= 0 && labs.indexOf('145') < 0 ? 'zone 4 at 155' : '!' + labs.join(' ');
+    });
+    check('its time in zone adds up', () =>
+      f('hvZones').children.length === 4 && f('hvBar').children.length === 4 ? '4 rows' : '!' + f('hvZones').children.length);
+    check('no VO2 estimate says so, without advice for today', () =>
+      f('hvVo2Note').textContent === 'no estimate for this run' ? 'no estimate for this run' : '!' + f('hvVo2Note').textContent);
+    check('it rotates like the summary', () =>
+      w.eval('histRun.heart') && w.eval('histRun.timer') && run.querySelector('.sumdots').classList.contains('on')
+        ? 'timer armed, dots on' : '!');
+    w.eval('histRun.go(-1)');
+    check('and slides to its heart view, leaving the live summary alone', () =>
+      f('sumPageHeart').style.visibility === 'visible' && f('sumPageHeart').style.transform === 'translateX(0px)' &&
+      w.eval('sumLive.idx') === 0 && $('sumPageHeart').style.transform !== 'translateX(0px)'
+        ? 'heart in' : '!');
+    click($('histRunBack'));
+    check('BACK returns to the list and stops the timer', () =>
+      !run.classList.contains('on') && $('screenHistory').classList.contains('on') && !w.eval('histRun.timer')
+        ? 'list' : '!');
+
+    click(rows()[1]);
+    check('an undated walk with no pulse: figures only', () =>
+      run.classList.contains('on') && f('sumHead').textContent === 'Undated' &&
+      !run.querySelector('.sumdots').classList.contains('on') && !w.eval('histRun.timer') &&
+      f('sumPageMain').style.visibility === 'visible' ? 'Undated, no carousel' : '!' + f('sumHead').textContent);
+    check('and opens on its own figures, not the last walk\'s', () =>
+      f('sumTime').textContent === '20:00' && f('sumWins').children.length === 0 &&
+      !f('sumWins').classList.contains('on') ? '20:00, no pills' : '!');
+    w.render({ mode: 'running' });
+    check('a walk starting under it closes it', () =>
+      !run.classList.contains('on') && !$('screenHistory').classList.contains('on') && !w.eval('histRun.timer')
+        ? 'closed' : '!still up');
+    w.render({ mode: 'welcome' });
+    w.Stride = real;
+  }
+
   /* ---- Route picker grid (fork-merge A2, 13 Dec 2026) ---------------------
      Four routes or fewer: the row of cards exactly as before. More: every
      route, in a 4-across grid that scrolls, picking on touchend so a swipe

@@ -45,6 +45,16 @@ VO2. Guests are not recorded, so they are not offered it.
 
 ![History, Light](screenshots/light-history.png)
 
+Tap a workout with a › to open its summary again: the same two views as at
+the end of a workout, with its date and time on top and BACK to return to
+the list.
+
+![A past workout, Dark](screenshots/dark-history-run.png)
+
+![A past workout's heart view, Dark](screenshots/dark-history-run-heart.png)
+
+![A past workout, Light](screenshots/light-history-run.png)
+
 ### Which route?
 Routes come from a folder on Home Assistant. Each card shows the length, the
 climb and the elevation profile. The loop button turns a route into a there

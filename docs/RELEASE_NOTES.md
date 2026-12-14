@@ -45,6 +45,18 @@ ours. Thank you, Scott.
   from what the workout wants. It clears at the next phase.
 - **START in the editor** runs the workout as edited, without saving it.
 
+## History
+
+- **Open a past workout.** Tap a workout in History to see its summary
+  again: the figures, the coach's line, what it beat, and the Heart view
+  with its pulse and pace, time in each zone and VO2 max. It changes view
+  every 10 seconds and swipes, like the summary at the end of a workout.
+  The zones are the ones the workout was walked in, even if yours have
+  changed since. Workouts recorded before this version don't keep enough
+  to show, so they stay in the list without the › and don't open.
+- Each recorded workout's heart-rate trace is now kept on the console, about
+  7 KB each, and deleted with its workout.
+
 ## Fixes
 
 - **A walk started from the results screen now starts the belt.** The

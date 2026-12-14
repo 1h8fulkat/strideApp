@@ -27,11 +27,11 @@ IMAGE="${STRIDE_PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.49.0-noble}"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
-DARK="welcome welcome-1920 choose history routes-pick routes-grid oval-zone zone-menu guided-path route-path hiit hiit-editor hiit-ramp
+DARK="welcome welcome-1920 choose history history-run history-run-heart routes-pick routes-grid oval-zone zone-menu guided-path route-path hiit hiit-editor hiit-ramp
       summary summary-heart alarm-runaway alarm-key settings-people settings-hr
       settings-ha settings-deck settings-routes settings-coach settings-ui
       settings-screen settings-about"
-LIGHT="welcome choose history oval-zone route-path summary summary-heart settings-people"
+LIGHT="welcome choose history history-run oval-zone route-path summary summary-heart settings-people"
 DARK="$(echo $DARK)"   # one line: it is spliced into the sh -c below
 
 docker run --rm -e HOME=/tmp -e npm_config_cache=/tmp/.npm \

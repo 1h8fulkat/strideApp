@@ -87,6 +87,9 @@ async function page(b, theme, opts) {
       routeSyncStatus: () => '{"status":"3 route(s)","count":3,"ready":true}',
       haPeople: () => '[]', hrFound: () => '[]', setWalker: n => { walker = n; },
       hiitList: () => window.__hiit || '[]',
+      // Every made-up walk but the oldest few has its summary stored, and
+      // they all share the synthetic trace.
+      historyTrace: () => JSON.stringify({ bucket: 10, samples: T }),
       // A made-up history: about three walks a week of every kind, a VO2
       // estimate on the longer ones, newest first.
       history: (who) => {
@@ -100,6 +103,12 @@ async function page(b, theme, opts) {
             elapsed: Math.round(mins * 60), distance: Math.round(km * 1000),
             avgPulse: i % 6 === 5 ? 0 : 128 + (i * 11 % 19), plan: plans[kind], kind,
             vo2max: mins >= 25 && i % 3 !== 1 ? Math.round((44 - i * 0.12 + (i % 4) * 0.4) * 10) / 10 : 0 });
+          if (i < 30) Object.assign(out[i], { id: 'w' + i, calories: Math.round(km * 70), climbM: kind === 'route' ? 42 : 6,
+            avgSpeed: Math.round(km / mins * 600) / 10, maxSpeed: 10.0, avgIncline: kind === 'route' ? 2.1 : 1.0,
+            maxPulse: out[i].avgPulse ? out[i].avgPulse + 14 : 0,
+            zoneSecs: out[i].avgPulse ? [0, 180, 260, 690, 640, 30] : [], zoneFloors: zones().floors,
+            coachLine: i === 0 ? 'You kept the climb honest all the way round.' : '',
+            earned: i === 0 ? ['Most climb in one workout', '3 workouts this week'] : [] });
         }
         return JSON.stringify(out);
       }
@@ -131,6 +140,12 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
     // History, from the stub's made-up walks (stride-core stub().history).
     await p.evaluate(() => openHistory());
     await shot(p, `${theme}-history`);
+    // A past walk opened from it: its figures, then its heart view.
+    await p.evaluate(() => openRun(historyWalks()[0]));
+    await shot(p, `${theme}-history-run`);
+    await p.evaluate(() => histRun.go(1));
+    await p.waitForTimeout(900);
+    await shot(p, `${theme}-history-run-heart`);
     await p.evaluate(() => closeHistory());
     await p.evaluate(() => $('pickRoutes').click());
     await shot(p, `${theme}-routes-pick`);

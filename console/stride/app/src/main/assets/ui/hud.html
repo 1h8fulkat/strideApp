@@ -653,7 +653,7 @@ button.pulse{animation:pulse .9s ease-out 2}
   position:absolute;top:0;left:0;width:1280px;height:650px;
   -webkit-transition:-webkit-transform .6s ease;transition:transform .6s ease;
 }
-#sumPageHeart{visibility:hidden}
+.sumheart{visibility:hidden}
 .sumdots{position:absolute;left:0;right:0;bottom:136px;height:12px;text-align:center;display:none}
 .sumdots.on{display:block}
 .sumdots i{display:inline-block;width:12px;height:12px;margin:0 8px;border-radius:6px;background:var(--track-line)}
@@ -1045,7 +1045,15 @@ button.pulse{animation:pulse .9s ease-out 2}
 .hc-time{width:120px;text-align:right}
 .hc-dist{width:150px;text-align:right}
 .hc-hr{width:120px;text-align:right}
-.hc-vo2{width:130px;text-align:right;padding-right:22px}
+.hc-vo2{width:130px;text-align:right}
+/* A walk with its summary stored opens it (14 Dec 2026); one without — every
+   walk from before then — has no chevron and does nothing (owner, D-3). */
+.hc-go{width:44px;text-align:center;font-size:26px;color:var(--ink-faint)}
+.histrow.down{background:rgba(var(--accent-rgb),.2)}
+/* A past walk, over the list: the summary's own pages and dots, copied in at
+   load (sumCopy), with BACK where the summary has DONE. */
+.histrun{position:absolute;top:0;right:0;bottom:0;left:0;z-index:2;display:none;background:var(--bg-0)}
+.histrun.on{display:block}
 .histrow small{font-size:13px;color:var(--ink-faint);margin-left:4px}
 .histempty{position:absolute;left:40px;right:40px;top:440px;text-align:center;font-size:19px;
            color:var(--ink-dim);display:none}
@@ -1387,11 +1395,14 @@ button.pulse{animation:pulse .9s ease-out 2}
   <div class="histhead">
     <div class="hc-date">Date</div><div class="hc-kind"></div><div class="hc-plan">Workout</div>
     <div class="hc-time">Time</div><div class="hc-dist" id="histDistH">Distance</div>
-    <div class="hc-hr">Avg HR</div><div class="hc-vo2">VO2</div>
+    <div class="hc-hr">Avg HR</div><div class="hc-vo2">VO2</div><div class="hc-go"></div>
   </div>
   <div class="histlist" id="histList"></div>
   <div class="histempty" id="histEmpty">No walks recorded yet. Every walk of 300 m or more is kept here.</div>
   <button id="histBack" class="back">← BACK</button>
+  <div class="histrun" id="histRun">
+    <div class="sumfoot"><button class="primary" id="histRunBack">← BACK</button></div>
+  </div>
 </div>
 
 <!-- ======================= WORKOUT ==================================== -->
@@ -1609,7 +1620,7 @@ button.pulse{animation:pulse .9s ease-out 2}
   </div>
   <!-- The heart view: the run's pulse with the pace over it, its time in each
        zone, and the run's own VO2 max estimate. Filled by renderHeart. -->
-  <div class="sumpage" id="sumPageHeart">
+  <div class="sumpage sumheart" id="sumPageHeart">
     <div class="heart">
       <div class="hvtop">
         <div class="hvtitle">Heart</div>
@@ -2880,6 +2891,15 @@ function histDuration(sec){
   return h ? h + ':' + (m < 10 ? '0' : '') + m + ':' + ('0' + s % 60).slice(-2) : mmss(s);
 }
 
+/* What a walk was, for the list and a past walk's subtitle. */
+function histPlan(w){
+  const kind = w.kind || 'casual';
+  return w.plan || (kind === 'casual' ? 'Casual' : kind === 'hiit' ? 'HIIT' : '');
+}
+function histTime(ms){
+  return new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+}
+
 function historyWalks(){
   try { return JSON.parse(Stride.history ? Stride.history(walker, 100) : '[]') || []; }
   catch (e) { return []; }
@@ -2928,7 +2948,7 @@ function openHistory(){
     const row = document.createElement('div');
     row.className = 'histrow';
     const kind = w.kind || 'casual';
-    const plan = w.plan || (kind === 'casual' ? 'Casual' : kind === 'hiit' ? 'HIIT' : '');
+    const plan = histPlan(w);
     row.innerHTML =
       '<div class="hc-date">' + histDate(w.startedAt) + '</div>' +
       '<div class="hc-kind">' + (KIND_GLYPH[kind] || '') + '</div>' +
@@ -2936,13 +2956,51 @@ function openHistory(){
       '<div class="hc-time">' + histDuration(w.elapsed) + '</div>' +
       '<div class="hc-dist">' + inUnit(w.distance || 0).toFixed(2) + '<small>' + unit + '</small></div>' +
       '<div class="hc-hr">' + (w.avgPulse > 0 ? w.avgPulse + '<small>bpm</small>' : '—') + '</div>' +
-      '<div class="hc-vo2">' + (w.vo2max > 0 ? w.vo2max.toFixed(1) : '—') + '</div>';
+      '<div class="hc-vo2">' + (w.vo2max > 0 ? w.vo2max.toFixed(1) : '—') + '</div>' +
+      '<div class="hc-go">' + (w.id ? '›' : '') + '</div>';
+    if (w.id) tapScroll(row, () => openRun(w));
     list.appendChild(row);
   });
   $('histEmpty').style.display = walks.length ? 'none' : 'block';
   $('screenHistory').classList.add('on');
 }
-function closeHistory(){ $('screenHistory').classList.remove('on'); }
+function closeHistory(){ closeRun(); $('screenHistory').classList.remove('on'); }
+
+/* A past walk, drawn as its summary was (owner, 14 Dec 2026): the same two
+   views and carousel, from what History stored with it. Only a walk with an
+   id gets here — the rest have nothing stored to show. */
+function openRun(w){
+  const root = $('histRun'), kind = w.kind || 'casual';
+  histRun.reset();
+  root.classList.add('on');
+  paintFigures(root, w, w.startedAt ? histDate(w.startedAt) + ' · ' + histTime(w.startedAt) : 'Undated',
+               ((KIND_GLYPH[kind] || '') + ' ' + histPlan(w)).trim(), w.coachLine || '', w.earned || []);
+  let trace = [];
+  try { trace = JSON.parse(Stride.historyTrace(walker, w.id) || '{}').samples || []; } catch (e) {}
+  return paintHeart(root, histRun, w, trace, w.zoneFloors || [], 0, true);
+}
+function closeRun(){ histRun.stop(); $('histRun').classList.remove('on'); }
+
+/* The summary's pages, shared with the past-walk view rather than written
+   twice. Every element with an id in the live summary is also named by
+   data-f, which is how the painters find it (sf); the copies keep the names
+   and lose the ids. Run once, before either carousel is made. */
+function sumCopy(){
+  const live = $('screenSummary'), into = $('histRun'), foot = into.querySelector('.sumfoot');
+  const named = live.querySelectorAll('[id]');
+  for (let i = 0; i < named.length; i++) named[i].setAttribute('data-f', named[i].id);
+  const parts = live.querySelectorAll('.sumpage, .sumdots');
+  for (let i = 0; i < parts.length; i++){
+    const copy = parts[i].cloneNode(true);
+    copy.removeAttribute('id');
+    const ids = copy.querySelectorAll('[id]');
+    for (let j = 0; j < ids.length; j++) ids[j].removeAttribute('id');
+    into.insertBefore(copy, foot);
+  }
+}
+sumCopy();
+const sumLive = sumCarousel($('screenSummary'));
+const histRun = sumCarousel($('histRun'));
 
 function drawHistWeeks(cv, weeks){
   const c = cv.getContext('2d'), w = cv.width, h = cv.height;
@@ -2986,6 +3044,7 @@ function drawHistVo2(cv, pts){
 tap($('pickHiit'), () => { planMode = 'hiit'; buildHiitStep(); showStep(6); });
 tap($('btnHistory'), openHistory);
 tap($('histBack'), closeHistory);
+tap($('histRunBack'), closeRun);
 tap($('btnBack'), () => {
   // From the age prompt, back to whichever step pushed it — and drop the
   // pending walk, or BACK would arm the belt on the way past.
@@ -3993,9 +4052,6 @@ function applyUnits(imperial){
   STRIDE.setUnits(imperial ? 'mi' : 'km');
   $('speedUnit').textContent = imperial ? 'mph' : 'km/h';
   $('distanceUnit').textContent = imperial ? 'mi' : 'm';
-  $('sumDistanceUnit').textContent = imperial ? 'mi' : 'm';
-  $('sumSpeedUnit').textContent = imperial ? 'mph' : 'km/h';
-  $('sumMaxSpeedUnit').textContent = imperial ? 'mph' : 'km/h';
   $('lapUnit').textContent = imperial ? 'laps · 0.25 mi' : 'laps · 400 m';
 }
 
@@ -4502,40 +4558,19 @@ function renderHiit(s, imperial){
    walk, which is a miserable thing to be handed at the end of one. */
 function renderSummary(s){
   const kind = s.workout && s.workout !== 'none' ? s.workout : 'workout';
-  /* The walker's own name, or none at all for a guest — better than
-   congratulating somebody by the wrong name. */
-  $('sumHead').textContent = walker ? ('Nice work, ' + walker) : 'Nice work';
-  $('sumCoach').textContent = s.summaryLine || '';
-  /* Up to three lines, the same cap History.MAX_SHOWN keeps; hidden with none,
-     which is every guest and every walk too short to record. */
-  const wins = (s.achievements || []).slice(0, 3);
-  const winsEl = $('sumWins');
-  winsEl.textContent = '';
-  wins.forEach(function(line){
-    const pill = document.createElement('span');
-    pill.textContent = line;
-    winsEl.appendChild(pill);
-  });
-  winsEl.classList.toggle('on', wins.length > 0);
-  $('sumSub').textContent  = kind + ' complete';
   /* The workout without its cool-down (4 Dec 2026, the owner's request):
      Kotlin freezes `run` when the cool-down begins. The top-level fields keep
      counting through it and stay the fallback for a frame without `run`. */
   const r = s.run || s;
-  const num = v => (v == null ? 0 : v);
-  $('sumTime').textContent = mmss(num(r.elapsed));
-  $('sumDist').textContent = displayCovered(num(r.distance), IMPERIAL);
-  $('sumCal').textContent  = nf(num(r.calories));
-  $('sumAvg').textContent  = displaySpeed(num(r.avgSpeed), IMPERIAL);
-  $('sumMax').textContent  = displaySpeed(num(r.maxSpeed), IMPERIAL);
-  $('sumInc').textContent  = num(r.avgIncline).toFixed(1);
-  $('sumHr').textContent   = r.avgPulse ? r.avgPulse : '—';
-  /* Feet, whatever the units setting — asked for that way. */
-  $('sumClimb').textContent = displayClimb(num(r.climbM), true);
+  /* The walker's own name, or none at all for a guest — better than
+     congratulating somebody by the wrong name. */
+  paintFigures($('screenSummary'), r, walker ? ('Nice work, ' + walker) : 'Nice work',
+               kind + ' complete', s.summaryLine || '', s.achievements || []);
 
   /* The summary is redrawn on every frame, five a second, but its figures are
      frozen once the workout ends, so the heart view is drawn again only when
      they change. */
+  const num = v => (v == null ? 0 : v);
   const key = [num(r.elapsed), num(r.avgPulse), num(r.vo2max),
                (r.zoneSecs || []).join(','), IMPERIAL].join('|');
   if (key !== sumKey){
@@ -4544,67 +4579,107 @@ function renderSummary(s){
   }
 }
 
+/* One field of a summary, by name. The live summary and a past walk opened
+   from History are the same markup (see sumCopy), so nothing that paints one
+   looks an element up by id. */
+function sf(root, name){ return root.querySelector('[data-f="' + name + '"]'); }
+
+/* The figures view, into either copy of it. `r` is a run's totals: the live
+   `run`, or a walk from History, which carries the same names. */
+function paintFigures(root, r, head, sub, coach, wins){
+  const num = v => (v == null ? 0 : v);
+  sf(root, 'sumHead').textContent = head;
+  sf(root, 'sumSub').textContent = sub;
+  sf(root, 'sumCoach').textContent = coach;
+  /* Up to three lines, the same cap History.MAX_SHOWN keeps; hidden with none,
+     which is every guest and every walk too short to record. */
+  const winsEl = sf(root, 'sumWins');
+  winsEl.textContent = '';
+  wins.slice(0, 3).forEach(function(line){
+    const pill = document.createElement('span');
+    pill.textContent = line;
+    winsEl.appendChild(pill);
+  });
+  winsEl.classList.toggle('on', wins.length > 0);
+  sf(root, 'sumTime').textContent = mmss(num(r.elapsed));
+  sf(root, 'sumDist').textContent = displayCovered(num(r.distance), IMPERIAL);
+  sf(root, 'sumCal').textContent  = nf(num(r.calories));
+  sf(root, 'sumAvg').textContent  = displaySpeed(num(r.avgSpeed), IMPERIAL);
+  sf(root, 'sumMax').textContent  = displaySpeed(num(r.maxSpeed), IMPERIAL);
+  sf(root, 'sumInc').textContent  = num(r.avgIncline).toFixed(1);
+  sf(root, 'sumHr').textContent   = r.avgPulse ? r.avgPulse : '—';
+  /* Feet, whatever the units setting — asked for that way. */
+  sf(root, 'sumClimb').textContent = displayClimb(num(r.climbM), true);
+  sf(root, 'sumDistanceUnit').textContent = IMPERIAL ? 'mi' : 'm';
+  sf(root, 'sumSpeedUnit').textContent = IMPERIAL ? 'mph' : 'km/h';
+  sf(root, 'sumMaxSpeedUnit').textContent = IMPERIAL ? 'mph' : 'km/h';
+}
+
 /* --- the summary's carousel (phase 5, owner's design, 11 Dec 2026) ----------
    Two views: the figures and the heart. Every SUM_ROTATE_MS the other view
    slides in from the left; a swipe brings it in from the side the finger came
    from, and restarts the 10 s. DONE is outside both views. With no pulse read
    on the run there is no heart view, and so no carousel: the figures stand
-   alone, as they always did. */
-const SUM_PAGES = ['sumPageMain', 'sumPageHeart'];
+   alone, as they always did.
+
+   One of these per copy of the summary: the live one, and a past walk opened
+   from History, which behaves exactly the same (owner, 14 Dec 2026). */
 const SUM_ROTATE_MS = 10000;
-let sumIdx = 0, sumTimer = 0, sumHideTimer = 0, sumHeartOn = false, sumKey = '';
+let sumKey = '';
 
-function sumPlace(el, x, animate){
-  el.style.webkitTransition = el.style.transition = animate ? '' : 'none';
-  el.style.webkitTransform = el.style.transform = 'translateX(' + x + 'px)';
-}
+function sumCarousel(root){
+  const pages = root.querySelectorAll('.sumpage'), dots = root.querySelector('.sumdots').children;
+  const c = { idx: 0, timer: 0, hide: 0, heart: false };
+  const place = (el, x, animate) => {
+    el.style.webkitTransition = el.style.transition = animate ? '' : 'none';
+    el.style.webkitTransform = el.style.transform = 'translateX(' + x + 'px)';
+  };
+  /* -1: the incoming view enters from the left and the row moves right — the
+     way the owner asked the rotation to run. +1 the other way, for a swipe to
+     the left. With two views either way leads to the other one. */
+  c.go = dir => {
+    if (!c.heart) return;
+    const from = pages[c.idx];
+    c.idx = 1 - c.idx;
+    const to = pages[c.idx];
+    place(to, dir < 0 ? -1280 : 1280, false);
+    to.style.visibility = 'visible';
+    // Read a layout property so the start position is committed before the
+    // transition is switched back on; otherwise the page appears without sliding.
+    void to.offsetWidth;
+    place(to, 0, true);
+    place(from, dir < 0 ? 1280 : -1280, true);
+    for (let i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === c.idx);
+    // Hide whatever is not showing once the slide is over — by index at that
+    // moment, so two quick swipes cannot hide the page that ended up in front.
+    clearTimeout(c.hide);
+    c.hide = setTimeout(() => {
+      for (let i = 0; i < pages.length; i++) if (i !== c.idx) pages[i].style.visibility = 'hidden';
+    }, 700);
+  };
+  c.arm = () => {
+    clearInterval(c.timer);
+    c.timer = c.heart ? setInterval(() => c.go(-1), SUM_ROTATE_MS) : 0;
+  };
+  c.stop = () => { clearInterval(c.timer); clearTimeout(c.hide); c.timer = 0; };
+  c.reset = () => {
+    c.stop(); c.idx = 0; c.heart = false;
+    place(pages[0], 0, false);
+    pages[0].style.visibility = 'visible';
+    pages[1].style.visibility = 'hidden';
+    root.querySelector('.sumdots').classList.remove('on');
+    for (let i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === 0);
+  };
+  /* Whether there is a heart view to rotate to; starts the 10 s if so. */
+  c.setHeart = on => {
+    c.heart = on;
+    root.querySelector('.sumdots').classList.toggle('on', on);
+    c.arm();
+  };
 
-/* -1: the incoming view enters from the left and the row moves right — the
-   way the owner asked the rotation to run. +1 the other way, for a swipe to
-   the left. With two views either way leads to the other one. */
-function sumGo(dir){
-  if (!sumHeartOn) return;
-  const from = $(SUM_PAGES[sumIdx]);
-  sumIdx = 1 - sumIdx;
-  const to = $(SUM_PAGES[sumIdx]);
-  sumPlace(to, dir < 0 ? -1280 : 1280, false);
-  to.style.visibility = 'visible';
-  // Read a layout property so the start position is committed before the
-  // transition is switched back on; otherwise the page appears without sliding.
-  void to.offsetWidth;
-  sumPlace(to, 0, true);
-  sumPlace(from, dir < 0 ? 1280 : -1280, true);
-  const dots = $('sumDots').children;
-  for (let i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === sumIdx);
-  // Hide whatever is not showing once the slide is over — by index at that
-  // moment, so two quick swipes cannot hide the page that ended up in front.
-  clearTimeout(sumHideTimer);
-  sumHideTimer = setTimeout(() => {
-    SUM_PAGES.forEach((id, i) => { if (i !== sumIdx) $(id).style.visibility = 'hidden'; });
-  }, 700);
-}
-
-function sumArm(){
-  clearInterval(sumTimer);
-  sumTimer = sumHeartOn ? setInterval(() => sumGo(-1), SUM_ROTATE_MS) : 0;
-}
-
-function sumReset(){
-  clearInterval(sumTimer); clearTimeout(sumHideTimer);
-  sumTimer = 0; sumIdx = 0; sumHeartOn = false; sumKey = '';
-  sumPlace($('sumPageMain'), 0, false);
-  $('sumPageMain').style.visibility = 'visible';
-  $('sumPageHeart').style.visibility = 'hidden';
-  $('sumDots').classList.remove('on');
-  const dots = $('sumDots').children;
-  for (let i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === 0);
-}
-
-/* A swipe: more than 60px across and more across than down. Mouse as well as
-   touch, so it can be tried in a desktop browser. A touch that starts on DONE
-   is DONE's, not a swipe. */
-(() => {
-  const el = $('screenSummary');
+  /* A swipe: more than 60px across and more across than down. Mouse as well as
+     touch, so it can be tried in a desktop browser. A touch that starts on a
+     button (DONE, BACK) is the button's, not a swipe. */
   let x0 = null, y0 = 0;
   const down = (x, y, e) => {
     x0 = e.target && e.target.closest && e.target.closest('button') ? null : x;
@@ -4615,21 +4690,35 @@ function sumReset(){
     const dx = x - x0, dy = y - y0;
     x0 = null;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)){
-      sumGo(dx > 0 ? -1 : 1);
-      sumArm();
+      c.go(dx > 0 ? -1 : 1);
+      c.arm();
     }
   };
-  el.addEventListener('touchstart', e => down(e.touches[0].clientX, e.touches[0].clientY, e), { passive: true });
-  el.addEventListener('touchend', e => { const t = e.changedTouches[0]; up(t.clientX, t.clientY); });
-  el.addEventListener('mousedown', e => down(e.clientX, e.clientY, e));
-  el.addEventListener('mouseup', e => up(e.clientX, e.clientY));
-})();
+  root.addEventListener('touchstart', e => down(e.touches[0].clientX, e.touches[0].clientY, e), { passive: true });
+  root.addEventListener('touchend', e => { const t = e.changedTouches[0]; up(t.clientX, t.clientY); });
+  root.addEventListener('mousedown', e => down(e.clientX, e.clientY, e));
+  root.addEventListener('mouseup', e => up(e.clientX, e.clientY));
+  return c;
+}
+
+/* The live summary's carousel, kept under the names the headless suite and
+   the screenshot script drive it by. */
+function sumGo(dir){ sumLive.go(dir); }
+function sumReset(){ sumLive.reset(); sumKey = ''; }
 
 /* Nice round steps for an axis: about `n` of them across lo..hi. */
 function niceStep(range, n){
   const raw = range / n, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
   const f = raw / mag;
   return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * mag;
+}
+
+/* The live summary's heart view: this walk's trace and zones, from Kotlin. */
+function renderHeart(r){
+  let trace = [], hz = {};
+  try { trace = JSON.parse(Stride.hrTrace() || '{}').samples || []; } catch (e) {}
+  try { hz = JSON.parse(Stride.hrZones() || '{}'); } catch (e) {}
+  return paintHeart($('screenSummary'), sumLive, r, trace, hz.floors || [], hz.resting || 0, false);
 }
 
 /**
@@ -4639,54 +4728,53 @@ function niceStep(range, n){
  * All of it is the run **without the cool-down**, like the rest of the
  * summary (owner, 11 Dec 2026): the zone seconds are `run`'s, frozen when the
  * cool-down began, and the trace is cut at the run's elapsed time — the trace
- * is timed on the same session clock. Returns what it drew, for the headless
+ * is timed on the same session clock.
+ *
+ * `past` is a walk opened from History: its floors are the ones it was zoned
+ * by, and the "needs …" hints, which are advice for the walk just finished,
+ * say what the walk lacked instead. Returns what it drew, for the headless
  * suite.
  */
-function renderHeart(r){
+function paintHeart(root, car, r, trace, floors, resting, past){
   const avg = r.avgPulse || 0, peak = r.maxPulse || 0, end = r.elapsed || 0;
   const out = { on: false, graph: null, rows: 0, vo2: '' };
-  sumHeartOn = avg > 0;
-  $('sumDots').classList.toggle('on', sumHeartOn);
-  sumArm();
-  if (!sumHeartOn) return out;
+  car.setHeart(avg > 0);
+  if (!(avg > 0)) return out;
   out.on = true;
 
-  let trace = [], hz = {};
-  try { trace = JSON.parse(Stride.hrTrace() || '{}').samples || []; } catch (e) {}
-  try { hz = JSON.parse(Stride.hrZones() || '{}'); } catch (e) {}
   trace = trace.filter(p => p[0] <= end + 0.5);
-  const floors = hz.floors || [];
   const zoned = floors.length > 5;
 
-  $('hvAvg').textContent = avg;
-  $('hvPeak').textContent = peak > 0 ? peak : '—';
+  sf(root, 'hvAvg').textContent = avg;
+  sf(root, 'hvPeak').textContent = peak > 0 ? peak : '—';
 
   /* VO2 max: a figure only when Kotlin made one (Vo2Estimate), and otherwise
      a line saying what it needs, because an empty box reads as broken. */
   const vo2 = r.vo2max || 0;
   if (vo2 > 0){
-    $('hvVo2').innerHTML = '≈ ' + Math.round(vo2) + '<small>ml/kg/min</small>';
-    $('hvVo2Note').textContent = 'estimate from this run';
+    sf(root, 'hvVo2').innerHTML = '≈ ' + Math.round(vo2) + '<small>ml/kg/min</small>';
+    sf(root, 'hvVo2Note').textContent = 'estimate from this run';
     out.vo2 = String(Math.round(vo2));
   } else {
-    $('hvVo2').textContent = '—';
-    const resting = hz.resting || 0;
-    $('hvVo2Note').textContent = !zoned ? 'needs your age in Settings'
+    sf(root, 'hvVo2').textContent = '—';
+    sf(root, 'hvVo2Note').textContent = past ? 'no estimate for this run'
+      : !zoned ? 'needs your age in Settings'
       : (resting < 30 || resting > 110) ? 'needs a resting heart rate in Settings'
       : 'needs 10 min steady in zone 2 or above';
   }
 
-  const labels = $('hvLabels');
+  const labels = sf(root, 'hvLabels');
   labels.innerHTML = '';
   const hasBeat = trace.some(p => p[1] > 0);
-  $('hvPlot').style.display = zoned && hasBeat ? '' : 'none';
-  $('hvNone').textContent = !zoned
-    ? 'Add your age in Settings to see your zones.'
+  const none = sf(root, 'hvNone');
+  sf(root, 'hvPlot').style.display = zoned && hasBeat ? '' : 'none';
+  none.textContent = !zoned
+    ? (past ? 'No heart-rate zones were set for this workout.' : 'Add your age in Settings to see your zones.')
     : hasBeat ? '' : 'No heart-rate trace was kept for this workout.';
-  $('hvNone').classList.toggle('on', !!$('hvNone').textContent);
+  none.classList.toggle('on', !!none.textContent);
 
   if (zoned && hasBeat){
-    const cv = $('hvCanvas');
+    const cv = sf(root, 'hvCanvas');
     const g = STRIDE.hrGraph(cv, trace, { floors: floors, bands: true, minSpan: 0,
                                           span: end, head: false, pace: { colour: PAL.accent } });
     out.graph = g;
@@ -4729,7 +4817,7 @@ function renderHeart(r){
   /* Time in each zone, "below zone 1" included so the rows add up to the run
      less what the strap did not read (owner, 11 Dec 2026). */
   const rows = STRIDE.zoneRows(r.zoneSecs || [], { zero: true, zeroName: 'Below zone 1' });
-  const bar = $('hvBar'), list = $('hvZones');
+  const bar = sf(root, 'hvBar'), list = sf(root, 'hvZones');
   bar.innerHTML = ''; list.innerHTML = '';
   bar.style.display = rows.length ? '' : 'none';
   const total = rows.reduce((a, z) => a + z.secs, 0);
