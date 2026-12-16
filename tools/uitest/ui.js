@@ -1878,6 +1878,13 @@ JSDOM.fromFile(path, {
       f('sumPageHeart').style.visibility === 'visible' && f('sumPageHeart').style.transform === 'translateX(0px)' &&
       w.eval('sumLive.idx') === 0 && $('sumPageHeart').style.transform !== 'translateX(0px)'
         ? 'heart in' : '!');
+    /* The view not showing is parked 1280px aside. Unclipped, it made the page
+       two screens wide, and on the console a swipe dragged the whole page
+       (16 Dec 2026). jsdom has no layout, so check the rule itself. */
+    check('both summaries clip their parked view and keep sideways drags', () => {
+      const css = w.document.documentElement.innerHTML;
+      return /#screenSummary, \.histrun\{overflow:hidden;touch-action:pan-y\}/.test(css) ? 'clipped' : '!no rule';
+    });
     click($('histRunBack'));
     check('BACK returns to the list and stops the timer', () =>
       !run.classList.contains('on') && $('screenHistory').classList.contains('on') && !w.eval('histRun.timer')

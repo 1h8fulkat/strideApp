@@ -654,6 +654,14 @@ button.pulse{animation:pulse .9s ease-out 2}
   -webkit-transition:-webkit-transform .6s ease;transition:transform .6s ease;
 }
 .sumheart{visibility:hidden}
+/* Both copies of the summary — the live one and a past walk opened from
+   History — clip their own box and keep sideways drags for the swipe. The
+   view not showing is parked 1280px to one side, and unclipped it made the
+   page two screens wide: on the console a swipe on a past walk dragged the
+   whole page sideways (owner, 16 Dec 2026), because Chromium 51 on Android
+   still pans a page that overflows, whatever overflow:hidden on html and
+   body says. */
+#screenSummary, .histrun{overflow:hidden;touch-action:pan-y}
 .sumdots{position:absolute;left:0;right:0;bottom:136px;height:12px;text-align:center;display:none}
 .sumdots.on{display:block}
 .sumdots i{display:inline-block;width:12px;height:12px;margin:0 8px;border-radius:6px;background:var(--track-line)}
@@ -2972,6 +2980,7 @@ function closeHistory(){ closeRun(); $('screenHistory').classList.remove('on'); 
 function openRun(w){
   const root = $('histRun'), kind = w.kind || 'casual';
   histRun.reset();
+  unpan();
   root.classList.add('on');
   paintFigures(root, w, w.startedAt ? histDate(w.startedAt) + ' · ' + histTime(w.startedAt) : 'Undated',
                ((KIND_GLYPH[kind] || '') + ' ' + histPlan(w)).trim(), w.coachLine || '', w.earned || []);
@@ -2979,7 +2988,13 @@ function openRun(w){
   try { trace = JSON.parse(Stride.historyTrace(walker, w.id) || '{}').samples || []; } catch (e) {}
   return paintHeart(root, histRun, w, trace, w.zoneFloors || [], 0, true);
 }
-function closeRun(){ histRun.stop(); $('histRun').classList.remove('on'); }
+function closeRun(){ histRun.stop(); $('histRun').classList.remove('on'); unpan(); }
+
+/* Put the page back where it belongs if anything ever panned it. */
+function unpan(){
+  window.scrollTo(0, 0);
+  document.body.scrollLeft = document.documentElement.scrollLeft = 0;
+}
 
 /* The summary's pages, shared with the past-walk view rather than written
    twice. Every element with an id in the live summary is also named by
