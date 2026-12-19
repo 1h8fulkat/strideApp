@@ -50,6 +50,37 @@ class SessionRulesTest {
 
     // ---- PAUSE --------------------------------------------------------------
 
+    // ---- STOP on the treadmill's own keys ------------------------------------
+
+    @Test fun boardLeavingRunningMidWalkIsAStop() {
+        val M = FitPro.Mode
+        assertTrue(SessionRules.boardStopped(M.RUNNING, M.PAUSE, Session.ACTIVE))
+        assertTrue(SessionRules.boardStopped(M.RUNNING, M.PAUSE, Session.WARMUP))
+        assertTrue(SessionRules.boardStopped(M.RUNNING, M.IDLE, Session.ACTIVE))
+        assertTrue(SessionRules.boardStopped(M.RUNNING, M.RESULTS, Session.ACTIVE))
+    }
+
+    @Test fun ourOwnStopsAndOtherStatesAreNotAStop() {
+        val M = FitPro.Mode
+        // Our STOP and the end of a workout change the session first.
+        assertFalse(SessionRules.boardStopped(M.RUNNING, M.PAUSE, Session.PAUSED))
+        assertFalse(SessionRules.boardStopped(M.RUNNING, M.PAUSE, Session.SUMMARY))
+        // The cool-down is left to run to the summary.
+        assertFalse(SessionRules.boardStopped(M.RUNNING, M.PAUSE, Session.COOLDOWN))
+        // Not an edge out of Running.
+        assertFalse(SessionRules.boardStopped(M.PAUSE, M.PAUSE, Session.ACTIVE))
+        assertFalse(SessionRules.boardStopped(null, M.PAUSE, Session.ACTIVE))
+        assertFalse(SessionRules.boardStopped(M.IDLE, M.RUNNING, Session.ACTIVE))
+        // The safety key has its own rule.
+        assertFalse(SessionRules.boardStopped(M.RUNNING, M.DMK, Session.ACTIVE))
+    }
+
+    @Test fun endAfterATreadmillStopFinishesWithNoCooldown() {
+        // The owner's report: COOL DOWN after the physical STOP put up the
+        // cool-down. Once the stop lands in PAUSED, END finishes instead.
+        assertEquals(SessionRules.End.FINISH_FROM_PAUSE, SessionRules.onEnd(Session.PAUSED, hiit = false))
+    }
+
     @Test fun pauseRemembersThePaceAndLeavesAMovingSession() {
         val p = SessionRules.onPause(Session.ACTIVE, targetKph = 5.4, pausedKph = 0.0)
         assertTrue(p.leaveMoving)

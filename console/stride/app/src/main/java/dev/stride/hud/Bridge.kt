@@ -475,20 +475,9 @@ class Bridge(private val a: MainActivity) {
     /** Belt to a halt, timer held. The board's own Pause is the legal exit
      *  from Running — writing Idle while running is silently ignored. */
     @JavascriptInterface fun pause() {
-        val p = SessionRules.onPause(a.session, a.targetKph, a.pausedKph)
-        if (p.leaveMoving) {
-            a.accumulatedMs += SystemClock.elapsedRealtime() - a.activeSince
-            // Before the phase is torn down, because it is the phase that
-            // is being remembered — see holdWarmup.
-            a.holdWarmup()
-            a.session = Session.PAUSED
-            a.pausedAt = SystemClock.elapsedRealtime()
-            a.phaseEndsAt = 0L
-            a.phaseTotalMs = 0L
-        }
         // Remember the pace so RESUME can go straight back to it. Taken
         // before the stop zeroes it.
-        a.pausedKph = p.pausedKph
+        a.enterPause(a.targetKph)
         a.guard.stopBelt("stop pressed")
         a.repaint()
     }

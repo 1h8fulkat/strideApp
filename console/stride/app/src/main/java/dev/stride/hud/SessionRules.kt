@@ -33,6 +33,33 @@ object SessionRules {
     )
 
     /**
+     * The treadmill's own STOP key, seen only as the board leaving Running.
+     *
+     * Physical presses never reach this app (see the poll loop), so until
+     * 19 Dec 2026 a STOP on the console's keys halted the belt and left the
+     * walk ACTIVE: the dial followed the board's speed echo down and nothing
+     * else on the screen changed. COOL DOWN then took the "walk in progress"
+     * branch and started a cool-down, spinning the belt back up — the owner's
+     * report. Landing in PAUSED like the screen's STOP fixes both: the screen
+     * shows the pause, RESUME is offered, and END finishes with no cool-down.
+     *
+     * Only out of ACTIVE or WARMUP. Both of the console's own stops (PAUSE
+     * and the end of a workout) change the session *before* they write Pause,
+     * so a Running→stopped edge while the session still says moving cannot be
+     * ours. The cool-down is left alone: it is already on its way to the
+     * summary, and END there finishes at once. The safety key is handled
+     * first by [onKeyOut]; DMK is not in the list below.
+     *
+     * Pause is what the board reports for its own stop; Idle and Results are
+     * in the list because a second press on some consoles ends the workout
+     * outright, and a board that skips Pause must not leave the walk ACTIVE.
+     */
+    fun boardStopped(prevMode: Int?, mode: Int?, session: Int): Boolean =
+        prevMode == FitPro.Mode.RUNNING &&
+            (mode == FitPro.Mode.PAUSE || mode == FitPro.Mode.IDLE || mode == FitPro.Mode.RESULTS) &&
+            (session == Session.ACTIVE || session == Session.WARMUP)
+
+    /**
      * A safety key pulled while the belt was live. Null when there is nothing
      * to do: the key is in, or the session was not moving (a key pulled during
      * a pause leaves the pause, and the pace it remembers, as they were).

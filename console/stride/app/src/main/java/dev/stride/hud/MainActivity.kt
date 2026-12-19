@@ -480,6 +480,36 @@ class MainActivity : Activity() {
     @Volatile internal var pausedAt = 0L
 
     /**
+     * The last non-zero setpoint a frame left behind. A STOP on the treadmill's keys
+     * can arrive in the same frame as the board's speed echo dropping, and
+     * the echo is adopted into [targetKph] before [accumulate] sees the mode,
+     * so RESUME's pace and the coast grace both have to come from here.
+     */
+    @Volatile private var lastFrameKph = 0.0
+
+    /**
+     * Into PAUSED with the timer held — what the screen's STOP and the
+     * treadmill's own STOP have in common. The caller stops the belt, or
+     * (for the treadmill's key) the board already has.
+     *
+     * @param kphAtPress the pace RESUME should return to.
+     */
+    internal fun enterPause(kphAtPress: Double) {
+        val p = SessionRules.onPause(session, kphAtPress, pausedKph)
+        if (p.leaveMoving) {
+            accumulatedMs += SystemClock.elapsedRealtime() - activeSince
+            // Before the phase is torn down, because it is the phase that
+            // is being remembered — see holdWarmup.
+            holdWarmup()
+            session = Session.PAUSED
+            pausedAt = SystemClock.elapsedRealtime()
+            phaseEndsAt = 0L
+            phaseTotalMs = 0L
+        }
+        pausedKph = p.pausedKph
+    }
+
+    /**
      * The warm-up a pause interrupted, held until RESUME hands it back.
      *
      * A pause in the middle of the warm-up is a pause in the middle of the
@@ -2975,6 +3005,7 @@ class MainActivity : Activity() {
         // then stays up until acknowledged, and re-arms instantly if 8 recurs.
         val keyOut = boardMode == FitPro.Mode.DMK
         if (keyOut) dmkLatched = true
+        val prevBoardMode = lastBoardMode
         if (boardMode != null && boardMode != lastBoardMode) {
             Log.i(TAG, "board WorkoutMode -> $boardMode (${FitPro.Mode.name(boardMode)})")
             lastBoardMode = boardMode
@@ -3001,6 +3032,23 @@ class MainActivity : Activity() {
             pausedKph = out.pausedKph
             rampReason = ""
         }
+        // The treadmill's own STOP key — see SessionRules.boardStopped. After
+        // the key-out check, so a pulled key keeps its own rule (forget the
+        // pace) rather than this one.
+        if (boardMode != null && SessionRules.boardStopped(prevBoardMode, boardMode, session)) {
+            val kph = maxOf(targetKph, lastFrameKph)
+            enterPause(kph)
+            // The belt runs down from where it was, and gets the time to:
+            // a coasting belt after a stop is not a runaway (E12).
+            guard.coast.commanded(SystemClock.elapsedRealtime(), kph)
+            targetKph = 0.0
+            rampReason = ""
+            Log.i(TAG, "stop on the treadmill's keys (board ${FitPro.Mode.name(boardMode)}) " +
+                    "— paused, RESUME returns to ${"%.1f".format(kph)} km/h")
+        }
+        // Only a pace worth returning to: the echo may reach zero a frame
+        // before the mode does.
+        if (targetKph > 0.0) lastFrameKph = targetKph
 
         val rawDistance = v[FitPro.Field.DISTANCE] ?: 0.0
         val rawCalories = v[FitPro.Field.CALORIES] ?: 0.0
