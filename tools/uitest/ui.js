@@ -1717,6 +1717,81 @@ JSDOM.fromFile(path, {
       return a.length === 3 && a[0].zone === 2 && b.length === 4 && b[0].name === 'Resting'
         ? 'without 3, with 4' : '!' + a.length + '/' + b.length;
     });
+
+    /* Splits, Recovery and the incline (owner, 19 Dec 2026). A bridge whose
+       trace carries a grade and whose run kept splits and a cool-down. */
+    {
+      const trG = tr.filter(p => p[0] <= 1800).map(p => [p[0], p[1], p[2], p[0] > 600 && p[0] < 1200 ? 4 : 0]);
+      const mile = 1609.344;
+      const splitsMi = [[1, 530, mile, 151, 12.3], [2, 511, mile, 164, 0], [3, 504, mile, 171, 3], [4, 58, 0.12 * mile, 176]];
+      const splitsKm = [[1, 330, 1000, 150], [2, 320, 1000, 160]];
+      const rec = [];
+      for (let t = 0; t <= 300; t++) rec.push([t, Math.round(176 - 50 * (1 - Math.exp(-t / 70)))]);
+      let kept = { splitsMi: splitsMi, splitsKm: splitsKm, recovery: rec };
+      w.Stride = new Proxy({}, { get: (t, k) => {
+        if (k === 'hrZones') return () => JSON.stringify({ floors: [60,120,132,144,156,168], resting: 60 });
+        if (k === 'hrTrace') return () => JSON.stringify(Object.assign({ bucket: 10, samples: trG }, kept));
+        return real && real[k];
+      }});
+      const mi = Object.assign({}, run, { maxIncline: 4, avgIncline: 4 });
+      w.render({ mode:'welcome' });
+      w.render(Object.assign(sum(mi), { units: 'mi' }));
+      const h2 = w.renderHeart(mi);
+      check('paired cards: max, best pace and max HR under the averages', () => {
+        const t = id => $(id).textContent;
+        return t('sumPace') === '9:39' && t('sumPaceUnit') === '/mi' && t('sumPaceBest') === '8:47' &&
+               t('sumHrMax') === '168' && t('sumIncMax') === '4.0'
+          ? 'pace ' + t('sumPace') + ' best ' + t('sumPaceBest') : '!' + t('sumPace') + ' ' + t('sumPaceBest') + ' ' + t('sumHrMax');
+      });
+      check('the incline is drawn under the heart graph', () =>
+        h2.graph && h2.graph.grade.drawn > 0 && h2.graph.grade.top === 4 &&
+        $('hvKey').classList.contains('on') &&
+        /^Heart rate, by zoneSpeedIncline, up to 4\.0%$/.test($('hvKey').textContent)
+          ? 'grade to ' + h2.graph.grade.top + '%, key: ' + $('hvKey').textContent : '!' + $('hvKey').textContent);
+      check('four dots, splits in miles with the part mile last', () => {
+        const rows = $('spTable').querySelectorAll('tr');
+        const last = rows[rows.length - 1].textContent;
+        return w.eval('sumLive.avail').join() === 'true,true,true,true' && rows.length === 5 &&
+               /^0\.120:58/.test(last) && $('spTitle').textContent === 'Splits · per mile' &&
+               rows[3].className === 'best' && $('spBest').textContent === '8:24'
+          ? rows.length - 1 + ' splits, fastest ' + $('spBest').textContent : '!' + rows.length + ' ' + last + ' ' + rows[3].className;
+      });
+      check('each split shows its climb in feet', () => {
+        const rows = $('spTable').querySelectorAll('tr');
+        return /Climb$/.test(rows[0].textContent) && /40ft$/.test(rows[1].textContent) && /0ft$/.test(rows[4].textContent)
+          ? 'mile 1 climbed 40 ft' : '!' + rows[1].textContent;
+      });
+      check('the recovery line is coloured by zone, with the zone floors labelled', () => {
+        const labs = Array.prototype.map.call($('rcLabels').children, d => d.className + ':' + d.textContent);
+        return labs.indexOf('lab bpm:156') >= 0 && labs.indexOf('lab bpm:168') >= 0 ? labs.length + ' labels' : '!' + labs.join(' ');
+      });
+      check('recovery: run-end pulse and the drop at one and two minutes', () => {
+        const t = id => $(id).textContent;
+        return t('rcStart') === '176' && t('rc1') === '147' && t('rc1d') === '−29 bpm' && t('rc2') === '135'
+          ? t('rcStart') + ' → ' + t('rc1') + ' (' + t('rc1d') + ') → ' + t('rc2') + ' (' + t('rc2d') + ')'
+          : '!' + t('rcStart') + ' ' + t('rc1') + ' ' + t('rc1d') + ' ' + t('rc2');
+      });
+      w.sumGo(-1); w.sumGo(-1);
+      check('the rotation walks figures, heart, splits in order', () =>
+        w.eval('sumLive.idx') === 2 && $('sumPageSplits').style.transform === 'translateX(0px)'
+          ? 'on splits' : '!' + w.eval('sumLive.idx'));
+      w.sumGo(-1); w.sumGo(-1);
+      check('and wraps from recovery to the figures', () =>
+        w.eval('sumLive.idx') === 0 ? 'back on figures' : '!' + w.eval('sumLive.idx'));
+      kept = { splitsMi: splitsMi, splitsKm: splitsKm, recovery: rec.slice(0, 40) };
+      w.render({ mode:'welcome' });
+      w.render(Object.assign(sum(mi), { units: 'km' }));
+      check('under a minute of cool-down: no recovery page; km splits in km', () =>
+        w.eval('sumLive.avail').join() === 'true,true,true,false' && $('sumDots').children[3].style.display === 'none' &&
+        $('spTitle').textContent === 'Splits · per km' && $('spTable').querySelectorAll('tr').length === 3
+          ? 'three pages' : '!' + w.eval('sumLive.avail').join());
+      kept = {};
+      w.render({ mode:'welcome' });
+      w.render(sum(run));
+      check('a run with nothing kept (every run before this) has figures and heart only', () =>
+        w.eval('sumLive.avail').join() === 'true,true,false,false' ? 'two pages' : '!' + w.eval('sumLive.avail').join());
+      w.Stride = real;
+    }
     w.render({ mode:'welcome' });
     w.Stride = real;
   }
@@ -1845,8 +1920,8 @@ JSDOM.fromFile(path, {
     check('a walk with nothing stored does not open', () =>
       !run.classList.contains('on') && traced.length === 0 ? 'stays on the list' : '!opened');
     check('the copy has no ids of its own', () =>
-      run.querySelectorAll('[id]').length === 1 && run.querySelectorAll('.sumpage').length === 2
-        ? 'two pages, only BACK has an id' : '!' + run.querySelectorAll('[id]').length + ' ids');
+      run.querySelectorAll('[id]').length === 1 && run.querySelectorAll('.sumpage').length === 4
+        ? 'four pages, only BACK has an id' : '!' + run.querySelectorAll('[id]').length + ' ids');
 
     click(rows()[0]);
     check('tapping it opens its summary, figures first', () =>

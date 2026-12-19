@@ -653,7 +653,7 @@ button.pulse{animation:pulse .9s ease-out 2}
   position:absolute;top:0;left:0;width:1280px;height:650px;
   -webkit-transition:-webkit-transform .6s ease;transition:transform .6s ease;
 }
-.sumheart{visibility:hidden}
+.sumheart, .sumextra{visibility:hidden}
 /* Both copies of the summary — the live one and a past walk opened from
    History — clip their own box and keep sideways drags for the swipe. The
    view not showing is parked 1280px to one side, and unclipped it made the
@@ -684,6 +684,11 @@ button.pulse{animation:pulse .9s ease-out 2}
 .card .k{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint)}
 .card .v{margin-top:12px;font-size:40px;font-weight:300;font-variant-numeric:tabular-nums}
 .card .v small{font-size:15px;color:var(--ink-dim);margin-left:3px}
+/* The second figure on a paired card — max under avg, best pace under avg
+   pace (owner, 19 Dec 2026: pairs rather than twelve cards, which would have
+   crowded out the coach line and the pills). */
+.card .n{margin-top:6px;font-size:19px;color:var(--ink-dim);font-variant-numeric:tabular-nums}
+.card .n b{font-weight:400;color:var(--ink)}
 .sumfoot{position:absolute;left:0;right:0;bottom:36px;text-align:center}
 .sumfoot button{width:280px;max-width:none;height:88px;font-size:19px}
 
@@ -692,7 +697,10 @@ button.pulse{animation:pulse .9s ease-out 2}
 .heart{position:absolute;top:0;left:0;right:0;bottom:0;padding:40px 60px 0}
 .heart .hvtop{height:84px;display:flex;align-items:flex-end;justify-content:space-between}
 .heart .hvtitle{font-size:20px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-dim);padding-bottom:10px}
-.heart .hvstats{display:flex;align-items:flex-end}
+/* Top-aligned, so every stat's label and figure share a line whether or not
+   it has a note under it (VO2 max, the recovery drops); bottom-aligned, the
+   ones without a note sat lower than the ones with (owner, 19 Dec 2026). */
+.heart .hvstats{display:flex;align-items:flex-start}
 .heart .hvstat{margin-left:44px;text-align:right}
 .heart .hvstat .k{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint)}
 .heart .hvstat .v{margin-top:6px;font-size:36px;font-weight:300;font-variant-numeric:tabular-nums}
@@ -717,6 +725,31 @@ button.pulse{animation:pulse .9s ease-out 2}
 .heart .hvz b{font-weight:400;margin-right:8px}
 .heart .hvz span{color:var(--ink-dim)}
 .heart .hvz .mono{margin-left:10px}
+.heart .hvplot .lab.inc{left:66px;top:268px;font-size:12px;color:var(--ink-faint)}
+/* What each mark on the graph is (owner, 19 Dec 2026): the incline's shaded
+   area was a mystery with only a faint label inside the plot, and the speed
+   line had no label at all. One row, between the plot and the zone bar. */
+.heart .hvkey{display:none;margin:0 0 0 56px;width:1034px;height:26px;line-height:26px;font-size:15px;color:var(--ink-dim);white-space:nowrap}
+.heart .hvkey.on{display:block}
+.heart .hvkey span{margin-right:40px}
+.heart .hvkey i{display:inline-block;width:24px;height:4px;border-radius:2px;margin-right:9px;vertical-align:middle}
+.heart .hvkey i.area{height:12px;border-radius:2px}
+
+/* Splits and Recovery (owner, 19 Dec 2026) sit in the same frame as the heart
+   view — .heart's padding and title row — so the four pages line up as they
+   slide. The table scrolls past about ten rows: a half marathon in miles is
+   fourteen. A vertical drag is not a swipe (sumCarousel), so it scrolls. */
+.sptable{margin-top:18px;height:452px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.sptable table{width:1160px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.sptable th{height:34px;font-size:12px;font-weight:400;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint);text-align:right;border-bottom:2px solid var(--track-line)}
+.sptable td{height:48px;font-size:24px;font-weight:300;text-align:right;border-bottom:1px solid var(--track-line)}
+.sptable th:first-child, .sptable td:first-child{text-align:left;width:120px}
+.sptable td small{font-size:14px;color:var(--ink-dim);margin-left:3px}
+.sptable tr.best td.pace{color:var(--accent)}
+.sptable tr.part td{color:var(--ink-dim)}
+.heart .rcnote{margin:4px 0 0 56px;width:1034px;font-size:17px;color:var(--ink-dim)}
+.heart .hvstat .n.drop{color:var(--accent);font-size:15px}
+
 
 /* ---- coach ribbon -------------------------------------------------------
    Docked in its own band between the hero and the control row. It used to
@@ -1618,11 +1651,11 @@ button.pulse{animation:pulse .9s ease-out 2}
       <div class="card"><div class="k">Time</div><div class="v" id="sumTime">0:00</div></div>
       <div class="card"><div class="k">Distance</div><div class="v"><span id="sumDist">0</span><small id="sumDistanceUnit">m</small></div></div>
       <div class="card"><div class="k">Calories</div><div class="v"><span id="sumCal">0</span><small>kcal</small></div></div>
-      <div class="card"><div class="k">Avg speed</div><div class="v"><span id="sumAvg">0.0</span><small id="sumSpeedUnit">km/h</small></div></div>
-      <div class="card"><div class="k">Max speed</div><div class="v"><span id="sumMax">0.0</span><small id="sumMaxSpeedUnit">km/h</small></div></div>
-      <div class="card"><div class="k">Avg incline</div><div class="v"><span id="sumInc">0.0</span><small>%</small></div></div>
-      <div class="card"><div class="k">Avg HR</div><div class="v"><span id="sumHr">—</span><small>bpm</small></div></div>
       <div class="card"><div class="k">Climb</div><div class="v"><span id="sumClimb">0</span><small>ft</small></div></div>
+      <div class="card"><div class="k">Speed</div><div class="v"><span id="sumAvg">0.0</span><small id="sumSpeedUnit">km/h</small></div><div class="n">max <b id="sumMax">0.0</b></div></div>
+      <div class="card"><div class="k">Pace</div><div class="v"><span id="sumPace">—</span><small id="sumPaceUnit">/km</small></div><div class="n">best <b id="sumPaceBest">—</b></div></div>
+      <div class="card"><div class="k">Heart rate</div><div class="v"><span id="sumHr">—</span><small>bpm</small></div><div class="n">max <b id="sumHrMax">—</b></div></div>
+      <div class="card"><div class="k">Incline</div><div class="v"><span id="sumInc">0.0</span><small>%</small></div><div class="n">max <b id="sumIncMax">0.0</b></div></div>
     </div>
   </div>
   </div>
@@ -1642,12 +1675,47 @@ button.pulse{animation:pulse .9s ease-out 2}
         <canvas id="hvCanvas" width="1034" height="290"></canvas>
         <div id="hvLabels"></div>
       </div>
+      <div class="hvkey" id="hvKey"></div>
       <div class="hvnone" id="hvNone"></div>
       <div class="hvbar" id="hvBar"></div>
       <div class="hvzones" id="hvZones"></div>
     </div>
   </div>
-  <div class="sumdots" id="sumDots"><i class="on"></i><i></i></div>
+  <!-- Splits by the console's unit, each with its time, distance, pace,
+       average speed and average pulse; the part-unit left over last. Filled
+       by paintSplits; only a run recorded since 19 Dec 2026 has them. -->
+  <div class="sumpage sumextra" id="sumPageSplits">
+    <div class="heart">
+      <div class="hvtop">
+        <div class="hvtitle" id="spTitle">Splits</div>
+        <div class="hvstats">
+          <div class="hvstat"><div class="k">Avg pace</div><div class="v"><span id="spAvg">—</span><small id="spAvgU"></small></div></div>
+          <div class="hvstat"><div class="k">Fastest</div><div class="v"><span id="spBest">—</span><small id="spBestU"></small></div></div>
+        </div>
+      </div>
+      <div class="sptable" id="spTable"></div>
+    </div>
+  </div>
+  <!-- The pulse through the cool-down — the only thing the cool-down gives
+       the summary (owner, 19 Dec 2026). Filled by paintRecovery. -->
+  <div class="sumpage sumextra" id="sumPageRecovery">
+    <div class="heart">
+      <div class="hvtop">
+        <div class="hvtitle">Recovery</div>
+        <div class="hvstats">
+          <div class="hvstat"><div class="k">Run ended</div><div class="v"><span id="rcStart">—</span><small>bpm</small></div></div>
+          <div class="hvstat"><div class="k">After 1 min</div><div class="v"><span id="rc1">—</span><small>bpm</small></div><div class="n drop" id="rc1d"></div></div>
+          <div class="hvstat"><div class="k">After 2 min</div><div class="v"><span id="rc2">—</span><small>bpm</small></div><div class="n drop" id="rc2d"></div></div>
+        </div>
+      </div>
+      <div class="hvplot">
+        <canvas id="rcCanvas" width="1034" height="290"></canvas>
+        <div id="rcLabels"></div>
+      </div>
+      <div class="rcnote">Your pulse through the cool-down, from the moment the run ended. Nothing else on this summary counts the cool-down.</div>
+    </div>
+  </div>
+  <div class="sumdots" id="sumDots"><i class="on"></i><i></i><i></i><i></i></div>
   <div class="sumfoot"><button class="primary" id="btnDone">DONE</button></div>
 </div>
 
@@ -2984,9 +3052,11 @@ function openRun(w){
   root.classList.add('on');
   paintFigures(root, w, w.startedAt ? histDate(w.startedAt) + ' · ' + histTime(w.startedAt) : 'Undated',
                ((KIND_GLYPH[kind] || '') + ' ' + histPlan(w)).trim(), w.coachLine || '', w.earned || []);
-  let trace = [];
-  try { trace = JSON.parse(Stride.historyTrace(walker, w.id) || '{}').samples || []; } catch (e) {}
-  return paintHeart(root, histRun, w, trace, w.zoneFloors || [], 0, true);
+  let t = {};
+  try { t = JSON.parse(Stride.historyTrace(walker, w.id) || '{}'); } catch (e) {}
+  const out = paintHeart(root, histRun, w, t.samples || [], w.zoneFloors || [], 0, true);
+  paintDetail(root, histRun, w, t, w.zoneFloors);
+  return out;
 }
 function closeRun(){ histRun.stop(); $('histRun').classList.remove('on'); unpan(); }
 
@@ -4622,12 +4692,26 @@ function paintFigures(root, r, head, sub, coach, wins){
   sf(root, 'sumAvg').textContent  = displaySpeed(num(r.avgSpeed), IMPERIAL);
   sf(root, 'sumMax').textContent  = displaySpeed(num(r.maxSpeed), IMPERIAL);
   sf(root, 'sumInc').textContent  = num(r.avgIncline).toFixed(1);
+  sf(root, 'sumIncMax').textContent = num(r.maxIncline).toFixed(1);
   sf(root, 'sumHr').textContent   = r.avgPulse ? r.avgPulse : '—';
+  sf(root, 'sumHrMax').textContent = r.maxPulse ? r.maxPulse : '—';
+  /* Best pace is the pace at the top speed: the same figure the other way
+     up, since a treadmill's pace is nothing but its belt speed. */
+  sf(root, 'sumPace').textContent = paceText(num(r.avgSpeed));
+  sf(root, 'sumPaceBest').textContent = paceText(num(r.maxSpeed));
+  sf(root, 'sumPaceUnit').textContent = IMPERIAL ? '/mi' : '/km';
   /* Feet, whatever the units setting — asked for that way. */
   sf(root, 'sumClimb').textContent = displayClimb(num(r.climbM), true);
   sf(root, 'sumDistanceUnit').textContent = IMPERIAL ? 'mi' : 'm';
   sf(root, 'sumSpeedUnit').textContent = IMPERIAL ? 'mph' : 'km/h';
-  sf(root, 'sumMaxSpeedUnit').textContent = IMPERIAL ? 'mph' : 'km/h';
+}
+
+/* Minutes per mile or per km, as m:ss, from km/h; a dash below a shuffle,
+   where pace runs off to infinity (RunTotals.pace draws the same line). */
+function paceText(kph){
+  if (!(kph >= 1)) return '—';
+  const secs = Math.round(3600 / (IMPERIAL ? kph / 1.609344 : kph));
+  return Math.floor(secs / 60) + ':' + ('0' + secs % 60).slice(-2);
 }
 
 /* --- the summary's carousel (phase 5, owner's design, 11 Dec 2026) ----------
@@ -4643,19 +4727,38 @@ const SUM_ROTATE_MS = 10000;
 let sumKey = '';
 
 function sumCarousel(root){
-  const pages = root.querySelectorAll('.sumpage'), dots = root.querySelector('.sumdots').children;
-  const c = { idx: 0, timer: 0, hide: 0, heart: false };
+  const pages = root.querySelectorAll('.sumpage'), dotsEl = root.querySelector('.sumdots'), dots = dotsEl.children;
+  /* `heart` is "there is more than the figures to rotate to" — named for the
+     one other view there was until Splits and Recovery joined it (19 Dec
+     2026); `avail` says which of the pages this run has. */
+  const c = { idx: 0, timer: 0, hide: 0, heart: false, avail: [] };
+  for (let i = 0; i < pages.length; i++) c.avail.push(i === 0);
   const place = (el, x, animate) => {
     el.style.webkitTransition = el.style.transition = animate ? '' : 'none';
     el.style.webkitTransform = el.style.transform = 'translateX(' + x + 'px)';
   };
-  /* -1: the incoming view enters from the left and the row moves right — the
-     way the owner asked the rotation to run. +1 the other way, for a swipe to
-     the left. With two views either way leads to the other one. */
-  c.go = dir => {
+  /* The next page this run has, one way or the other, skipping the ones it
+     has not — no Splits on a run recorded before them, no Recovery without a
+     minute of cool-down with a strap on. */
+  const step = (from, d) => {
+    let i = from;
+    for (let k = 0; k < pages.length; k++){
+      i = (i + d + pages.length) % pages.length;
+      if (c.avail[i]) return i;
+    }
+    return from;
+  };
+  /* `dir` is the side the incoming view enters from: -1 the left, with the
+     row moving right — the way the owner asked the rotation to run — and +1
+     the right. The page is the next one either way, so the 10 s rotation
+     still walks Figures → Heart → Splits → Recovery; `back` is a swipe to
+     the right, which goes to the previous page instead. */
+  c.go = (dir, back) => {
     if (!c.heart) return;
+    const next = step(c.idx, back ? -1 : 1);
+    if (next === c.idx) return;
     const from = pages[c.idx];
-    c.idx = 1 - c.idx;
+    c.idx = next;
     const to = pages[c.idx];
     place(to, dir < 0 ? -1280 : 1280, false);
     to.style.visibility = 'visible';
@@ -4677,20 +4780,33 @@ function sumCarousel(root){
     c.timer = c.heart ? setInterval(() => c.go(-1), SUM_ROTATE_MS) : 0;
   };
   c.stop = () => { clearInterval(c.timer); clearTimeout(c.hide); c.timer = 0; };
+  const shown = () => {
+    let n = 0;
+    for (let i = 0; i < pages.length; i++){
+      if (c.avail[i]) n++;
+      dots[i].style.display = c.avail[i] ? '' : 'none';
+    }
+    c.heart = n > 1;
+    dotsEl.classList.toggle('on', c.heart);
+  };
   c.reset = () => {
-    c.stop(); c.idx = 0; c.heart = false;
+    c.stop(); c.idx = 0;
+    for (let i = 0; i < pages.length; i++){
+      c.avail[i] = i === 0;
+      pages[i].style.visibility = i === 0 ? 'visible' : 'hidden';
+    }
     place(pages[0], 0, false);
-    pages[0].style.visibility = 'visible';
-    pages[1].style.visibility = 'hidden';
-    root.querySelector('.sumdots').classList.remove('on');
+    shown();
     for (let i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === 0);
   };
-  /* Whether there is a heart view to rotate to; starts the 10 s if so. */
-  c.setHeart = on => {
-    c.heart = on;
-    root.querySelector('.sumdots').classList.toggle('on', on);
+  /* Whether page [i] has anything to show; starts the 10 s if there is now
+     more than one page. */
+  c.setPage = (i, on) => {
+    c.avail[i] = !!on;
+    shown();
     c.arm();
   };
+  c.setHeart = on => c.setPage(1, on);
 
   /* A swipe: more than 60px across and more across than down. Mouse as well as
      touch, so it can be tried in a desktop browser. A touch that starts on a
@@ -4705,7 +4821,7 @@ function sumCarousel(root){
     const dx = x - x0, dy = y - y0;
     x0 = null;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)){
-      c.go(dx > 0 ? -1 : 1);
+      if (dx > 0) c.go(-1, true); else c.go(1);
       c.arm();
     }
   };
@@ -4730,10 +4846,174 @@ function niceStep(range, n){
 
 /* The live summary's heart view: this walk's trace and zones, from Kotlin. */
 function renderHeart(r){
-  let trace = [], hz = {};
-  try { trace = JSON.parse(Stride.hrTrace() || '{}').samples || []; } catch (e) {}
+  let t = {}, hz = {};
+  try { t = JSON.parse(Stride.hrTrace() || '{}'); } catch (e) {}
   try { hz = JSON.parse(Stride.hrZones() || '{}'); } catch (e) {}
-  return paintHeart($('screenSummary'), sumLive, r, trace, hz.floors || [], hz.resting || 0, false);
+  const out = paintHeart($('screenSummary'), sumLive, r, t.samples || [], hz.floors || [], hz.resting || 0, false);
+  paintDetail($('screenSummary'), sumLive, r, t, hz.floors);
+  return out;
+}
+
+/* Splits and Recovery, into either copy of the summary, from what Kotlin
+   kept beside the trace (`splitsMi`, `splitsKm`, `recovery`). A run with
+   neither — every run recorded before 19 Dec 2026 (owner: ignore them) —
+   simply has two pages fewer. Returns what it drew, for the headless suite. */
+function paintDetail(root, car, r, t, floors){
+  const sp = paintSplits(root, IMPERIAL ? t.splitsMi : t.splitsKm);
+  const rc = paintRecovery(root, t.recovery || [], floors || []);
+  car.setPage(2, sp.on);
+  car.setPage(3, rc.on);
+  return { splits: sp, recovery: rc };
+}
+
+/* Splits as [n, secs, metres, avgPulse, climbM]. The fastest whole split's pace is
+   picked out; the part-unit at the end is dimmed, since its pace is over a
+   few hundred metres and not comparable at a glance. */
+function paintSplits(root, splits){
+  const out = { on: false, rows: 0, best: 0 };
+  splits = splits || [];
+  if (!splits.length) return out;
+  out.on = true;
+  const unitM = IMPERIAL ? 1609.344 : 1000, u = IMPERIAL ? 'mi' : 'km';
+  const whole = s => s[2] >= unitM - 0.5;
+  let best = -1, secs = 0, metres = 0;
+  splits.forEach((s, i) => {
+    secs += s[1]; metres += s[2];
+    if (whole(s) && (best < 0 || s[1] < splits[best][1])) best = i;
+  });
+  const kph = s => s[1] > 0 ? s[2] / s[1] * 3.6 : 0;
+  sf(root, 'spTitle').textContent = 'Splits · per ' + (IMPERIAL ? 'mile' : 'km');
+  sf(root, 'spAvg').textContent = paceText(secs > 0 ? metres / secs * 3.6 : 0);
+  sf(root, 'spAvgU').textContent = '/' + u;
+  sf(root, 'spBest').textContent = best >= 0 ? paceText(kph(splits[best])) : '—';
+  sf(root, 'spBestU').textContent = best >= 0 ? '/' + u : '';
+  let h = '<table><tr><th>' + u + '</th><th>Time</th><th>Distance</th><th>Pace</th><th>Avg speed</th><th>Avg HR</th><th>Climb</th></tr>';
+  splits.forEach((s, i) => {
+    const part = !whole(s);
+    const dist = (s[2] / unitM).toFixed(2);
+    h += '<tr class="' + (i === best ? 'best' : part ? 'part' : '') + '">' +
+      '<td>' + (part ? dist : s[0]) + '</td>' +
+      '<td>' + mmss(Math.round(s[1])) + '</td>' +
+      '<td>' + dist + '<small>' + u + '</small></td>' +
+      '<td class="pace">' + paceText(kph(s)) + '<small>/' + u + '</small></td>' +
+      '<td>' + displaySpeed(kph(s), IMPERIAL) + '<small>' + (IMPERIAL ? 'mph' : 'km/h') + '</small></td>' +
+      '<td>' + (s[3] > 0 ? s[3] + '<small>bpm</small>' : '—') + '</td>' +
+      // Feet whatever the units, like the Climb card.
+      '<td>' + displayClimb(s[4] || 0, true) + '<small>ft</small></td></tr>';
+  });
+  sf(root, 'spTable').innerHTML = h + '</table>';
+  sf(root, 'spTable').scrollTop = 0;
+  out.rows = splits.length; out.best = best + 1;
+  return out;
+}
+
+/* The pulse at [sec] into the cool-down: the mean of the readings within two
+   seconds of it, or the nearest within five; 0 for none. */
+function pulseAt(pts, sec){
+  let sum = 0, n = 0, near = 0, gap = 6;
+  pts.forEach(p => {
+    const d = Math.abs(p[0] - sec);
+    if (d <= 2){ sum += p[1]; n++; }
+    if (d < gap){ gap = d; near = p[1]; }
+  });
+  return n ? Math.round(sum / n) : near;
+}
+
+/* Recovery, from [second, bpm] pairs timed from the cool-down's start. A
+   page only with a minute of it: a SKIPped cool-down, or one walked without
+   a strap, has nothing worth a graph. */
+const RECOVERY_MIN_S = 60;
+function paintRecovery(root, pts, floors){
+  const out = { on: false, start: 0, one: 0, two: 0, zoned: false };
+  if (!pts.length || pts[pts.length - 1][0] < RECOVERY_MIN_S || pts.length < 30) return out;
+  out.on = true;
+  // The first second of the cool-down is the pulse the run ended on.
+  const start = pts[0][1];
+  const last = pts[pts.length - 1][0];
+  const one = pulseAt(pts, 60), two = last >= 120 ? pulseAt(pts, 120) : 0;
+  out.start = start; out.one = one; out.two = two;
+  const fig = (v, el, dEl) => {
+    const d = start - v;
+    sf(root, el).textContent = v > 0 ? v : '—';
+    sf(root, dEl).textContent = v > 0 && start > 0 ? (d >= 0 ? '−' + d : '+' + -d) + ' bpm' : '';
+  };
+  sf(root, 'rcStart').textContent = start > 0 ? start : '—';
+  fig(one, 'rc1', 'rc1d');
+  fig(two, 'rc2', 'rc2d');
+
+  const cv = sf(root, 'rcCanvas'), c = cv.getContext && cv.getContext('2d');
+  const labels = sf(root, 'rcLabels');
+  labels.innerHTML = '';
+  if (!c) return out;
+  const W = cv.width, H = cv.height, P = 5;
+  const span = Math.max(last, RECOVERY_MIN_S);
+  const lab = (cls, text, css) => {
+    const d = document.createElement('div');
+    d.className = 'lab ' + cls; d.textContent = text;
+    for (const k in css) d.style[k] = css[k];
+    labels.appendChild(d);
+  };
+  let lo, hi, colourOf;
+  if (floors.length > 5){
+    /* Coloured by zone (owner, 19 Dec 2026): the Heart view's own painter,
+       bands and all, so the two graphs read alike. A missing second longer
+       than five is a gap, which hrGraph breaks the line over at a zero. */
+    const samples = [];
+    pts.forEach((p, i) => {
+      if (i && p[0] - pts[i - 1][0] > 5) samples.push([pts[i - 1][0] + 1, 0, 0]);
+      samples.push([p[0], p[1], 0]);
+    });
+    const g = STRIDE.hrGraph(cv, samples, { floors: floors, bands: true, minSpan: 0, span: span, head: false });
+    lo = g.lo; hi = g.hi; out.zoned = true;
+    colourOf = v => STRIDE.zoneColour(v, floors) || STRIDE.ZONES[0].colour;
+    for (let z = 1; z < floors.length && z < STRIDE.ZONES.length; z++){
+      if (floors[z] <= lo || floors[z] >= hi) continue;
+      lab('bpm', floors[z], { top: (H - P - (floors[z] - lo) / (hi - lo) * (H - 2 * P)) + 'px',
+                              color: STRIDE.ZONES[z].colour });
+    }
+  } else {
+    // No zones for this walker (no age set): one line in the cool-down's
+    // colour, on plain bpm rules.
+    c.clearRect(0, 0, W, H);
+    lo = 999; hi = 0;
+    pts.forEach(p => { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; });
+    lo -= 5; hi += 5;
+    if (hi - lo < 20){ const m = (lo + hi) / 2; lo = m - 10; hi = m + 10; }
+    const yy = v => P + (1 - (v - lo) / (hi - lo)) * (H - 2 * P);
+    const st = niceStep(hi - lo, 4);
+    c.fillStyle = 'rgba(' + PAL.accentRgb + ',.18)';
+    for (let v = Math.ceil(lo / st) * st; v <= hi; v += st){
+      c.fillRect(0, Math.round(yy(v)), W, 1);
+      lab('bpm', v, { top: yy(v) + 'px' });
+    }
+    c.strokeStyle = 'rgb(' + PAL.warmRgb + ')';
+    c.lineWidth = 3; c.lineCap = c.lineJoin = 'round';
+    c.beginPath();
+    pts.forEach((p, i) => {
+      if (!i || p[0] - pts[i - 1][0] > 5) c.moveTo(P + p[0] / span * (W - 2 * P), yy(p[1]));
+      else c.lineTo(P + p[0] / span * (W - 2 * P), yy(p[1]));
+    });
+    c.stroke();
+    colourOf = () => 'rgb(' + PAL.warmRgb + ')';
+  }
+  lab('bpm unit', 'bpm', { left: '0px' });
+  const x = t => P + t / span * (W - 2 * P);
+  const y = v => H - P - (v - lo) / (hi - lo) * (H - 2 * P);
+  // The one- and two-minute marks the figures above are read at, each dot in
+  // the colour of the zone it landed in.
+  [[60, one], [120, two]].forEach(m => {
+    if (!(m[1] > 0)) return;
+    c.fillStyle = 'rgba(' + PAL.accentRgb + ',.35)';
+    c.fillRect(Math.round(x(m[0])), 0, 1, H);
+    c.fillStyle = colourOf(m[1]);
+    c.beginPath(); c.arc(x(m[0]), y(m[1]), 7, 0, Math.PI * 2); c.fill();
+  });
+  // Minutes along the bottom.
+  const ts = span > 600 ? 120 : 60, lastTick = Math.floor(span / ts) * ts;
+  for (let t = 0; t <= span; t += ts){
+    lab('t', Math.round(t / 60) + (t === lastTick ? ' min' : ''), { left: (56 + x(t)) + 'px' });
+  }
+  return out;
 }
 
 /**
@@ -4783,6 +5063,9 @@ function paintHeart(root, car, r, trace, floors, resting, past){
   const hasBeat = trace.some(p => p[1] > 0);
   const none = sf(root, 'hvNone');
   sf(root, 'hvPlot').style.display = zoned && hasBeat ? '' : 'none';
+  const key = sf(root, 'hvKey');
+  key.innerHTML = '';
+  key.classList.toggle('on', zoned && hasBeat);
   none.textContent = !zoned
     ? (past ? 'No heart-rate zones were set for this workout.' : 'Add your age in Settings to see your zones.')
     : hasBeat ? '' : 'No heart-rate trace was kept for this workout.';
@@ -4790,9 +5073,31 @@ function paintHeart(root, car, r, trace, floors, resting, past){
 
   if (zoned && hasBeat){
     const cv = sf(root, 'hvCanvas');
+    const gradeColour = LIGHT ? '#4f5f85' : '#c8d2ee';
+    /* The incline as a faint area along the bottom, like an elevation
+       profile (owner, 19 Dec 2026) — not a third line over a zone-coloured
+       pulse and a speed. The grade is the samples' fourth figure. */
     const g = STRIDE.hrGraph(cv, trace, { floors: floors, bands: true, minSpan: 0,
-                                          span: end, head: false, pace: { colour: PAL.accent } });
+                                          span: end, head: false, pace: { colour: PAL.accent },
+                                          grade: { colour: gradeColour } });
     out.graph = g;
+    /* The legend: the pulse's swatch runs through the zone colours it is
+       drawn in; the incline's is the area's own colour, a little stronger so
+       it reads off the plot's bands. */
+    const item = (text, css, cls) => {
+      const sp = document.createElement('span'), sw = document.createElement('i');
+      if (cls) sw.className = cls;
+      for (const k in css) sw.style[k] = css[k];
+      sp.appendChild(sw);
+      sp.appendChild(document.createTextNode(text));
+      key.appendChild(sp);
+    };
+    const zc = [];
+    for (let z = 1; z < STRIDE.ZONES.length; z++) zc.push(STRIDE.ZONES[z].colour);
+    item('Heart rate, by zone', { background: 'linear-gradient(to right,' + zc.join(',') + ')' });
+    if (g.pace.drawn) item('Speed', { background: PAL.accent });
+    if (g.grade.drawn) item('Incline, up to ' + g.grade.top.toFixed(1) + '%',
+                            { background: gradeColour, opacity: '.45' }, 'area');
     const H = cv.height, P = g.pad;
     const y = (v, lo, hi) => P + (1 - (v - lo) / (hi - lo)) * (H - 2 * P);
     const lab = (cls, text, css) => {
@@ -4814,7 +5119,10 @@ function paintHeart(root, car, r, trace, floors, resting, past){
       for (let v = Math.ceil(uLo / st) * st; v <= uHi; v += st){
         lab('kph', (st < 1 ? v.toFixed(1) : v.toFixed(0)), { top: y(v, uLo, uHi) + 'px' });
       }
-      lab('kph unit', IMPERIAL ? 'mph' : 'km/h', { left: '1098px', color: 'var(--accent)' });
+      // At the top of the speed axis, not under it: under it, the last minute
+      // tick ("30 min") ran into it (owner, 19 Dec 2026); any higher and it
+      // meets the VO2 note.
+      lab('kph unit', IMPERIAL ? 'mph' : 'km/h', { left: '1098px', top: '-4px', color: 'var(--accent)' });
     }
     // Minutes along the bottom.
     if (g.span > 0){

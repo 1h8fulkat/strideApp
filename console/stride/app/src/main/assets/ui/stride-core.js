@@ -1164,7 +1164,7 @@ function hrGraph(cv, samples, opts) {
   opts = opts || {};
   var out = { lo: 0, hi: 0, span: 0, drawn: 0, gaps: 0, splits: [], zones: [],
               head: null, zeroPx: 0, pad: 0,
-              pace: { lo: 0, hi: 0, drawn: 0 } };
+              pace: { lo: 0, hi: 0, drawn: 0 }, grade: { top: 0, drawn: 0 } };
   var z, i;
   for (z = 0; z < ZONES.length; z++) out.zones.push(0);
 
@@ -1281,6 +1281,37 @@ function hrGraph(cv, samples, opts) {
 
   c.lineCap = 'round';
   c.lineJoin = 'round';
+
+  /* The deck's grade as a faint filled area along the bottom third, under
+     the speed and the pulse — the summary's heart view (19 Dec 2026). From
+     the samples' fourth figure. Scaled to at least 5% so a 1% walk reads as
+     the gentle slope it was rather than a wall, and left out altogether on a
+     flat walk, where it would be a line of nothing along the floor. */
+  if (opts.grade) {
+    var go = opts.grade === true ? {} : opts.grade;
+    var gLo = 0, gHi = 0, gv;
+    for (i = 0; i < samples.length; i++) {
+      gv = samples[i][3] || 0;
+      if (gv < gLo) gLo = gv;
+      if (gv > gHi) gHi = gv;
+    }
+    if (gHi - gLo >= 0.5 && samples.length > 1) {
+      out.grade.top = gHi;
+      var gTop = Math.max(gHi, gLo + (go.min == null ? 5 : go.min));
+      var band = (H - 2 * PAD) * (go.share == null ? 0.3 : go.share);
+      var yG = function (v) { return H - PAD - (v - gLo) / (gTop - gLo) * band; };
+      c.globalAlpha = go.alpha == null ? 0.22 : go.alpha;
+      c.fillStyle = go.colour || '#c8d2ee';
+      c.beginPath();
+      c.moveTo(xAt(samples[0][0]), H - PAD);
+      for (i = 0; i < samples.length; i++) c.lineTo(xAt(samples[i][0]), yG(samples[i][3] || 0));
+      c.lineTo(xAt(samples[samples.length - 1][0]), H - PAD);
+      c.closePath();
+      c.fill();
+      c.globalAlpha = 1;
+      out.grade.drawn = samples.length;
+    }
+  }
 
   if (opts.pace) {
     var po = opts.pace === true ? {} : opts.pace;

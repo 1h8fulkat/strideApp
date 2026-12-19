@@ -45,8 +45,8 @@ VO2. Guests are not recorded, so they are not offered it.
 
 ![History, Light](screenshots/light-history.png)
 
-Tap a workout with a › to open its summary again: the same two views as at
-the end of a workout, with its date and time on top and BACK to return to
+Tap a workout with a › to open its summary again: the same pages as at the
+end of a workout, with its date and time on top and BACK to return to
 the list.
 
 ![A past workout, Dark](screenshots/dark-history-run.png)
@@ -124,23 +124,43 @@ the workout as it stands, and says NOT SAVED when it differs from what is saved.
 ## After a walk
 
 ### The summary
-Time, distance, calories, speed, incline, average heart rate and climb. The
-cool-down is left out of the figures. Under the coach's line, up to three
-things this walk beat: a record against earlier walks of the same kind, or a
-streak. The summary moves between this and the Heart view on its own, or with
-a swipe.
+Time, distance, calories and climb, then speed, pace, heart rate and incline,
+each as its average with its maximum underneath. The warm-up and cool-down are
+left out. Under the coach's line, up to three things this walk beat: a record
+against earlier walks of the same kind, or a streak. The summary moves through
+its pages (this one, Heart, Splits, Recovery) on its own every 10 seconds, or
+with a swipe.
 
 ![Summary, Dark](screenshots/dark-summary.png)
 
 ![Summary, Light](screenshots/light-summary.png)
 
 ### The Heart view
-Pulse and belt speed over the walk on the zone bands, time spent in each zone,
+Pulse and belt speed over the walk on the zone bands, with the incline shaded
+underneath and a legend for all three under the graph, time spent in each zone,
 average and peak heart rate, and a VO2 max estimate from this run.
 
 ![Heart view, Dark](screenshots/dark-summary-heart.png)
 
 ![Heart view, Light](screenshots/light-summary-heart.png)
+
+### Splits
+Each mile or km of the run (following the units setting): its time, distance,
+pace, average speed, average heart rate and climb in feet, then the part left
+over. The fastest whole split is highlighted.
+
+![Splits, Dark](screenshots/dark-summary-splits.png)
+
+![Splits, Light](screenshots/light-summary-splits.png)
+
+### Recovery
+Your pulse through the cool-down, coloured by heart-rate zone, from the moment
+the run ended, and how far it fell after one and two minutes. Shown when the
+cool-down ran for at least a minute with a heart-rate strap on.
+
+![Recovery, Dark](screenshots/dark-summary-recovery.png)
+
+![Recovery, Light](screenshots/light-summary-recovery.png)
 
 ---
 

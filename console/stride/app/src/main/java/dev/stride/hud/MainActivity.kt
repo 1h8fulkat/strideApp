@@ -1039,6 +1039,38 @@ class MainActivity : Activity() {
      */
     @Volatile internal var runTotals: RunTotals? = null
 
+    /**
+     * The trace as it stood when the cool-down began, frozen with [runTotals]
+     * and thrown away with it by RESUME.
+     *
+     * Cutting the live trace at the run's elapsed time, which is what the
+     * summary did until 19 Dec 2026, left the bucket that straddled the
+     * cool-down's start in it: the owner's 5k route that morning ended
+     * `12.9, 12.9, 8.2 km/h`, the last point half running and half the belt
+     * easing down, and that was the "speed tracked in the cool-down" the owner
+     * saw on the graph. At the instant of the freeze the open bucket holds
+     * only frames of the run, so a snapshot then is exactly the run.
+     */
+    @Volatile internal var runTrace: List<HrTrace.Sample>? = null
+
+    /** Mile and kilometre splits of the run, fed only while the run itself is
+     *  on — never in the cool-down (owner, 19 Dec 2026). See [RunDetail]. */
+    internal val runSplits = RunDetail.Pair()
+
+    /** The pulse through the cool-down, for the summary's Recovery page —
+     *  the one thing the cool-down contributes to the summary (owner). */
+    internal val recovery = RunDetail.Recovery()
+
+    /** The run's trace: frozen at the cool-down, or the live one before it. */
+    internal fun traceNow(): List<HrTrace.Sample> = runTrace ?: walkTrace.samples()
+
+    /** Splits ended at the run's end, and the recovery so far. */
+    internal fun keptNow(): RunDetail.Kept {
+        val r = runOnly()
+        return RunDetail.Kept(runSplits.mi.result(r.elapsed, r.distance, r.climbM),
+            runSplits.km.result(r.elapsed, r.distance, r.climbM), recovery.samples())
+    }
+
     /** Everything so far, cool-down included. */
     private fun liveTotals() = RunTotals(
         elapsed = elapsedSec(),
@@ -1449,7 +1481,7 @@ class MainActivity : Activity() {
      */
     private fun withVo2(run: RunTotals): RunTotals {
         val m = cfg.person(walker)?.hrModel?.takeIf { it.sane() } ?: HrModel.Stored.PRIOR
-        val est = Vo2Estimate.estimate(walkTrace.samples(), run.elapsed,
+        val est = Vo2Estimate.estimate(traceNow(), run.elapsed,
             walkerRhr, walkerHrMax, m.tauUp, m.theta)
         Log.i(TAG, if (est != null)
             "vo2: estimate ${"%.1f".format(est.vo2max)} from ${"%.0f".format(est.seconds)} s " +
@@ -1506,8 +1538,9 @@ class MainActivity : Activity() {
             zoneFloors = if (run.zoneSecs.isEmpty()) emptyList() else walkerZoneFloors.toList(),
             coachLine = summaryLine,
         ), lead = listOfNotNull(routeBestLine),
-           trace = walkTrace.samples().filter { it.at <= run.elapsed + 0.5 },
-           bucketSec = walkTrace.bucketSec)
+           trace = traceNow().filter { it.at <= run.elapsed + 0.5 },
+           bucketSec = walkTrace.bucketSec,
+           kept = keptNow())
         publishLastRun(run, whole)
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
         // Park the deck and the fan, then put the stop in front of them.
@@ -2226,7 +2259,11 @@ class MainActivity : Activity() {
         // Frozen before anything below changes the session or restarts the
         // clock: out of a pause elapsedSec() is still the held figure. Kept if
         // already set — a second COOL DOWN path must not move the line.
-        if (runTotals == null) runTotals = liveTotals()
+        if (runTotals == null) {
+            runTotals = liveTotals()
+            runTrace = walkTrace.samples()
+            recovery.clear()
+        }
         val now = SystemClock.elapsedRealtime()
         // Coming out of a pause the clock is already stopped; restart it so
         // the cool-down is counted like any other part of the workout.
@@ -2377,6 +2414,9 @@ class MainActivity : Activity() {
         zoneSecs.fill(0.0)
         lastZoneAt = 0L
         walkTrace.clear()
+        runTrace = null
+        runSplits.clear()
+        recovery.clear()
         // Off, every walk, for everybody. Not remembered across walks — see
         // zoneTarget — and the window is thrown away rather than reset
         // because the last walker's pulse is not evidence about this one.
@@ -3180,6 +3220,17 @@ class MainActivity : Activity() {
             // a strap that came off mid-walk — drawing straight through it
             // would invent the beats nobody measured.
             walkTrace.add(elapsedSec(), pulse, speed, incline)
+
+            // The cool-down counts for nothing but the heart's recovery
+            // (owner, 19 Dec 2026). Its clock is moving time past the frozen
+            // run, so a key pull in the middle of it does not stretch the
+            // curve.
+            val frozen = runTotals
+            if (session == Session.COOLDOWN && frozen != null) {
+                recovery.add(elapsedSec() - frozen.elapsed, pulse)
+            } else {
+                runSplits.add(elapsedSec(), sessionDistance, pulse, climbM)
+            }
 
             // Zero is "no reading", never "no pulse" — see pulseNow.
             if (pulse > 0) {

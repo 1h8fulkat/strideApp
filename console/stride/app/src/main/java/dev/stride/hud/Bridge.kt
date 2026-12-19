@@ -507,7 +507,11 @@ class Bridge(private val a: MainActivity) {
         val fromCooldown = r.fromCooldown
         // Changed their mind about finishing: the cool-down so far becomes
         // part of the workout, and the next one freezes afresh.
-        if (fromCooldown) a.runTotals = null
+        if (fromCooldown) {
+            a.runTotals = null
+            a.runTrace = null
+            a.recovery.clear()
+        }
         val now = SystemClock.elapsedRealtime()
         /*
          * Back into the warm-up, with what was left of it, if that is what
@@ -874,7 +878,7 @@ class Bridge(private val a: MainActivity) {
      * knowing for anything that wants to say what it is showing.
      */
     @JavascriptInterface fun hrTrace(): String =
-        traceJson(a.walkTrace.bucketSec, a.walkTrace.samples())
+        traceJson(a.walkTrace.bucketSec, a.traceNow(), a.keptNow())
 
     /**
      * A recorded walk's trace, in the same shape as [hrTrace] so the page
@@ -883,21 +887,26 @@ class Bridge(private val a: MainActivity) {
      */
     @JavascriptInterface fun historyTrace(who: String, id: String): String {
         val t = if (who.isBlank()) null else a.history.trace(who, id)
-        return traceJson(t?.bucketSec ?: HrTrace.BASE_BUCKET_SEC, t?.samples ?: emptyList())
+        return traceJson(t?.bucketSec ?: HrTrace.BASE_BUCKET_SEC, t?.samples ?: emptyList(),
+            t?.kept ?: RunDetail.Kept.NONE)
     }
 
-    private fun traceJson(bucket: Double, samples: List<HrTrace.Sample>): String {
+    /** The grade rides along as the fourth figure since 19 Dec 2026, for the
+     *  incline under the summary's heart graph; splits and recovery beside
+     *  the samples. */
+    private fun traceJson(bucket: Double, samples: List<HrTrace.Sample>, kept: RunDetail.Kept): String {
         val pts = JSONArray()
         for (s in samples) {
             pts.put(JSONArray().apply {
                 put(Math.round(s.at * 10.0) / 10.0)
                 put(s.bpm)
                 put(Math.round(s.kph * 10.0) / 10.0)
+                put(Math.round(s.grade * 10.0) / 10.0)
             })
         }
-        return JSONObject()
+        return kept.into(JSONObject()
             .put("bucket", bucket)
-            .put("samples", pts)
+            .put("samples", pts))
             .toString()
     }
 

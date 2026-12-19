@@ -57,8 +57,36 @@ ours. Thank you, Scott.
 - Each recorded workout's heart-rate trace is now kept on the console, about
   7 KB each, and deleted with its workout.
 
+## The summary
+
+- **Avg and max side by side.** The figures pair speed, pace (per mile or
+  per km, following the units setting), heart rate and incline with their
+  maximum. "Best" pace is this workout's fastest: the pace at its top speed.
+- **Splits.** A new page lists each mile or km with its time, distance,
+  pace, average speed, average heart rate and climb, then the part left
+  over. A 5k in miles is three miles and 0.11. The fastest whole split is
+  highlighted. Pauses don't count against a split.
+- **Recovery.** A new page shows your pulse through the cool-down, coloured
+  by heart-rate zone, with where it was when the run ended and how far it
+  had fallen after one and two minutes. It needs a minute of cool-down with
+  a strap on.
+- **Incline on the Heart graph,** as a faint shaded area under the pulse and
+  speed lines. A legend under the graph names the heart-rate line, the speed
+  line and the incline.
+- The summary now rotates through every page the workout has (Figures,
+  Heart, Splits, Recovery). Swipe left for the next page, right for the
+  previous one.
+- Splits and Recovery are only kept for workouts recorded from this version
+  on. Older workouts open with Figures and Heart, as before.
+
 ## Fixes
 
+- **The cool-down no longer leaks into the Heart graph.** The graph is drawn
+  from 10-second averages, and the last one could include the first seconds
+  of the cool-down, so the speed line dropped at the very end. The graph now
+  stops at the instant the cool-down begins. Warm-up and cool-down count
+  toward no workout figure. The one exception is the new Recovery page.
+- The Heart view's speed unit no longer runs into the last minute label.
 - **A walk started from the results screen now starts the belt.** The
   treadmill refuses to start from its own results screen, so STRIDE now
   returns it to idle first.

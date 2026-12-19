@@ -190,6 +190,31 @@ class HistoryTest {
         assertEquals(1.5, t.samples[3].grade, 1e-9)
     }
 
+    @Test fun splitsAndRecoveryAreStoredBesideTheTraceAndReadBack() {
+        val f = File(tmp.root, "history.json")
+        val kept = RunDetail.Kept(
+            mi = listOf(RunDetail.Split(1, 530.0, RunTotals.M_PER_MI, 151), RunDetail.Split(2, 60.0, 190.0, 0)),
+            km = listOf(RunDetail.Split(1, 330.0, 1000.0, 150)),
+            recovery = listOf(intArrayOf(0, 176), intArrayOf(1, 175)))
+        history(f).record(walk(0, "casual"), trace = trace(4), kept = kept)
+        val h = history(f)
+        val t = h.trace("alex", h.recent("alex", 1).single().id)!!
+        assertEquals(2, t.kept.mi.size)
+        assertEquals(530.0, t.kept.mi[0].secs, 1e-9)
+        assertEquals(151, t.kept.mi[0].avgPulse)
+        assertEquals(0, t.kept.mi[1].avgPulse)
+        assertEquals(1, t.kept.km.size)
+        assertEquals(listOf(0, 176, 1, 175), t.kept.recovery.flatMap { it.toList() })
+    }
+
+    @Test fun aTraceFromBeforeSplitsReadsAsHavingNone() {
+        val f = File(tmp.root, "history.json")
+        history(f).record(walk(0, "casual"), trace = trace(3))
+        val h = history(f)
+        val t = h.trace("alex", h.recent("alex", 1).single().id)!!
+        assertTrue(t.kept.mi.isEmpty() && t.kept.km.isEmpty() && t.kept.recovery.isEmpty())
+    }
+
     @Test fun aTraceIsOnlyHandedToItsOwnWalker() {
         val h = history()
         h.record(walk(0, "casual"), trace = trace(3))

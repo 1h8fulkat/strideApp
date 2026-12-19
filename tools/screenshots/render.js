@@ -21,10 +21,21 @@ function trace() {
     const target = t < 300 ? 105 : t < 600 ? 138 : t < 1500 ? 156 : 150;
     const prev = out.length ? out[out.length - 1][1] : 92;
     const bpm = Math.round(prev + (target - prev) * 0.12 + Math.sin(t / 37) * 1.2);
-    out.push([t, bpm, kph]);
+    const grade = t < 300 ? 0 : t < 600 ? 1 : t < 1100 ? 2 : t < 1500 ? 4 : 1;
+    out.push([t, bpm, kph, grade]);
   }
   return out;
 }
+/* What a run keeps beside its trace since 19 Dec 2026: splits both ways for
+   the summary's 4630 m in 1800 s, and five minutes of cool-down recovery. */
+const KEPT = (() => {
+  const mi = 1609.344, rec = [];
+  for (let t = 0; t <= 300; t++) rec.push([t, Math.round(110 + 51 * Math.exp(-t / 75) + Math.sin(t / 9) * 1.5)]);
+  return {
+    splitsKm: [[1, 395, 1000, 128, 0], [2, 384, 1000, 141, 4.2], [3, 380, 1000, 149, 9.5], [4, 372, 1000, 154, 6.1], [5, 269, 630, 158, 4.4]],
+    splitsMi: [[1, 620, mi, 133, 2.4], [2, 598, mi, 148, 12.8], [3, 582, 4630 - 2 * mi, 156, 9.0]],
+    recovery: rec };
+})();
 /* A made-up 3 km loop with a hill, in a public park. */
 function route() {
   const dist = 3000, track = [], elev = [];
@@ -66,7 +77,7 @@ async function page(b, theme, opts) {
   // opts.routes swaps the three fixture routes for more (the picker grid).
   const res = (opts && opts.res) || RES;
   const p = await b.newPage({ viewport: { width: +res.split('x')[0], height: +res.split('x')[1] } });
-  await p.addInitScript(([S, T, R, theme, opts, res]) => {
+  await p.addInitScript(([S, T, R, theme, opts, res, K]) => {
     delete Element.prototype.attachShadow;   // lay out like Chromium 51
     let ui = theme, view = opts.view || 'path', walker = 'Alex';
     const st = Object.assign({}, S, { route_view: view });
@@ -76,7 +87,7 @@ async function page(b, theme, opts) {
         karvonen: true, maxMeasured: false, guest: false, assumed: false }; };
     const answers = {
       settingsJson: () => JSON.stringify(st), currentUi: () => ui, resolution: () => res, availableUis: () => '["dark","light"]',
-      hrZones: () => JSON.stringify(zones()), hrTrace: () => JSON.stringify({ bucket: 10, samples: opts.trace ? T : [] }),
+      hrZones: () => JSON.stringify(zones()), hrTrace: () => JSON.stringify(Object.assign({ bucket: 10, samples: opts.trace ? T : [] }, opts.trace ? K : {})),
       routes: () => JSON.stringify(R), wakeState: () => 'awake',
       boardLimits: () => '{"minKph":0.8,"maxKph":19.31,"minGrade":-3,"maxGrade":15}',
       about: () => '{"version":"0.8.0","build":4,"board":"FitPro · device 0x04","android":"7.0"}',
@@ -89,7 +100,7 @@ async function page(b, theme, opts) {
       hiitList: () => window.__hiit || '[]',
       // Every made-up walk but the oldest few has its summary stored, and
       // they all share the synthetic trace.
-      historyTrace: () => JSON.stringify({ bucket: 10, samples: T }),
+      historyTrace: () => JSON.stringify(Object.assign({ bucket: 10, samples: T }, K)),
       // A made-up history: about three walks a week of every kind, a VO2
       // estimate on the longer ones, newest first.
       history: (who) => {
@@ -114,7 +125,7 @@ async function page(b, theme, opts) {
       }
     };
     window.Stride = new Proxy({ pause() {} }, { get: (t, k) => answers[k] || t[k] || (() => {}) });
-  }, [SETTINGS, TRACE, (opts && opts.routes) || ROUTES, theme, opts || {}, res]);
+  }, [SETTINGS, TRACE, (opts && opts.routes) || ROUTES, theme, opts || {}, res, KEPT]);
   p.on('pageerror', e => console.log(theme, 'pageerror', e.message));
   await p.clock.setFixedTime(new Date('2026-12-12T07:15:00'));
   await p.goto(UI);
@@ -205,6 +216,12 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
     await p.evaluate(rt => { sumGo(1); }, runTot);
     await p.waitForTimeout(900);
     await shot(p, `${theme}-summary-heart`);
+    await p.evaluate(() => { sumGo(1); });
+    await p.waitForTimeout(900);
+    await shot(p, `${theme}-summary-splits`);
+    await p.evaluate(() => { sumGo(1); });
+    await p.waitForTimeout(900);
+    await shot(p, `${theme}-summary-recovery`);
     await p.close();
 
     // The two alarms.

@@ -233,6 +233,7 @@ class History(
         lead: List<String> = emptyList(),
         trace: List<HrTrace.Sample> = emptyList(),
         bucketSec: Double = HrTrace.BASE_BUCKET_SEC,
+        kept: RunDetail.Kept = RunDetail.Kept.NONE,
     ): List<String> {
         if (walk.who.isBlank()) {
             log(false, "guest walk — summarised but not recorded")
@@ -248,7 +249,7 @@ class History(
         val stored = walk.copy(id = newId(), earned = earned)
 
         // The trace first: see sweepTraces for why that order.
-        val traced = trace.isNotEmpty() && saveTrace(stored.id, trace, bucketSec)
+        val traced = trace.isNotEmpty() && saveTrace(stored.id, trace, bucketSec, kept)
         val all = listOf(stored) + walks
         walks = all.take(KEEP)
         save()
@@ -269,20 +270,24 @@ class History(
 
     private fun traceFile(id: String) = File(traceDir, "$id.json")
 
-    private fun saveTrace(id: String, trace: List<HrTrace.Sample>, bucketSec: Double): Boolean {
+    private fun saveTrace(id: String, trace: List<HrTrace.Sample>, bucketSec: Double,
+                          kept: RunDetail.Kept = RunDetail.Kept.NONE): Boolean {
         val pts = JSONArray()
         for (s in trace) pts.put(JSONArray()
             .put(Math.round(s.at * 10.0) / 10.0)
             .put(s.bpm)
             .put(Math.round(s.kph * 10.0) / 10.0)
             .put(Math.round(s.grade * 10.0) / 10.0))
-        val text = JSONObject().put("v", 1).put("bucket", bucketSec).put("samples", pts).toString()
+        // v2 (19 Dec 2026) adds the splits and the cool-down's recovery; a v1
+        // file reads as having neither.
+        val text = kept.into(JSONObject().put("v", 2).put("bucket", bucketSec).put("samples", pts)).toString()
         traceDir.mkdirs()
         return writeWhole(traceFile(id), text)
     }
 
     /** A stored trace: its bucket width, seconds, and its points. */
-    class Trace(val bucketSec: Double, val samples: List<HrTrace.Sample>)
+    class Trace(val bucketSec: Double, val samples: List<HrTrace.Sample>,
+                val kept: RunDetail.Kept = RunDetail.Kept.NONE)
 
     /**
      * One of [who]'s walks' traces, or null — an unknown id, somebody else's
@@ -301,7 +306,7 @@ class History(
             Trace(o.optDouble("bucket", HrTrace.BASE_BUCKET_SEC), List(arr.length()) {
                 val p = arr.getJSONArray(it)
                 HrTrace.Sample(p.getDouble(0), p.getInt(1), p.getDouble(2), p.optDouble(3, 0.0))
-            })
+            }, RunDetail.Kept.from(o))
         } catch (e: JSONException) {
             log(true, "trace $id unreadable (${e.message})")
             null
