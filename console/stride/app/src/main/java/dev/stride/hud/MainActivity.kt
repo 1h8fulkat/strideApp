@@ -487,6 +487,10 @@ class MainActivity : Activity() {
      */
     @Volatile private var lastFrameKph = 0.0
 
+    /** The page's `Stride` object, kept so the poll loop can answer the
+     *  treadmill's own START with the same RESUME the screen gives. */
+    private val bridge by lazy { Bridge(this) }
+
     /**
      * Into PAUSED with the timer held — what the screen's STOP and the
      * treadmill's own STOP have in common. The caller stops the belt, or
@@ -2552,7 +2556,7 @@ class MainActivity : Activity() {
                frame between the splash and the UI — matching it makes the
                handover invisible, whichever theme then paints. */
             setBackgroundColor(0xFF100F0E.toInt())
-            addJavascriptInterface(Bridge(this@MainActivity), "Stride")
+            addJavascriptInterface(bridge, "Stride")
             /* A UI switch reloads the page, and the plan is the one thing sent
                once rather than at poll rate — so it has to go over again or the
                new document draws a guided walk with no ground ahead of it. */
@@ -3045,6 +3049,15 @@ class MainActivity : Activity() {
             rampReason = ""
             Log.i(TAG, "stop on the treadmill's keys (board ${FitPro.Mode.name(boardMode)}) " +
                     "— paused, RESUME returns to ${"%.1f".format(kph)} km/h")
+        }
+        // The treadmill's own START out of a pause — see
+        // SessionRules.boardStarted. RESUME exactly as the screen does it;
+        // it refuses with the safety key latched, and the belt guard then
+        // stops the belt as before.
+        if (boardMode != null && SessionRules.boardStarted(prevBoardMode, boardMode, session)) {
+            Log.i(TAG, "start on the treadmill's keys (board ${FitPro.Mode.name(prevBoardMode ?: 0)} " +
+                    "-> running) — resuming")
+            bridge.resume()
         }
         // Only a pace worth returning to: the echo may reach zero a frame
         // before the mode does.

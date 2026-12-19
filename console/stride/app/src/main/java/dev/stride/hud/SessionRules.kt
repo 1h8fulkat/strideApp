@@ -60,6 +60,23 @@ object SessionRules {
             (session == Session.ACTIVE || session == Session.WARMUP)
 
     /**
+     * The treadmill's own START while the walk is paused: the board goes back
+     * to Running with the session still PAUSED.
+     *
+     * The other half of [boardStopped], found on its first walk (19 Dec
+     * 2026): STOP on the keys paused the walk, START on the keys set the belt
+     * going, and the app, still PAUSED, took a belt moving outside a workout
+     * for a fault and stopped it five seconds later. RESUME on the screen sets
+     * the session *before* it writes Running, so this edge cannot be ours.
+     * Nor can the belt guard's nags: they write Pause, Idle or a speed, and
+     * the board ignores a speed while it is not running. Out of any mode but
+     * Running and the safety key (a key put back goes to Pause, not Running).
+     */
+    fun boardStarted(prevMode: Int?, mode: Int?, session: Int): Boolean =
+        prevMode != null && prevMode != FitPro.Mode.RUNNING && prevMode != FitPro.Mode.DMK &&
+            mode == FitPro.Mode.RUNNING && session == Session.PAUSED
+
+    /**
      * A safety key pulled while the belt was live. Null when there is nothing
      * to do: the key is in, or the session was not moving (a key pulled during
      * a pause leaves the pause, and the pace it remembers, as they were).

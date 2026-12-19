@@ -75,6 +75,26 @@ class SessionRulesTest {
         assertFalse(SessionRules.boardStopped(M.RUNNING, M.DMK, Session.ACTIVE))
     }
 
+    @Test fun boardStartingWhilePausedIsAStart() {
+        val M = FitPro.Mode
+        assertTrue(SessionRules.boardStarted(M.PAUSE, M.RUNNING, Session.PAUSED))
+        assertTrue(SessionRules.boardStarted(M.IDLE, M.RUNNING, Session.PAUSED))
+    }
+
+    @Test fun ourOwnResumeAndOtherStatesAreNotAStart() {
+        val M = FitPro.Mode
+        // Our RESUME sets the session before it writes Running.
+        assertFalse(SessionRules.boardStarted(M.PAUSE, M.RUNNING, Session.ACTIVE))
+        assertFalse(SessionRules.boardStarted(M.PAUSE, M.RUNNING, Session.WARMUP))
+        // A START on the summary or welcome screen is left to the belt guard.
+        assertFalse(SessionRules.boardStarted(M.PAUSE, M.RUNNING, Session.SUMMARY))
+        assertFalse(SessionRules.boardStarted(M.IDLE, M.RUNNING, Session.WELCOME))
+        assertFalse(SessionRules.boardStarted(M.RUNNING, M.RUNNING, Session.PAUSED))
+        assertFalse(SessionRules.boardStarted(null, M.RUNNING, Session.PAUSED))
+        assertFalse(SessionRules.boardStarted(M.DMK, M.RUNNING, Session.PAUSED))
+        assertFalse(SessionRules.boardStarted(M.PAUSE, M.PAUSE, Session.PAUSED))
+    }
+
     @Test fun endAfterATreadmillStopFinishesWithNoCooldown() {
         // The owner's report: COOL DOWN after the physical STOP put up the
         // cool-down. Once the stop lands in PAUSED, END finishes instead.
