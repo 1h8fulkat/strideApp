@@ -115,4 +115,22 @@ class PlanDataTest {
         val short = (PlanData.parsePlan(plan(*six("""{"type":"easy","distance_m":3000}"""), weeks = 6)) as PlanData.Result.Ok).value
         assertTrue(PlanData.validate(listOf(good.copy(weeks = 6)), listOf(short)).any { "runs 8 weeks" in it })
     }
+
+    /**
+     * Somebody enrolled on an older version reads that version's file, kept
+     * beside the new one, so the week strip shows the days planDay builds.
+     */
+    @Test fun aPinnedVersionReadsItsOwnFile() {
+        val now = File(dir, "5k-beginner.json").readText()
+        val v2 = JSONObject(now).put("version", 2).toString()
+        val v1 = JSONObject(now).put("version", 1).toString()
+        // The index lists the plan (a file it does not list is never read).
+        val files = mapOf("index.json" to File(dir, "index.json").readText(),
+            "5k-beginner.json" to v2, "5k-beginner@1.json" to v1)
+        val r = PlanRepository { files[it] }
+        assertEquals(v2, r.text("5k-beginner", 2))
+        assertEquals(v1, r.text("5k-beginner", 1))
+        assertNull(r.text("5k-beginner", 3))
+        assertNull(r.text("nope", 1))
+    }
 }

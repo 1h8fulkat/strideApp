@@ -339,6 +339,11 @@ data class Snapshot(
     val rounds: Int = 0,
     /** Seconds until the group's last round ends. */
     val groupLeft: Double = 0.0,
+    /**
+     * A Training Plan day is running. It is HIIT underneath, but it has the
+     * console's cool-down at the end, so END reads COOL DOWN again.
+     */
+    val planDay: Boolean = false,
     /** Pace the plan is suggesting, km/h. 0 when it has no opinion. */
     val suggestPace: Double = 0.0,
     /** False once a manual incline press has taken the deck back for this segment. */
@@ -498,6 +503,7 @@ data class Snapshot(
         append("\"round\":$round,")
         append("\"rounds\":$rounds,")
         append("\"groupLeft\":${"%.0f".format(groupLeft)},")
+        append("\"planDay\":$planDay,")
         append("\"inclineAuto\":$inclineAuto,")
         append("\"climbM\":${RunTotals.f1(climbM)},")
         // Minutes per mile or kilometre, per [units], for Home Assistant. The

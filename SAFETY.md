@@ -49,7 +49,10 @@ What it means in practice:
 * **A HIIT workout sets the belt speed at the start of every phase**, from the
   phase you built, and moves the deck at least at the Quick rate. A press of
   SPEED holds your speed until the next phase starts. Zone targeting is refused
-  during HIIT.
+  during HIIT. A phase can end at a distance instead of a time: the next speed
+  is set when the board's distance reaches it. A Training Plan day runs as a
+  HIIT workout, at the walker's plan paces, between the console's warm-up and
+  cool-down.
 * **Zone targeting drives it continuously.** Give the console a target zone and
   it raises and lowers the belt for as long as the walk lasts to keep your pulse
   in a band. It makes one move and then waits at least 100 seconds for your

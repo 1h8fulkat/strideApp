@@ -1631,6 +1631,23 @@ JSDOM.fromFile(path, {
     });
     check('no zone control and no cool-down on HIIT', () =>
       $('btnZone').style.display === 'none' && $('btnStop').textContent === 'END' ? 'ZONE hidden, END' : '!');
+    // A distance phase (training plans D-4) counts metres down, in the units.
+    w.plan({ name: 'Beginner', hiit: true, steps: [
+      { start: 0, end: 300, incline: 0, label: 'Warm-up', kph: 5.23 },
+      { start: 300, end: 480, incline: 0, label: 'Rep', kph: 8.047, m: 400 },
+      { start: 480, end: 570, incline: 0, label: 'Walk', kph: 4.426 }] });
+    w.render(Object.assign({}, hf, { units: 'km', segmentLabel: 'Rep', segmentLeft: 250, segmentLeftIsDistance: true }));
+    check('a distance phase counts its metres down', () =>
+      $('hhClock').textContent === '250 m' && $('hhBar').style.width === '37.5%'
+        ? $('hhClock').textContent + ', bar ' + $('hhBar').style.width : '!' + $('hhClock').textContent + ' ' + $('hhBar').style.width);
+    w.render(Object.assign({}, hf, { segmentLabel: 'Rep', segmentLeft: 250, segmentLeftIsDistance: true, planDay: true }));
+    check('and a plan day ends in the cool-down, so the button says so', () =>
+      $('hhClock').textContent === '0.16 mi' && $('btnStop').textContent === 'COOL DOWN'
+        ? $('hhClock').textContent + ', ' + $('btnStop').textContent : '!' + $('hhClock').textContent + ' ' + $('btnStop').textContent);
+    w.plan({ name: 'Beginner', hiit: true, steps: [
+      { start: 0, end: 300, incline: 0, label: 'Warm-up', kph: 5.23 },
+      { start: 300, end: 330, incline: 0, label: 'Jog', kph: 8.047 },
+      { start: 330, end: 420, incline: 0, label: 'Walk', kph: 4.426 }] });
     w.render(Object.assign({}, hf, { segment: 3, segmentLabel: 'Walk', segmentLeft: 4, nextLabel: '',
       nextKph: 0, groupName: '', round: 0, rounds: 0, groupLeft: 0 }));
     check('the last phase says finish, lit in the last seconds', () =>
@@ -2066,6 +2083,117 @@ JSDOM.fromFile(path, {
     check('plans: a bridge without plan calls reads as no plans, not a crash', () =>
       on() && /profile/.test($('tpBody').textContent) ? 'told why' : '!' + $('tpBody').textContent);
     w.STRIDE_PLANS.close();
+    w.Stride = real;
+  }
+
+  /* ---- Training Plans: a day of the plan (training-plans step 3) ---------
+     Sam is in week 2 of 5k-beginner (began Mon 14 Dec), and the console
+     reads Tuesday 22 Dec. The week is the real file's but for Thursday,
+     made an interval day so the editor gets distance phases. */
+  {
+    const real = w.Stride, sent = [];
+    const fs = require('fs');
+    const file = JSON.parse(fs.readFileSync(UI + '../plans/5k-beginner.json', 'utf8'));
+    const days = file.weeks[1].days.slice();
+    days[3] = { type: 'interval', reps: 8, work_m: 400, recover_m: 400, note: 'Even reps, not a fast first one.' };
+    const reps = { type: 'group', name: 'Intervals', rounds: 8, phases: [
+      { type: 'phase', name: 'Rep', m: 400, kph: 10.3, grade: 0 },
+      { type: 'phase', name: 'Recover', m: 400, kph: 7.0, grade: 0 }] };
+    const easy = { type: 'phase', name: 'Easy run', m: 2816.352, kph: 7.8, grade: 0 };
+    const pace = { easy: 7.8, fast: 9.5, tempo: 9.0, interval: 10.3, recovery: 7.0, walk: 5.0 };
+    const state = { guest: false, clock: true, today: '2026-12-22', past: 0, pace: pace,
+      enrollment: { planId: '5k-beginner', planVersion: 1, startDate: '2026-12-14', raceDate: null, status: 'active' },
+      plan: JSON.parse(fs.readFileSync(UI + '../plans/index.json', 'utf8'))[0], day: { week: 2, weekday: 1 } };
+    const mine = [{ id: 'w1', name: 'Hill reps', preset: null, items: [{ type: 'phase', name: 'Up', sec: 600, kph: 6, grade: 4 }] }];
+    const plan = {
+      planState: () => JSON.stringify(state),
+      planWeek: wk => JSON.stringify({ ok: true, week: wk, days: days }),
+      planDay: (wk, i) => JSON.stringify({ ok: true, warmupSec: 0, plannedM: 0, workout:
+        { id: '', name: 'Wk 2 ' + ['Mon', 'Tue', 'Wed', 'Thu'][i] + ' · 5K Beginner', preset: null, items: [i === 3 ? reps : easy] } }),
+      choosePlanDay: json => { sent.push(JSON.parse(json)); return '{"ok":true}'; },
+      hiitList: () => JSON.stringify(mine),
+      hiitCheck: () => '{"ok":true}',
+      hrZones: () => JSON.stringify({ floors: [60, 110, 125, 140, 155, 170] })
+    };
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (plan[k]) return plan[k];
+      if (k === 'settingsJson') return () => '{"units":"mi"}';
+      if (k === 'routes') return () => '[]';
+      return real[k];
+    }});
+    const $ = id => w.document.getElementById(id);
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    const on = () => $('screenPlan').classList.contains('on');
+    const fd = w.STRIDE.formatDistance;
+    check('plans: distances read as a track rep, then in the unit', () => {
+      const got = [fd(400, 'mi'), fd(1600, 'mi'), fd(1609.344, 'mi'), fd(4828.032, 'mi'), fd(400, 'km'), fd(5000, 'km')].join(' | ');
+      return got === '400 m (0.25 mi) | 1600 m (0.99 mi) | 1.0 mi | 3.0 mi | 400 m | 5.0 km' ? got : '!' + got;
+    });
+    w.render({ mode: 'welcome' });
+    w.pickWalker('Sam');
+    click($('btnPlan'));
+    const strip = () => [...$('tpBody').querySelectorAll('.tpday')];
+    check('plans: home shows the week, today ringed', () =>
+      strip().length === 7 && strip()[1].classList.contains('on') && strip()[0].classList.contains('past') &&
+      strip()[4].classList.contains('off') && /Thu 24/.test(strip()[3].textContent) && /Reps8 × 400 m$/.test(strip()[3].textContent)
+        ? strip().map(d => d.querySelector('.t').textContent).join(',') : '!' + strip().map(d => d.className + ':' + d.textContent).join(';'));
+    click(strip()[1]);
+    check('plans: a day says what it asks for', () =>
+      /Easy run · 1\.7 mi/.test($('tpBody').textContent) && $('tpNext').textContent === 'START'
+        ? $('tpBody').querySelector('.n').textContent : '!' + $('tpBody').textContent);
+    click($('tpNext'));
+    check('plans: START runs the day as built', () =>
+      sent.length === 1 && sent[0].week === 2 && sent[0].weekday === 1 && !sent[0].workout && !on()
+        ? JSON.stringify(sent[0]) : '!' + JSON.stringify(sent));
+    w.STRIDE_PLANS.open('Sam');
+    click(strip()[4]);
+    check('plans: a rest day has nothing to start', () =>
+      $('tpNext').style.display === 'none' && /Nothing to run/.test($('tpBody').textContent) ? 'no START' : '!');
+    click($('tpBack'));
+    click(strip()[3]);
+    check('plans: an interval day in the plan\'s own words', () =>
+      /Intervals · 8 × 400 m \(0\.25 mi\), 400 m \(0\.25 mi\) recovery/.test($('tpBody').textContent)
+        ? $('tpBody').querySelector('.n').textContent : '!' + $('tpBody').textContent);
+    click([...$('tpBody').querySelectorAll('.tpact')][0]);
+    check('plans: EDIT opens the day in the HIIT editor, metres intact', () =>
+      $('hiitEd').classList.contains('on') && !on() && $('hedTitle').textContent === 'Plan day' &&
+      /400m/.test($('hedList').textContent) && /^≈/.test($('hedTotal').textContent) && $('hedStart').textContent === 'START'
+        ? $('hedTotal').textContent : '!' + $('hedTitle').textContent + ' ' + $('hedList').textContent);
+    click([...$('hedList').querySelectorAll('.hsm')].filter(b => b.textContent === 'EDIT')[0]);
+    check('plans: the phase sheet opens a distance phase on distance', () =>
+      $('hph').querySelector('.hphbox').classList.contains('dist') && $('hphDist').classList.contains('on') &&
+      $('hphMK').textContent === 'Distance · 400 m (0.25 mi)' && $('hphRamp').disabled
+        ? $('hphMK').textContent : '!' + $('hphMK').textContent);
+    $('hphSpdUp').dispatchEvent(new w.MouseEvent('mousedown')); $('hphSpdUp').dispatchEvent(new w.MouseEvent('mouseup'));
+    click($('hphOk'));
+    check('plans: a speed change leaves the 400 m exact and marks the day edited', () =>
+      /EDITED/.test($('hedStart').textContent) ? 'EDITED' : '!' + $('hedStart').textContent);
+    click($('hedStart'));
+    check('plans: the editor STARTs it as that day', () => {
+      const o = sent[1], g = o && o.workout && o.workout.items[0], r = g && g.phases[0];
+      return o && o.week === 2 && o.weekday === 3 && g.rounds === 8 && r.m === 400 && !('sec' in r) &&
+        Math.abs(r.kph - 10.46) < 0.01 && !$('hiitEd').classList.contains('on')
+        ? 'rep ' + r.m + ' m at ' + r.kph.toFixed(3) : '!' + JSON.stringify(sent[1]);
+    });
+    w.STRIDE_PLANS.open('Sam');
+    click(strip()[3]);
+    click([...$('tpBody').querySelectorAll('.tpact')][0]);
+    click([...$('hedList').querySelectorAll('.hsm')].filter(b => b.textContent === 'EDIT')[0]);
+    click($('hphDist'));
+    check('plans: DISTANCE off gives the phase its time back', () =>
+      !$('hph').querySelector('.hphbox').classList.contains('dist') && !$('hphRamp').disabled &&
+      $('hphMin').textContent === '2' && $('hphSec').textContent === '20' ? '2:20' : '!' + $('hphMin').textContent + ':' + $('hphSec').textContent);
+    click($('hphCancel'));
+    click($('hedCancel'));
+    check('plans: CANCEL goes back to the day', () =>
+      on() && /Intervals · 8/.test($('tpBody').textContent) ? 'the day' : '!' + $('tpBody').textContent);
+    click([...$('tpBody').querySelectorAll('.tpact')][1]);
+    click($('tpBody').querySelector('.tpplan'));
+    check('plans: MY WORKOUTS runs one of yours in the day\'s place', () => {
+      const o = sent[2];
+      return o && o.swapped === true && o.week === 2 && o.weekday === 3 && o.workout.name === 'Hill reps' && !on()
+        ? 'swapped' : '!' + JSON.stringify(sent[2]);
+    });
     w.Stride = real;
   }
 

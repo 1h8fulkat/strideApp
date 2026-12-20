@@ -800,17 +800,44 @@ class MainActivity : Activity() {
     @Volatile internal var hiitRampHeld = false
     /**
      * NEXT (fork-merge D8). The page asks with [hiitSkipAsked]; the poll loop
-     * answers in [hiitTick], so the clock is only ever moved on one thread.
-     * [hiitSkipSec] is the phase time skipped so far, added to session time to
-     * make the workout's clock. The belt's own elapsed and distance never see
-     * it, so the summary reports what was walked.
+     * answers in [hiitTick], so the timetable is only ever moved on one
+     * thread. The phases after the skipped one move up to start now (see
+     * [Hiit.advance]); the belt's own elapsed and distance never see it, so
+     * the summary reports what was walked.
      */
     /** The HIIT warning over other apps (D11), and whether STRIDE is in front. */
     internal val stepWarn by lazy { StepWarning(this) }
     @Volatile private var inFront = true
 
     @Volatile internal var hiitSkipAsked = false
-    @Volatile internal var hiitSkipSec = 0.0
+
+    /**
+     * Where the workout's own clock and metres start: 0 for HIIT chosen from
+     * the list, which starts at once. A plan day starts after the console's
+     * warm-up, and with "carry the warm-up" on the session's time and metres
+     * include it, so the workout counts from here instead.
+     */
+    @Volatile internal var hiitBaseSec = 0.0
+    @Volatile internal var hiitBaseM = 0.0
+    /** Workout metres the running phase is measured from; see [Hiit.advance]. */
+    @Volatile internal var hiitPhaseM = 0.0
+
+    /**
+     * The Training Plan day being run, or null. Carried from the moment the
+     * day is chosen to the moment the run is recorded, so an edited or
+     * swapped workout still lands on the right day.
+     */
+    @Volatile internal var planRun: TrainingPlan.Run? = null
+
+    /**
+     * May this run teach the heart-rate model? Not HIIT (owner, 6 Dec 2026);
+     * a plan day only when it is steady running or walking (owner, D-3).
+     */
+    internal fun hrTeaches(): Boolean = hiitSteps.isEmpty() || planRun?.teaches == true
+
+    /** The timetable the rest of the console reads, from HIIT's steps. */
+    internal fun hiitPlanSteps(steps: List<Hiit.Step>): List<Plan.Step> =
+        steps.map { Plan.Step(it.startSec, it.endSec, it.grade, 0.0, it.label, "") }
 
     /** The speed the ramp last wrote, and when; see [hiitTick]. */
     @Volatile internal var hiitRampKph = 0.0
@@ -845,6 +872,14 @@ class MainActivity : Activity() {
             val spd = if (cfg.metric()) "%.1f km/h".format(nxt.kph) else "%.1f mph".format(nxt.kph / 1.609344)
             stepWarn.update(nxt.label, "$spd  ·  ${"%.1f".format(nxt.grade)}%", left)
         } else stepWarn.hide()
+    }
+
+    /** Metres left in the running distance phase, or null when it is timed or nothing is running. */
+    internal fun hiitMetres(): Double? {
+        if (stepIndex < 0) return null
+        val st = hiitSteps.getOrNull(stepIndex) ?: return null
+        val target = st.meters ?: return null
+        return (target - (sessionDistance - hiitBaseM - hiitPhaseM)).coerceAtLeast(0.0)
     }
 
     /** A HIIT phase whose speed ramps, and is not already held by hand. */
@@ -1612,7 +1647,10 @@ class MainActivity : Activity() {
         hiitSpeedDue = false
         hiitRampHeld = false
         hiitSkipAsked = false
-        hiitSkipSec = 0.0
+        hiitBaseSec = 0.0
+        hiitBaseM = 0.0
+        hiitPhaseM = 0.0
+        planRun = null
         stepIndex = -1
         baselineKph = 0.0
         inclineAuto = false
@@ -1786,31 +1824,49 @@ class MainActivity : Activity() {
      * Moving time, like [planTick], so a pause freezes the workout. At the
      * end it goes straight to the summary with no cool-down (owner).
      */
-    private fun hiitTick(clock: Double) {
-        val steps = hiitSteps
-        if (steps.isEmpty()) return
-        var elapsed = clock
-        if (hiitSkipAsked) {
-            hiitSkipAsked = false
-            val cur = Hiit.indexAt(steps, elapsed)
-            if (cur >= 0 && !dmk) {
-                // To the end of the phase: the next tick starts the next one,
-                // and on the last phase that is the workout's normal finish.
-                val skip = steps[cur].endSec - elapsed
-                hiitSkipSec += skip
-                elapsed += skip
-                Log.i(TAG, "hiit: NEXT — skipped ${"%.0f".format(skip)} s of phase ${cur + 1}/${steps.size} " +
-                    "(${steps[cur].label})" + if (cur == steps.size - 1) ", the last: finishing" else "")
-            }
+    /**
+     * One poll of a HIIT workout, or of a plan day, which is one.
+     *
+     * @param clock  workout seconds, from [hiitBaseSec]
+     * @param metres workout metres, from [hiitBaseM], as the board counts them
+     */
+    private fun hiitTick(clock: Double, metres: Double) {
+        if (hiitSteps.isEmpty() || stepIndex < 0) return
+        val skip = hiitSkipAsked && !dmk && stepIndex < hiitSteps.size
+        hiitSkipAsked = false
+        val before = hiitSteps
+        val p = Hiit.advance(before, stepIndex, clock, metres, hiitPhaseM, skip)
+        if (skip) {
+            val cur = before[stepIndex]
+            Log.i(TAG, "hiit: NEXT — ended phase ${stepIndex + 1}/${before.size} (${cur.label}) early" +
+                if (stepIndex == before.size - 1) ", the last: finishing" else "")
         }
+        hiitPhaseM = p.phaseStartM
+        if (p.steps !== before) {
+            // A phase ended off its planned second, or a distance is running
+            // long: everything that reads the timetable gets the new one.
+            hiitSteps = p.steps
+            planSteps = hiitPlanSteps(p.steps)
+            pushPlan()
+        }
+        val steps = p.steps
+        val elapsed = clock
         val total = steps.last().endSec
         planElapsed = elapsed.coerceAtMost(total)
-        val idx = Hiit.indexAt(steps, elapsed)
-        if (idx < 0) {
+        val idx = p.idx
+        if (idx >= steps.size) {
             if (!planFinished) {
                 planFinished = true
-                Log.i(TAG, "hiit: workout complete")
-                finishWorkout()
+                stepIndex = steps.size - 1
+                if (planRun != null) {
+                    // A plan day ends in the console's cool-down, as every
+                    // walk but plain HIIT does.
+                    Log.i(TAG, "plan: day complete, ${"%.0f".format(metres)} m in ${"%.0f".format(clock)} s")
+                    beginCooldown("plan day complete")
+                } else {
+                    Log.i(TAG, "hiit: workout complete")
+                    finishWorkout()
+                }
             }
             return
         }
@@ -1823,6 +1879,7 @@ class MainActivity : Activity() {
             Log.i(TAG, "hiit: phase ${idx + 1}/${steps.size} — ${st.label}" +
                 (if (st.rounds > 0) " (${st.groupName}, round ${st.round}/${st.rounds})" else "") +
                 ", ${"%.1f".format(st.kph)} km/h at ${"%.1f".format(st.grade)}%" +
+                (st.meters?.let { " for ${"%.1f".format(it)} m from ${"%.0f".format(hiitPhaseM)} m" } ?: "") +
                 if (st.ramped) " ramping to ${"%.1f".format(st.endKph)} km/h at ${"%.1f".format(st.endGrade)}%" else "")
         }
         val step = steps[stepIndex]
@@ -2068,7 +2125,8 @@ class MainActivity : Activity() {
                 // anaerobic intervals that end before the heart settles are
                 // not the first-order answer it describes, and would pull the
                 // K and τ that zone targeting steers by.
-                if (hiitSteps.isNotEmpty()) Log.i(TAG, "zone: model end of walk, HIIT — not merged")
+                if (!hrTeaches()) Log.i(TAG, "zone: model end of walk, " +
+                    (if (planRun != null) "plan day of changing pace" else "HIIT") + " — not merged")
                 else mergeHrModel(model)
             }
             return
@@ -2082,7 +2140,7 @@ class MainActivity : Activity() {
         // was merged. The step from running to a slow walk is not the linear
         // answer the model describes, any more than the start-up is.
         val moving = Session.isMoving(session) && session != Session.COOLDOWN &&
-            !dmk && kph > 0.0 && hiitSteps.isEmpty()
+            !dmk && kph > 0.0 && hrTeaches()
         // Changes of speed are judged on the loop's flat speed while the belt
         // is paced to the grade, so a hill stays a lesson about hills — see
         // HrModel.sample.
@@ -2169,11 +2227,11 @@ class MainActivity : Activity() {
      * zero on the stepper means, and it means the same thing here as it always
      * did on a manual walk.
      */
-    internal fun beginWarmup() {
+    internal fun beginWarmup(ms: Long = cfg.warmupMs()) {
         session = Session.WARMUP
         activeSince = SystemClock.elapsedRealtime()
-        phaseEndsAt = activeSince + cfg.warmupMs()
-        phaseTotalMs = cfg.warmupMs()
+        phaseEndsAt = activeSince + ms
+        phaseTotalMs = ms
         targetKph = startKph()
         rampReason = ""
         forgetHeldWarmup()
@@ -2350,6 +2408,19 @@ class MainActivity : Activity() {
         // metres are subtracted rather than counted. Once only: a cool-down
         // that interrupted the warm-up and was RESUMEd back into it comes
         // through here again, and the line must not move.
+        // A plan day's phases start here, whatever the warm-up carried.
+        // Once only, like the target below: RESUME back into a warm-up that a
+        // cool-down interrupted must not restart the workout's clock.
+        if (hiitSteps.isNotEmpty() && stepIndex < 0) {
+            hiitBaseSec = elapsedSec()
+            hiitBaseM = sessionDistance
+            hiitPhaseM = 0.0
+            stepIndex = 0
+            hiitSpeedDue = true
+            inclineAuto = true
+            Log.i(TAG, "plan: warm-up over, phase 1 of ${hiitSteps.size} from " +
+                "${"%.0f".format(hiitBaseSec)} s, ${"%.0f".format(hiitBaseM)} m")
+        }
         if (runTarget != null && targetBaseSec.isNaN()) {
             targetBaseSec = elapsedSec()
             targetBaseM = sessionDistance
@@ -3284,7 +3355,7 @@ class MainActivity : Activity() {
             // A route is ground, not a timetable — see routeTick.
             when {
                 route != null -> routeTick(sessionDistance)
-                hiitSteps.isNotEmpty() -> hiitTick(elapsedNow + hiitSkipSec)
+                hiitSteps.isNotEmpty() -> hiitTick(elapsedNow - hiitBaseSec, sessionDistance - hiitBaseM)
                 else -> planTick(elapsedNow)
             }
         }
@@ -3307,7 +3378,8 @@ class MainActivity : Activity() {
         feedHrModel(pulse, speed, outdoorGrade(incline))
 
         val step = currentStep()
-        val hiitNow = hiitSteps.getOrNull(stepIndex.coerceAtLeast(0))
+        // Not during a plan day's warm-up: the console's own warm-up is on screen then.
+        val hiitNow = if (stepIndex < 0) null else hiitSteps.getOrNull(stepIndex)
 
         // One answer to "which zone is this", computed where the floors are
         // cached and sent down, rather than five interfaces each dividing a
@@ -3381,9 +3453,10 @@ class MainActivity : Activity() {
             segmentLeft = when {
                 step == null -> 0.0
                 route != null -> (step.endSec - sessionDistance).coerceAtLeast(0.0)
+                hiitMetres() != null -> hiitMetres()!!
                 else -> (step.endSec - planElapsed).coerceAtLeast(0.0)
             },
-            segmentLeftIsDistance = route != null,
+            segmentLeftIsDistance = route != null || hiitMetres() != null,
             // On a circuit the "next" segment after the last one is the first
             // one again, because the ground comes round rather than running out.
             nextLabel = nextStep(stepIndex)?.label ?: "",
@@ -3417,6 +3490,7 @@ class MainActivity : Activity() {
             rounds = hiitNow?.rounds ?: 0,
             groupLeft = if (hiitNow != null && hiitNow.rounds > 0)
                 (Hiit.groupEndSec(hiitSteps, stepIndex) - planElapsed).coerceAtLeast(0.0) else 0.0,
+            planDay = planRun != null,
         )
     }
 
@@ -3433,6 +3507,7 @@ class MainActivity : Activity() {
             // A HIIT phase has a speed, and the HUD draws its bars by it.
             hs.getOrNull(i)?.let { h ->
                 o.put("kph", h.kph).put("group", h.groupName).put("round", h.round).put("rounds", h.rounds)
+                h.meters?.let { o.put("m", it) }
             }
             arr.put(o)
         }

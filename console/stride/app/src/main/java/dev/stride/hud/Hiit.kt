@@ -45,8 +45,24 @@ object Hiit {
     data class Phase(
         val name: String, val sec: Int, val kph: Double, val grade: Double,
         val endKph: Double? = null, val endGrade: Double? = null,
+        /**
+         * A distance phase (owner, D-4, 20 Dec 2026): it ends when the
+         * belt has carried the walker this many metres, not after [sec],
+         * which is then 0. Null is a timed phase, so a workout saved before
+         * distances existed loads unchanged. Metres at full precision: a
+         * 400 m rep is 400.0, and a quarter mile typed on the editor is
+         * 402.336, never rounded to either.
+         *
+         * Never ramped: a ramp is a line over time, and how long a distance
+         * phase takes is the walker's business.
+         */
+        val meters: Double? = null,
     ) {
         val ramped: Boolean get() = endKph != null || endGrade != null
+
+        /** How long it should take: [sec], or the distance at this speed. */
+        fun estSec(atKph: Double = kph): Double =
+            if (meters != null) meters / (atKph.coerceAtLeast(0.1) / 3.6) else sec.toDouble()
     }
 
     /** Adjacent phases played [rounds] times through, with a blank [name] meaning unnamed. */
@@ -64,12 +80,13 @@ object Hiit {
         val phases: List<Phase> get() = items.flatMap {
             when (it) { is Item.Single -> listOf(it.phase); is Item.Grouped -> it.group.phases }
         }
-        val totalSec: Int get() = items.sumOf {
+        /** Seconds, with each distance phase at its own speed. */
+        val totalSec: Int get() = Math.ceil(items.sumOf {
             when (it) {
-                is Item.Single -> it.phase.sec
-                is Item.Grouped -> it.group.rounds * it.group.phases.sumOf { p -> p.sec }
+                is Item.Single -> it.phase.estSec()
+                is Item.Grouped -> it.group.rounds * it.group.phases.sumOf { p -> p.estSec() }
             }
-        }
+        }).toInt()
     }
 
     /**
@@ -97,6 +114,13 @@ object Hiit {
         /** Where a ramp ends; equal to [kph] and [grade] on a flat phase. */
         val endKph: Double = kph,
         val endGrade: Double = grade,
+        /**
+         * A distance phase's metres, or null for a timed one. Its [endSec]
+         * is then an estimate at its speed, kept so the clock, the counter
+         * and the HUD's bars have something to draw; [advance] moves it to
+         * whenever the distance is actually reached.
+         */
+        val meters: Double? = null,
     ) {
         val ramped: Boolean get() = endKph != kph || endGrade != grade
 
@@ -112,10 +136,18 @@ object Hiit {
 
     // --- bounds: guards against a mistyped value, not judgements --------------
     const val MIN_SEC = 5
-    const val MAX_SEC = 60 * 60
+    /**
+     * Six hours, a phase or a workout. A plan's long run is one phase, and
+     * its longest is past three hours at an easy pace; the editor's own
+     * stepper still stops at an hour a phase.
+     */
+    const val MAX_SEC = 6 * 60 * 60
     const val MAX_ROUNDS = 50
     const val MAX_PHASES = 100
-    const val MAX_TOTAL_SEC = 3 * 60 * 60
+    const val MAX_TOTAL_SEC = 6 * 60 * 60
+    /** A distance phase: one stride's worth up to past a marathon. */
+    const val MIN_M = 50.0
+    const val MAX_M = 50_000.0
     const val MAX_NAME = 40
     const val MAX_PART_NAME = 24
     /** Above any treadmill's belt, so a km/h value cannot be mistaken for m/s or mph scaled twice. */
@@ -202,9 +234,13 @@ object Hiit {
             val g = if (rounds > 0) groupNo else 0
             fun k(v: Double) = v.coerceAtMost(maxKph).coerceAtLeast(minKph)
             fun gr(v: Double) = v.coerceAtMost(maxGrade).coerceAtLeast(minGrade)
-            out.add(Step(t, t + p.sec, k(p.kph), gr(p.grade), label(p, n), group, g, round, rounds,
-                endKph = k(p.endKph ?: p.kph), endGrade = gr(p.endGrade ?: p.grade)))
-            t += p.sec
+            // A distance phase lasts as long as it takes at the clamped speed:
+            // the belt cannot run faster than the board allows, so neither
+            // can the estimate.
+            val sec = p.estSec(k(p.kph))
+            out.add(Step(t, t + sec, k(p.kph), gr(p.grade), label(p, n), group, g, round, rounds,
+                endKph = k(p.endKph ?: p.kph), endGrade = gr(p.endGrade ?: p.grade), meters = p.meters))
+            t += sec
         }
         for (item in w.items) when (item) {
             is Item.Single -> { phaseNo++; add(item.phase, phaseNo, "", 0, 0) }
@@ -235,10 +271,92 @@ object Hiit {
         return steps[j].endSec
     }
 
+    // --- running it: time or distance ------------------------------------------
+
+    /**
+     * Where a workout has got to after one poll.
+     *
+     * @param idx          the phase now running; `steps.size` once it is over
+     * @param steps        the same steps, retimed if a phase ended early or
+     *                     late; the same list object when nothing moved
+     * @param phaseStartM  workout metres the running phase is measured from
+     * @param changed      a phase ended on this poll
+     */
+    data class Progress(val idx: Int, val steps: List<Step>, val phaseStartM: Double, val changed: Boolean)
+
+    /** A distance phase that has run past its estimate is given this much more, so the plan is not resent every poll. */
+    const val STRETCH_SLACK_SEC = 10.0
+
+    /**
+     * Move the workout on: pure, so the rules are pinned by HiitTest.
+     *
+     * A timed phase ends at its [Step.endSec]. A distance phase ends when the
+     * metres since it began reach its target. The board counts whole metres
+     * and is read every 200 ms, so a rep ends on the first reading at or past
+     * the mark: at most one reading late, about a metre at a run.
+     *
+     * **No drift across reps.** When a distance phase ends, the next phase
+     * is measured from the mark it was due at, not the reading that found
+     * it. Any overshoot is carried into the next phase, so eight 400 m reps
+     * with 400 m recoveries finish at exactly 6400 m on the board rather
+     * than eight readings' worth past it. After a timed phase, or NEXT, the
+     * next one starts from where the belt is.
+     *
+     * When a phase ends somewhere other than its planned second, the steps
+     * after it move with it, so everything that reads the timetable (the
+     * counter, the coach, the HUD's bars, the incline) sees the run as it is
+     * actually going. A distance phase still short of its distance when its
+     * estimate runs out is stretched rather than ended.
+     *
+     * @param t       the workout clock, seconds
+     * @param m       workout metres, as the board counts them
+     * @param skip    NEXT: end the running phase now, whatever it is
+     */
+    fun advance(steps: List<Step>, idx: Int, t: Double, m: Double, phaseStartM: Double, skip: Boolean): Progress {
+        var i = idx.coerceAtLeast(0)
+        var st = steps
+        var startM = phaseStartM
+        var changed = false
+        var sk = skip
+        while (i < st.size) {
+            val s = st[i]
+            val target = s.meters
+            val done = sk || if (target != null) m - startM >= target - 1e-9 else t >= s.endSec
+            if (!done) {
+                if (target != null && t >= s.endSec) {
+                    val left = (target - (m - startM)).coerceAtLeast(0.0)
+                    st = retime(st, i, t + left / (s.kph.coerceAtLeast(0.1) / 3.6) + STRETCH_SLACK_SEC)
+                }
+                break
+            }
+            // A timed phase that simply ran out keeps the timetable as it was.
+            if (target != null || sk) st = retime(st, i, t)
+            startM = if (target != null && !sk) startM + target else m
+            i++
+            changed = true
+            sk = false
+        }
+        return Progress(i, st, startM, changed)
+    }
+
+    /** [steps] with phase [i] ending at [endSec] and every later phase moved by as much. */
+    fun retime(steps: List<Step>, i: Int, endSec: Double): List<Step> {
+        val d = endSec - steps[i].endSec
+        if (d == 0.0) return steps
+        return steps.mapIndexed { j, s ->
+            when {
+                j < i -> s
+                j == i -> s.copy(endSec = endSec)
+                else -> s.copy(startSec = s.startSec + d, endSec = s.endSec + d)
+            }
+        }
+    }
+
     // --- JSON -----------------------------------------------------------------
 
     fun toJson(p: Phase): JSONObject = JSONObject()
-        .put("type", "phase").put("name", p.name).put("sec", p.sec)
+        .put("type", "phase").put("name", p.name)
+        .apply { if (p.meters != null) put("m", p.meters) else put("sec", p.sec) }
         .put("kph", p.kph).put("grade", p.grade)
         .apply {
             p.endKph?.let { put("end_kph", it) }
@@ -312,11 +430,15 @@ object Hiit {
     }
 
     private fun parsePhase(j: JSONObject): Phase? {
-        val sec = j.optInt("sec", 0)
+        val meters = if (j.has("m") && !j.isNull("m")) j.optDouble("m", Double.NaN) else null
+        val sec = if (meters != null) 0 else j.optInt("sec", 0)
         val kph = j.optDouble("kph", Double.NaN)
         val grade = j.optDouble("grade", 0.0)
         val name = j.optString("name", "").trim()
-        if (sec !in MIN_SEC..MAX_SEC) return null
+        if (meters != null) {
+            if (meters.isNaN() || meters < MIN_M || meters > MAX_M) return null
+            if (j.has("end_kph") || j.has("end_grade")) return null
+        } else if (sec !in MIN_SEC..MAX_SEC) return null
         if (kph.isNaN() || kph <= 0.0 || kph > MAX_KPH) return null
         if (grade.isNaN() || grade < MIN_GRADE || grade > MAX_GRADE) return null
         if (name.length > MAX_PART_NAME) return null
@@ -325,7 +447,7 @@ object Hiit {
         val endGrade = if (j.has("end_grade") && !j.isNull("end_grade")) j.optDouble("end_grade", Double.NaN) else null
         if (endKph != null && (endKph.isNaN() || endKph <= 0.0 || endKph > MAX_KPH)) return null
         if (endGrade != null && (endGrade.isNaN() || endGrade < MIN_GRADE || endGrade > MAX_GRADE)) return null
-        return Phase(name, sec, kph, grade, endKph, endGrade)
+        return Phase(name, sec, kph, grade, endKph, endGrade, meters)
     }
 
     sealed class Result {

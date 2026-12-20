@@ -103,6 +103,19 @@ object PlanData {
 
     // --- parsing ----------------------------------------------------------------
 
+    private val SHORT = mapOf("5k" to "5K", "10k" to "10K", "15k-10mi" to "15K", "half" to "Half", "marathon" to "Marathon")
+    private val DOW = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+    /**
+     * A plan day's name in History and on the HUD, week first so the part
+     * that changes survives being cut short: "Wk 3 Tue · 5K Beginner".
+     */
+    fun dayName(p: Plan, week: Int, weekday: Int): String {
+        fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
+        val plan = listOfNotNull(SHORT[p.distance] ?: p.distance, cap(p.level), p.focus?.let(::cap)).joinToString(" ")
+        return "Wk $week ${DOW.getOrElse(weekday) { "" }} · $plan".take(Hiit.MAX_NAME)
+    }
+
     /** The id the catalogue gives a plan: `5k-beginner`, `half-advanced`, `marathon-beginner-speed`. */
     fun idFor(distance: String, level: String, focus: String?): String =
         listOf(distance, level, focus).filterNotNull().joinToString("-")

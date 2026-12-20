@@ -161,6 +161,20 @@ object TrainingPlan {
         return Result.Ok(Enrollment(plan.id, plan.version, iso(start), iso(race), "active"))
     }
 
+    /**
+     * A plan day being run, carried with the workout until it is recorded.
+     *
+     * @param edited   the walker changed the built workout before starting
+     * @param swapped  the walker ran one of their own saved workouts instead
+     * @param teaches  may the run teach the HR model (D-3); never when edited
+     *                 or swapped, since nothing then says the run was steady
+     */
+    data class Run(
+        val personId: String, val planId: String, val planVersion: Int,
+        val week: Int, val weekday: Int,
+        val edited: Boolean, val swapped: Boolean, val teaches: Boolean,
+    )
+
     /** Which plan day [day] is: week from 1, weekday 0 (Monday) to 6. */
     data class PlanDay(val week: Int, val weekday: Int)
 

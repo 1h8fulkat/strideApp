@@ -11,6 +11,9 @@
      plan      pick: level, and the focus where a level has two plans
      dates     a Monday to start on, or a race day to count back from
      paces     a recent race seeds the paces; each is then the walker's to set
+     day       one day of the week: what it asks for, and START / EDIT /
+               MY WORKOUTS for a day on the belt
+     swap      one of the walker's own HIIT workouts, run in a day's place
 
    Everything is in memory until START PLAN or SAVE PACES. Kotlin re-checks
    every figure (TrainingPlan.enroll / parseProfile); these screens only make
@@ -75,6 +78,9 @@
   var race = null;     // { i, sec }
   var pace = null;     // km/h, being edited
   var paceOnly = false;
+  var week = null;     // planWeek: { week, days } for the strip and the day view
+  var dayAt = null;    // { week, weekday } of the day view
+  var built = null;    // planDay for dayAt: { workout, warmupSec, plannedM }
 
   // --- calendar: epoch days, as TrainingPlan.kt counts them -----------------------
 
@@ -141,6 +147,8 @@
     else if (view === 'distance') renderDistance(body);
     else if (view === 'plan') renderPlan(body);
     else if (view === 'dates') renderDates(body);
+    else if (view === 'day') renderDay(body);
+    else if (view === 'swap') renderSwap(body);
     else renderPaces(body);
   }
 
@@ -178,9 +186,14 @@
     card.appendChild(el('div', 'w', S.esc(where)));
     card.appendChild(el('div', 'f', S.esc('Week 1 began ' + dateLabel(start, true) +
       (e.raceDate ? ' · race day ' + dateLabel(dayOf(e.raceDate), true) : ''))));
-    card.appendChild(el('div', 's', S.esc(p.summary)));
     if (!st.clock) card.appendChild(el('div', 'f', 'The console\'s clock is not set, so today is not known yet.'));
     body.appendChild(card);
+
+    /* This week, or week 1 before the plan starts. A finished plan has no
+       week to show. */
+    var wk = st.day ? st.day.week : (today != null && today < start ? 1 : 0);
+    week = wk ? call('planWeek', wk) : null;
+    if (week && week.ok) body.appendChild(weekStrip(start, today));
 
     var tiles = el('div', 'tptiles');
     PACES.forEach(function (d) {
@@ -196,6 +209,164 @@
     var alt = $('tpAlt');
     alt.style.display = 'block';
     alt.textContent = 'HOLD TO STOP PLAN';
+  }
+
+  // --- the week strip and a day ---------------------------------------------------
+
+  var KIND = { rest: 'Rest', easy: 'Easy run', long: 'Long run', fast: 'Fast run', walk: 'Walk',
+               interval: 'Intervals', tempo: 'Tempo', test: 'Test', race: 'Race',
+               strength: 'Strength', crosstrain: 'Cross-training' };
+  var SHORT = { easy: 'Easy', long: 'Long', fast: 'Fast', interval: 'Reps', crosstrain: 'Cross' };
+  function onBelt(d) { return d && ['rest', 'strength', 'crosstrain'].indexOf(d.type) < 0; }
+  function dist(m) { return S.formatDistance(m, imperial ? 'mi' : 'km'); }
+  function amount(d, part) {
+    return d[part + '_m'] != null ? dist(d[part + '_m']) : S.mmss(d[part + '_s']);
+  }
+  /* One line for a day, from the plan's own figures: rounded here, for
+     reading, and nowhere else. */
+  function describe(d) {
+    var k = KIND[d.type] || d.type;
+    if (d.type === 'interval') {
+      return k + ' · ' + d.reps + ' × ' + amount(d, 'work') + ', ' + amount(d, 'recover') + ' recovery';
+    }
+    if (d.type === 'tempo') {
+      return k + ' · ' + S.mmss(d.easy_s) + ' easy, ' + S.mmss(d.fast_s) + ' tempo, ' + S.mmss(d.cool_s) + ' easy';
+    }
+    if (d.distance_m != null) return k + ' · ' + dist(d.distance_m);
+    if (d.duration_s != null) return k + ' · ' + S.mmss(d.duration_s);
+    return k;
+  }
+  function brief(d) {
+    // The strip's cell is narrow: a track rep's mile figure stays on the day.
+    if (d.type === 'interval') return d.reps + ' × ' + amount(d, 'work').replace(/ \(.*\)$/, '');
+    if (d.type === 'tempo') return S.mmss(d.fast_s);
+    if (d.distance_m != null) return dist(d.distance_m).replace(/ \(.*\)$/, '');
+    if (d.duration_s != null) return S.mmss(d.duration_s);
+    return '';
+  }
+
+  function weekStrip(start, today) {
+    var box = el('div', 'tpweek');
+    week.days.forEach(function (d, i) {
+      var date = start + (week.week - 1) * 7 + i;
+      var cls = 'tpday' + (date === today ? ' on' : '') + (today != null && date < today ? ' past' : '') +
+                (onBelt(d) ? '' : ' off');
+      var b = el('button', cls);
+      b.innerHTML = '<span class="d">' + DOW[i] + ' ' + new Date(date * DAY).getUTCDate() + '</span>' +
+        '<span class="t">' + S.esc(SHORT[d.type] || KIND[d.type] || d.type) + '</span>' +
+        '<span class="a">' + S.esc(brief(d)) + '</span>';
+      S.tap(b, function () { openDay(week.week, i); });
+      box.appendChild(b);
+    });
+    return box;
+  }
+
+  function openDay(w, i) {
+    dayAt = { week: w, weekday: i };
+    built = null;
+    var d = week && week.week === w ? week.days[i] : null;
+    if (onBelt(d)) {
+      var r = call('planDay', w, i);
+      built = r && r.ok ? r : null;
+    }
+    show('day');
+  }
+
+  function flatPhases(w) {
+    var out = [];
+    (w.items || []).forEach(function (it) {
+      if (it.type === 'group') for (var r = 0; r < it.rounds; r++) out = out.concat(it.phases);
+      else out.push(it);
+    });
+    return out;
+  }
+  function estSec(w) {
+    return flatPhases(w).reduce(function (a, p) { return a + (p.m ? p.m / (p.kph / 3.6) : p.sec); }, 0);
+  }
+
+  function renderDay(body) {
+    var d = week.days[dayAt.weekday];
+    var start = dayOf(st.enrollment.startDate);
+    var date = start + (dayAt.week - 1) * 7 + dayAt.weekday;
+    var card = el('div', 'tpdaycard');
+    card.appendChild(el('div', 'w', S.esc(DOW_LONG[dayAt.weekday] + ' ' + dateLabel(date).slice(4) +
+      ' · week ' + dayAt.week)));
+    card.appendChild(el('div', 'n', S.esc(describe(d))));
+    if (d.note) card.appendChild(el('div', 's', S.esc(d.note)));
+    if (built && built.workout) {
+      var ph = flatPhases(built.workout), speeds = [];
+      ph.forEach(function (p) { if (speeds.indexOf(p.kph) < 0) speeds.push(p.kph); });
+      var parts = ['about ' + S.mmss(estSec(built.workout)) + ' after the warm-up',
+                   speeds.map(speedLabel).join(' / ')];
+      if (built.warmupSec > 0) parts.push('its first ' + S.mmss(built.warmupSec) + ' easy is the warm-up');
+      card.appendChild(el('div', 'f', S.esc(parts.join(' · '))));
+    } else if (onBelt(d)) {
+      card.appendChild(el('div', 'f', 'Set your paces to run this day on the belt.'));
+    } else {
+      card.appendChild(el('div', 'f', 'Nothing to run on the belt today.'));
+    }
+    body.appendChild(card);
+    $('tpNext').textContent = 'START';
+    $('tpNext').style.display = built && built.workout ? 'block' : 'none';
+    if (!(built && built.workout)) return;
+    var acts = el('div', 'tpacts');
+    var edit = el('button', 'tpact', 'EDIT');
+    S.tap(edit, function () {
+      if (typeof global.hiitEditPlanDay !== 'function') return;
+      close();
+      global.hiitEditPlanDay(built.workout, { week: dayAt.week, weekday: dayAt.weekday });
+    });
+    var mine = el('button', 'tpact', 'MY WORKOUTS');
+    S.tap(mine, function () { show('swap'); });
+    acts.appendChild(edit); acts.appendChild(mine);
+    body.appendChild(acts);
+    body.appendChild(el('div', 'tphint', 'EDIT changes this day only; save it there to keep a copy. ' +
+      'MY WORKOUTS runs one of yours in its place.'));
+  }
+
+  function renderSwap(body) {
+    var list = call('hiitList') || [];
+    var date = dayOf(st.enrollment.startDate) + (dayAt.week - 1) * 7 + dayAt.weekday;
+    $('tpSteps').textContent = 'Run one of your workouts in place of ' + dateLabel(date);
+    var box = el('div', 'tpswap');
+    list.forEach(function (w) {
+      var c = el('button', 'tpplan');
+      var m = flatPhases(w).some(function (p) { return !!p.m; });
+      c.innerHTML = '<div class="n">' + S.esc(w.name) + '</div><div class="f">' +
+        (m ? '≈' : '') + S.mmss(estSec(w)) + '</div>';
+      S.tap(c, function () { runDay(w, true); });
+      box.appendChild(c);
+    });
+    if (!list.length) box.appendChild(el('div', 'tpnone', 'No workouts of your own yet.'));
+    body.appendChild(box);
+    $('tpNext').style.display = 'none';
+  }
+
+  /* Starts the day: as built, edited, or one of the walker's own (swapped).
+     The overlay goes first, because the age prompt (armWalk) is on the
+     welcome screen beneath it; a refusal brings the day back to say why. */
+  function runDay(workout, swapped) {
+    var at = dayAt;
+    var o = { week: at.week, weekday: at.weekday };
+    if (workout) o.workout = workout;
+    if (swapped) o.swapped = true;
+    close();
+    var go = function () {
+      var r = call('choosePlanDay', JSON.stringify(o));
+      if (!r || !r.ok) {
+        reopen(at);
+        $('tpMsg').textContent = 'Not started: ' + ((r && r.error) || 'the console did not answer');
+      }
+    };
+    if (typeof global.armWalk === 'function') global.armWalk(go); else go();
+  }
+
+  /* Back to a day after the editor, or after a refusal. */
+  function reopen(at) {
+    open = true;
+    $('screenPlan').classList.add('on');
+    if (at && week && week.week === at.week) openDay(at.week, at.weekday);
+    else show('home');
   }
 
   function editPaces() {
@@ -415,6 +586,7 @@
   // --- actions --------------------------------------------------------------------
 
   function next() {
+    if (view === 'day') { if (built && built.workout) runDay(null, false); return; }
     if (view === 'home') {
       paceOnly = false;
       pick = null;
@@ -445,6 +617,8 @@
   }
 
   function back() {
+    if (view === 'day') { show('home'); return; }
+    if (view === 'swap') { show('day'); return; }
     if (view === 'home' || (view === 'distance' && !(st.enrollment && st.plan))) { close(); return; }
     if (paceOnly && view === 'paces') { paceOnly = false; show('home'); return; }
     var order = ['home', 'distance', 'plan', 'dates', 'paces'];
@@ -459,7 +633,7 @@
 
   function openFor(walker, opts) {
     load();
-    pick = null; dates = null; race = null; pace = null; paceOnly = false;
+    pick = null; dates = null; race = null; pace = null; paceOnly = false; week = null; dayAt = null;
     $('tpTitle').textContent = 'Training plan';
     $('tpSub').textContent = walker || '';
     open = true;
@@ -491,6 +665,7 @@
     open: function (walker, opts) { wire(); openFor(walker, opts); },
     close: close,
     isOpen: function () { return open; },
+    reopen: function (at) { wire(); load(); reopen(at); },
     back: back,
     // For tools/uitest: the arithmetic the screens and Kotlin must agree on.
     _dayOf: dayOf, _isoOf: isoOf, _weekday: weekday

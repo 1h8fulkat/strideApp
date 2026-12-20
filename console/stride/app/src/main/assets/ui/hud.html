@@ -1235,13 +1235,38 @@ html.light .sftabs button{box-shadow:none}
 .tpdv{flex:none;width:560px;height:96px;text-align:center;font-size:42px;font-weight:300;line-height:1}
 .tpdv small{display:block;margin-bottom:10px;font-size:14px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
 .tpnote{margin-top:44px;text-align:center;font-size:19px;line-height:1.6;color:var(--ink-dim)}
-.tphome{margin:10px auto 0;width:1000px;height:250px;border-radius:30px;border:2px solid var(--track-line);
+.tphome{margin:10px auto 0;width:1000px;height:190px;border-radius:30px;border:2px solid var(--track-line);
         background:rgba(var(--panel-rgb),.4);padding:26px 36px}
 .tphome .n{font-size:36px;font-weight:300}
 .tphome .w{margin-top:10px;font-size:24px;color:var(--accent)}
 .tphome .f{margin-top:12px;font-size:17px;color:var(--ink-dim)}
 .tphome .s{margin-top:14px;font-size:17px;line-height:1.45;color:var(--ink-faint)}
-.tptiles{margin-top:30px;display:flex;justify-content:center}
+.tptiles{margin-top:20px;display:flex;justify-content:center}
+/* The week on the plan's home: one button a day, today ringed, days gone
+   dimmed, days off the belt quieter still. */
+.tpweek{margin-top:20px;display:flex;justify-content:center}
+.tpday{flex:none;width:136px;height:120px;margin:0 4px;max-width:none;border-radius:20px;padding:0 6px;
+       display:flex;flex-direction:column;align-items:center;justify-content:center}
+.tpday .d{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint)}
+.tpday .t{margin-top:8px;font-size:21px}
+.tpday .a{margin-top:6px;font-size:15px;color:var(--ink-dim);white-space:nowrap}
+.tpday.on{border-color:var(--accent);background:rgba(var(--accent-rgb),.14)}
+.tpday.on .t{color:var(--accent)}
+.tpday.past{opacity:.55}
+.tpday.off .t{color:var(--ink-dim)}
+.tpdaycard{margin:10px auto 0;width:1000px;height:220px;border-radius:30px;border:2px solid var(--track-line);
+           background:rgba(var(--panel-rgb),.4);padding:30px 40px}
+.tpdaycard .w{font-size:15px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint)}
+.tpdaycard .n{margin-top:14px;font-size:38px;font-weight:300}
+.tpdaycard .s{margin-top:16px;font-size:20px;color:var(--ink-dim)}
+.tpdaycard .f{margin-top:16px;font-size:18px;color:var(--accent)}
+.tpacts{margin-top:30px;display:flex;justify-content:center}
+.tpact{flex:none;width:300px;height:80px;margin:0 12px;max-width:none;border-radius:24px;
+       font-size:18px;letter-spacing:.14em}
+.tpswap{margin-top:10px;height:520px;overflow-y:auto;display:flex;flex-wrap:wrap;justify-content:center;
+        -webkit-overflow-scrolling:touch}
+.tpswap .tpplan{width:470px;height:110px;margin:0 10px 14px}
+.tpswap .tpplan .n{font-size:26px}
 .tptile{flex:none;width:156px;height:96px;margin:0 6px;max-width:none;border-radius:20px;
         display:flex;flex-direction:column;align-items:center;justify-content:center}
 .tptile .k{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
@@ -1363,6 +1388,13 @@ html.light .sftabs button{box-shadow:none}
 /* A ramp (fork-merge D7) adds an end speed and an end incline beside the
    start ones: three rows, so the cells get shorter. */
 .hphcell.end{display:none}
+/* Training plans D-4: a distance phase swaps minutes and seconds for one
+   distance cell across the row. */
+.hphcell.dist{display:none;width:100%}
+.hphbox.dist .hphcell.dist{display:block}
+.hphbox.dist .hphcell.time{display:none}
+.hphcell.dist .v{width:300px}
+.hphbtns button:disabled{opacity:.35}
 .hphbox.ramp .hphcell.end{display:block}
 .hphbox.ramp .hphgrid{margin-top:12px}
 .hphbox.ramp .hphcell{height:112px;margin-bottom:6px}
@@ -1371,7 +1403,7 @@ html.light .sftabs button{box-shadow:none}
 .hphbox.ramp .agebtn{height:80px}
 .hphbtns button.rmp.on{border-color:var(--accent);color:var(--accent)}
 .hphbtns{position:absolute;left:40px;right:40px;bottom:24px;height:76px;display:flex;justify-content:center}
-.hphbtns button{flex:none;width:210px;height:72px;max-width:none;margin:0 10px;border-radius:24px;
+.hphbtns button{flex:none;width:172px;height:72px;max-width:none;margin:0 8px;border-radius:24px;
                 font-size:16px;letter-spacing:.14em}
 .hphbtns button.go{border-color:var(--accent);color:var(--accent);background:rgba(var(--accent-rgb),.12)}
 .hphbtns button.del{border-color:rgba(var(--alert-rgb),.5);color:var(--alert)}
@@ -1544,10 +1576,13 @@ html.light .sftabs button{box-shadow:none}
       <button class="hphname" id="hphName">No name</button>
       <div class="hphchips" id="hphChips"></div>
       <div class="hphgrid">
-        <div class="hphcell"><div class="k">Minutes</div><div class="row">
+        <div class="hphcell dist"><div class="k" id="hphMK">Distance</div><div class="row">
+          <button class="agebtn" id="hphMDn">&minus;</button><div class="v" id="hphM">0.40</div>
+          <button class="agebtn" id="hphMUp">+</button></div></div>
+        <div class="hphcell time"><div class="k">Minutes</div><div class="row">
           <button class="agebtn" id="hphMinDn">&minus;</button><div class="v" id="hphMin">1</div>
           <button class="agebtn" id="hphMinUp">+</button></div></div>
-        <div class="hphcell"><div class="k">Seconds</div><div class="row">
+        <div class="hphcell time"><div class="k">Seconds</div><div class="row">
           <button class="agebtn" id="hphSecDn">&minus;</button><div class="v" id="hphSec">00</div>
           <button class="agebtn" id="hphSecUp">+</button></div></div>
         <div class="hphcell"><div class="k" id="hphSpdK">Speed</div><div class="row">
@@ -1564,6 +1599,7 @@ html.light .sftabs button{box-shadow:none}
           <button class="agebtn" id="hphEinUp">+</button></div></div>
       </div>
       <div class="hphbtns">
+        <button id="hphDist" class="rmp">DISTANCE</button>
         <button id="hphRamp" class="rmp">RAMP</button>
         <button id="hphDel" class="del">DELETE</button>
         <button id="hphCancel">CANCEL</button>
@@ -2511,7 +2547,20 @@ function hiitPhaseCount(w){
   (w.items || []).forEach(it => { n += it.type === 'group' ? it.phases.length : 1; });
   return n;
 }
-const hiitSecs = w => hiitFlat(w).reduce((a, p) => a + p.sec, 0);
+/* A distance phase (training plans D-4) has no seconds of its own: it ends
+   when the board's distance reaches its metres. For the bars and the totals
+   it is timed at its own speed, the same estimate Hiit.Phase.estSec makes,
+   so the editor's total agrees with the console's counter. */
+const hSec = p => p.m ? p.m / (Math.max(0.1, p.kph) / 3.6) : p.sec;
+const hiitSecs = w => hiitFlat(w).reduce((a, p) => a + hSec(p), 0);
+const hiitHasDist = w => hiitFlat(w).some(p => !!p.m);
+/* The row's short distance: a track rep stays in metres in either unit. */
+function hDistShort(m){
+  if (m < 1000 || (hiitMi && m <= 1600 && Math.abs(m / 100 - Math.round(m / 100)) < 1e-6)) {
+    return Math.round(m) + '<small>m</small>';
+  }
+  return (hiitMi ? (m / 1609.344).toFixed(2) : (m / 1000).toFixed(2)) + `<small>${hiitMi ? 'mi' : 'km'}</small>`;
+}
 /* A ramped phase's end values; a steady phase ends where it starts. */
 const hEndKph = p => p.end_kph == null ? p.kph : p.end_kph;
 const hEndGrade = p => p.end_grade == null ? (p.grade || 0) : p.end_grade;
@@ -2525,7 +2574,7 @@ function hiitBars(cv, w){
   const ht = k => Math.max(3, k / top * (H - 4));
   let x = 0;
   flat.forEach(p => {
-    const bw = Math.max(1, p.sec / total * W - 1), e = hEndKph(p);
+    const bw = Math.max(1, hSec(p) / total * W - 1), e = hEndKph(p);
     c.fillStyle = Math.max(p.kph, e) >= top * 0.75 ? PAL.barHot : PAL.barCool;
     if (e === p.kph) c.fillRect(x, H - ht(p.kph), bw, ht(p.kph));
     else {
@@ -2534,7 +2583,7 @@ function hiitBars(cv, w){
       c.moveTo(x, H); c.lineTo(x, H - ht(p.kph)); c.lineTo(x + bw, H - ht(e)); c.lineTo(x + bw, H);
       c.closePath(); c.fill();
     }
-    x += p.sec / total * W;
+    x += hSec(p) / total * W;
   });
 }
 
@@ -2586,7 +2635,7 @@ function buildHiitStep(){
     const lo = Math.min.apply(null, kp), hi = Math.max.apply(null, kp);
     row.innerHTML =
       `<div class="hinfo"><div class="hn">${hEsc(w.name)}${w.preset ? '<i>preset</i>' : ''}</div>` +
-      `<div class="hs">${mmss(hiitSecs(w))} · ${hiitPhaseCount(w)} phase${hiitPhaseCount(w) === 1 ? '' : 's'} · ` +
+      `<div class="hs">${hiitHasDist(w) ? '≈' : ''}${mmss(hiitSecs(w))} · ${hiitPhaseCount(w)} phase${hiitPhaseCount(w) === 1 ? '' : 's'} · ` +
       `${hSpd(lo)}${hi > lo ? '–' + hSpd(hi) : ''} ${hUnit()}</div></div>` +
       `<canvas width="280" height="54"></canvas>`;
     hiitBars(row.querySelector('canvas'), w);
@@ -2702,7 +2751,9 @@ let ed = null;
 let edSelect = false;
 
 function copyPhase(p){
-  const o = { type: 'phase', name: p.name || '', sec: p.sec, kph: p.kph, grade: p.grade || 0 };
+  // Exactly one of sec or m: Kotlin refuses neither, but reads m first.
+  const o = p.m ? { type: 'phase', name: p.name || '', m: p.m, kph: p.kph, grade: p.grade || 0 }
+                : { type: 'phase', name: p.name || '', sec: p.sec, kph: p.kph, grade: p.grade || 0 };
   if (hRamped(p)) { o.end_kph = hEndKph(p); o.end_grade = hEndGrade(p); }
   return o;
 }
@@ -2736,12 +2787,28 @@ function edOut(){
 const edDirty = () => !!ed && (edBase === null || JSON.stringify(edOut()) !== edBase);
 function closeEditor(){
   ed = null;
+  edPlan = null;
   $('hph').classList.remove('on');
   $('hkb').classList.remove('on');
   $('hiitEd').classList.remove('on');
 }
 
+/* A plan day in the editor: START runs it as that day (choosePlanDay), so it
+   is still logged against the plan; SAVE keeps a copy among the walker's
+   workouts and stays here; CANCEL goes back to the day. Opened by
+   stride-plans.js. */
+let edPlan = null;   // { week, weekday }
+function hiitEditPlanDay(w, at){
+  openEditor(w);
+  edPlan = at;
+  ed.id = ''; ed.preset = null;
+  edBase = JSON.stringify(edOut());
+  $('hedTitle').textContent = 'Plan day';
+  drawEditor();
+}
 function edFlatSecs(){ return ed ? hiitSecs(ed) : 0; }
+/* With a distance phase the total is an estimate at the phase speeds. */
+function edTotal(){ $('hedTotal').textContent = (ed && hiitHasDist(ed) ? '≈' : '') + mmss(edFlatSecs()); }
 function phaseNo(p){
   let n = 0, at = 0;
   ed.items.forEach(it => (it.type === 'group' ? it.phases : [it]).forEach(q => { n++; if (q === p) at = n; }));
@@ -2808,7 +2875,7 @@ function phaseRow(p, group){
   nm.textContent = p.name || ('Phase ' + phaseNo(p));
   row.appendChild(nm);
   row.insertAdjacentHTML('beforeend',
-    `<div class="pv">${mmss(p.sec)}</div>` +
+    (p.m ? `<div class="pv">${hDistShort(p.m)}</div>` : `<div class="pv">${mmss(p.sec)}</div>`) +
     (hRamped(p)
       ? `<div class="pv" style="width:150px">${hSpd(p.kph)}→${hSpd(hEndKph(p))}</div>` +
         `<div class="pv" style="width:104px">${(p.grade || 0).toFixed(1)}→${hEndGrade(p).toFixed(1)}</div>`
@@ -2850,8 +2917,9 @@ function groupCard(g){
   tot.className = 'gt';
   const drawRounds = () => {
     val.textContent = g.rounds;
-    tot.textContent = `× ${g.rounds} · ${mmss(g.rounds * g.phases.reduce((a, p) => a + p.sec, 0))}`;
-    $('hedTotal').textContent = mmss(edFlatSecs());
+    const d = g.phases.some(p => !!p.m) ? '≈' : '';
+    tot.textContent = `× ${g.rounds} · ${d}${mmss(g.rounds * g.phases.reduce((a, p) => a + hSec(p), 0))}`;
+    edTotal();
   };
   /* Not redrawn on every step: rebuilding the list under a held finger
      drops the hold (see stride-settings.js). */
@@ -2890,13 +2958,15 @@ function drawEditor(){
       'No phases yet — press + PHASE</div>';
   }
   list.scrollTop = keep;
-  $('hedTotal').textContent = mmss(edFlatSecs());
+  edTotal();
   const n = ed.items.filter(it => it.type === 'phase' && it.sel).length;
   $('hedSelect').textContent = edSelect ? (n ? `GROUP ${n}` : 'PICK PHASES') : 'GROUP…';
   $('hedSelect').classList.toggle('go', edSelect && n > 0);
   $('hedAdd').textContent = edSelect ? 'DONE PICKING' : '+ PHASE';
-  // START says when what it would run is not what is saved.
-  $('hedStart').innerHTML = edDirty() ? 'START<small>NOT SAVED</small>' : 'START';
+  // START says when what it would run is not what is saved; on a plan day,
+  // when it is no longer the day as the plan has it.
+  $('hedStart').innerHTML = edPlan ? (edDirty() ? 'START<small>EDITED</small>' : 'START')
+    : edDirty() ? 'START<small>NOT SAVED</small>' : 'START';
 }
 
 /* ---- drag to reorder -------------------------------------------------------
@@ -2991,10 +3061,14 @@ function openPhase(p, group){
   const lastP = last ? (last.type === 'group' ? last.phases[last.phases.length - 1] : last) : null;
   // A new phase starts as a copy of the last one: intervals repeat.
   const src = p || lastP || { name: '', sec: 60, kph: hiitMi ? 3.0 * MPH : 5.0, grade: 0 };
+  /* A time phase starts the distance at what it would cover, rounded to
+     the stepper's grid, so switching to DISTANCE lands somewhere sensible. */
+  const m = src.m || hSnapM(src.sec * src.kph / 3.6);
   const spd = Math.round(hDisp(src.kph) * 100) / 100;
   const esp = Math.round(hDisp(hEndKph(src)) * 100) / 100;
-  ph = { target: p, group: group, name: p ? p.name : '', min: Math.floor(src.sec / 60),
-         sec: src.sec % 60, spd: spd, spd0: spd, kph0: src.kph, inc: src.grade || 0,
+  const sec = src.m ? Math.max(5, Math.round(hSec(src) / 5) * 5) : src.sec;
+  ph = { target: p, group: group, name: p ? p.name : '', min: Math.floor(sec / 60),
+         sec: sec % 60, dist: !!src.m, m: m, spd: spd, spd0: spd, kph0: src.kph, inc: src.grade || 0,
          ramp: hRamped(src), esp: esp, esp0: esp, ekph0: hEndKph(src), ein: hEndGrade(src) };
   $('hphTitle').textContent = p ? 'Phase ' + phaseNo(p) : 'New phase';
   $('hphDel').style.display = p ? '' : 'none';
@@ -3012,6 +3086,14 @@ function drawPhase(){
   $('hphEin').innerHTML = ph.ein.toFixed(1) + '<small>%</small>';
   $('hph').querySelector('.hphbox').classList.toggle('ramp', ph.ramp);
   $('hphRamp').classList.toggle('on', ph.ramp);
+  $('hphRamp').disabled = ph.dist;
+  $('hphDist').classList.toggle('on', ph.dist);
+  $('hph').querySelector('.hphbox').classList.toggle('dist', ph.dist);
+  $('hphM').innerHTML = hDistVal(ph.m);
+  // The metres behind the figure: a track rep by its own name, anything
+  // else to the metre, so what the belt will be asked for is on the sheet.
+  const tm = STRIDE.formatDistance(ph.m, 'mi');
+  $('hphMK').textContent = 'Distance · ' + (hiitMi && /\(/.test(tm) ? tm : Math.round(ph.m) + ' m');
   $('hphSpdK').textContent = ph.ramp ? 'Start speed' : 'Speed';
   $('hphIncK').textContent = ph.ramp ? 'Start incline' : 'Incline';
   const chips = $('hphChips');
@@ -3025,9 +3107,25 @@ function drawPhase(){
   }
 }
 function phaseTotal(){ return ph.min * 60 + ph.sec; }
+/* Distance on the sheet is shown in the console's unit at two places; the
+   metres behind it stay exact until a stepper is touched, and then snap to
+   the 0.05 grid, so a plan's 400 m rep is still 400 m after an edit of its
+   speed alone. */
+const H_MIN_M = 50, H_MAX_M = 42195;
+const hUnitM = () => hiitMi ? 1609.344 : 1000;
+function hSnapM(m){
+  const u = hUnitM();
+  return Math.max(H_MIN_M, Math.min(H_MAX_M, Math.round(m / u / 0.05) * 0.05 * u));
+}
+function hDistVal(m){ return (m / hUnitM()).toFixed(2) + `<small>${hiitMi ? 'mi' : 'km'}</small>`; }
 function stepPhase(field, dir, big){
   const spdLo = Math.ceil(hDisp(hiitLim.minKph) * 10) / 10;
   const spdHi = Math.floor(hDisp(hiitLim.maxKph) * 10) / 10;
+  if (field === 'm') {
+    const u = hUnitM(), step = big ? (hiitMi ? 0.25 : 0.5) : 0.05;
+    const v = Math.round((ph.m / u + dir * step) / 0.05) * 0.05;
+    ph.m = Math.max(H_MIN_M, Math.min(H_MAX_M, Math.round(v * u * 1000) / 1000));
+  }
   if (field === 'min') ph.min = Math.max(0, Math.min(60, ph.min + dir * (big ? 5 : 1)));
   if (field === 'sec') {
     let t = ph.min * 60 + ph.sec + dir * (big ? 15 : 5);
@@ -3042,7 +3140,7 @@ function stepPhase(field, dir, big){
   if (phaseTotal() < 5) ph.sec = 5;
   drawPhase();
 }
-[['Min', 'min'], ['Sec', 'sec'], ['Spd', 'spd'], ['Inc', 'inc'], ['Esp', 'esp'], ['Ein', 'ein']].forEach(f => {
+[['M', 'm'], ['Min', 'min'], ['Sec', 'sec'], ['Spd', 'spd'], ['Inc', 'inc'], ['Esp', 'esp'], ['Ein', 'ein']].forEach(f => {
   stepper($('hph' + f[0] + 'Dn'), big => stepPhase(f[1], -1, big), false, true);
   stepper($('hph' + f[0] + 'Up'), big => stepPhase(f[1], +1, big), false, true);
 });
@@ -3051,9 +3149,18 @@ tap($('hphName'), () => openKb('Phase name', ph.name, 24, v => { ph.name = v; dr
    end stepper is touched; off drops the ends. */
 tap($('hphRamp'), () => {
   if (!ph) return;
+  if (ph.dist) return;   // a distance phase holds one speed (Hiit.parse refuses a ramp)
   ph.ramp = !ph.ramp;
   // The untouched start speed carries its exact km/h to the end too.
   if (ph.ramp) { ph.esp = ph.spd; ph.esp0 = ph.spd0; ph.ekph0 = ph.kph0; ph.ein = ph.inc; }
+  drawPhase();
+});
+/* DISTANCE: the phase ends at a distance instead of a time, and a ramp
+   goes, because a ramp is spread over seconds the phase no longer has. */
+tap($('hphDist'), () => {
+  if (!ph) return;
+  ph.dist = !ph.dist;
+  if (ph.dist) ph.ramp = false;
   drawPhase();
 });
 tap($('hphCancel'), () => { $('hph').classList.remove('on'); ph = null; });
@@ -3073,14 +3180,17 @@ tap($('hphOk'), () => {
   // Converted only if it was changed, so an untouched 8.047 km/h does not
   // drift to 8.0 by way of a rounded 5.0 mph.
   const kph = ph.spd === ph.spd0 ? ph.kph0 : Math.round((hiitMi ? ph.spd * MPH : ph.spd) * 1000) / 1000;
-  const vals = { name: ph.name, sec: phaseTotal(), kph: kph, grade: Math.round(ph.inc * 10) / 10 };
-  if (ph.ramp) {
+  const vals = ph.dist
+    ? { name: ph.name, m: ph.m, kph: kph, grade: Math.round(ph.inc * 10) / 10 }
+    : { name: ph.name, sec: phaseTotal(), kph: kph, grade: Math.round(ph.inc * 10) / 10 };
+  if (ph.ramp && !ph.dist) {
     vals.end_kph = ph.esp === ph.esp0 ? ph.ekph0 : Math.round((hiitMi ? ph.esp * MPH : ph.esp) * 1000) / 1000;
     vals.end_grade = Math.round(ph.ein * 10) / 10;
   }
   const added = !ph.target;
   if (ph.target) {
     delete ph.target.end_kph; delete ph.target.end_grade;
+    delete ph.target.sec; delete ph.target.m;
     Object.keys(vals).forEach(k => { ph.target[k] = vals[k]; });
   }
   else ed.items.push(Object.assign({ type: 'phase' }, vals));
@@ -3107,7 +3217,11 @@ tap($('hedSelect'), () => {
   edSelect = false;
   drawEditor();
 });
-tap($('hedCancel'), closeEditor);
+tap($('hedCancel'), () => {
+  const at = edPlan;
+  closeEditor();
+  if (at) STRIDE_PLANS.reopen(at);
+});
 /* START (fork-merge D10) runs the workout as it stands in the editor. Saved
    and untouched, it is simply that workout; otherwise it goes to the
    console as edited and is not saved, which the label says. A workout
@@ -3118,6 +3232,22 @@ tap($('hedStart'), () => {
   const id = ed.id, dirty = edDirty();
   const out = edOut();
   if (!out.name) out.name = 'Unsaved workout';
+  if (edPlan) {
+    let chk = null;
+    try { chk = JSON.parse(Stride.hiitCheck(JSON.stringify(out))); } catch (e) {}
+    if (!chk || !chk.ok) {
+      $('hedMsg').textContent = 'Cannot start: ' + ((chk && chk.error) || 'the console did not answer');
+      return;
+    }
+    const at = edPlan;
+    closeEditor();
+    armWalk(() => {
+      let r = null;
+      try { r = JSON.parse(Stride.choosePlanDay(JSON.stringify({ week: at.week, weekday: at.weekday, workout: out }))); } catch (e) {}
+      if (!r || !r.ok) STRIDE_PLANS.reopen(at);
+    });
+    return;
+  }
   if (!dirty && id) {
     closeEditor();
     hiitChosen = id;
@@ -3147,6 +3277,14 @@ tap($('hedSave'), () => {
   try { res = JSON.parse(Stride.hiitSave(JSON.stringify(out))); } catch (e) {}
   if (!res || !res.ok) {
     $('hedMsg').textContent = 'Not saved: ' + ((res && res.error) || 'the console did not answer');
+    return;
+  }
+  if (edPlan) {
+    // A copy now among the walker's workouts; the day itself is unchanged
+    // until START, which still runs it as this day.
+    ed.id = res.id;
+    $('hedMsg').textContent = 'Saved to your workouts';
+    drawEditor();
     return;
   }
   hiitChosen = res.id;
@@ -4639,7 +4777,8 @@ window.render = function(s){
   btn.classList.toggle('active', mode === 'running');
   $('btnStop').classList.toggle('muted', mode === 'cooldown');
   // No cool-down on HIIT (owner): the button ends the workout.
-  $('btnStop').textContent = s.hiit ? 'END' : 'COOL DOWN';
+  // A plan day ends in the console's cool-down; a plain HIIT run just ends.
+  $('btnStop').textContent = s.hiit && !s.planDay ? 'END' : 'COOL DOWN';
   $('btnSpeedUp').classList.toggle('muted', !moving);
   $('btnSpeedDown').classList.toggle('muted', !moving);
 
@@ -4833,12 +4972,14 @@ function renderHiit(s, imperial){
   const unit = imperial ? 'mph' : 'km/h';
   const left = s.segmentLeft || 0;
   const st = planSteps[(s.segment || 1) - 1];
-  const len = st ? (st.end - st.start) : 0;
+  /* A distance phase counts down metres (training plans D-4): the bar
+     fills against the phase's own distance, not its estimated seconds. */
+  const len = st ? (st.m || (st.end - st.start)) : 0;
   const total = s.planTotalSec || 0;
   $('hhName').textContent = s.segmentLabel || '';
   $('hhMeta').textContent = `${s.plan} · phase ${s.segment} of ${s.segments} · ` +
     `${mmss(Math.max(0, total - (s.planElapsed || 0)))} left of ${mmss(total)}`;
-  $('hhClock').textContent = mmss(left);
+  $('hhClock').textContent = s.segmentLeftIsDistance ? distanceLeft(left, imperial) : mmss(left);
   /* A ramp reads start → end: where the belt is going, not only where it is. */
   const ek = s.phaseEndKph || 0, g0 = s.phaseGrade || 0, g1 = s.phaseEndGrade || 0;
   const rampK = ek > 0 && Math.abs(ek - (s.phaseKph || 0)) > 0.01, rampG = Math.abs(g1 - g0) > 0.01;
@@ -4859,7 +5000,8 @@ function renderHiit(s, imperial){
       `${(s.nextIncline || 0).toFixed(1)}%`
     : '<b>NEXT</b>finish';
   // The last five seconds: get ready.
-  nx.classList.toggle('soon', left <= 5);
+  // About five seconds at the phase speed, for a distance phase.
+  nx.classList.toggle('soon', s.segmentLeftIsDistance ? left <= (s.phaseKph || 0) / 3.6 * 5 : left <= 5);
 }
 
 /* IMPERIAL, not `imperial`: the local const by that name belongs to render()

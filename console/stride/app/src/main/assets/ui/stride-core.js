@@ -1753,6 +1753,22 @@ function mmss(s) {
   return (h ? h + ':' : '') + mm + ':' + (sec < 10 ? '0' + sec : sec);
 }
 
+/* A planned distance, for labels only: the value itself stays in metres at
+   full precision everywhere else, so rounding here can never move the belt.
+   Imperial keeps a track rep in metres, because "400 m" is what the rep is
+   and 0.25 mi is only its translation; anything that is not a whole hundred
+   metres up to 1600 reads in miles. */
+function formatDistance(m, units) {
+  m = +m || 0;
+  if (units === 'mi') {
+    if (m <= 1600 && Math.abs(m / 100 - Math.round(m / 100)) < 1e-6) {
+      return Math.round(m) + ' m (' + (Math.round(m / 1609.344 * 100) / 100) + ' mi)';
+    }
+    return (m / 1609.344).toFixed(1) + ' mi';
+  }
+  return m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + ' km';
+}
+
 /* 3201 -> "3,201". By hand rather than toLocaleString so it cannot depend on
    whatever ICU data this 2020-vintage WebView happens to ship with. */
 function nf(n) {
@@ -2113,6 +2129,49 @@ function stub() {
     return JSON.stringify(st);
   };
   s.planStop = function () { delete stubPlans[stubWalker]; return s.planState(); };
+  var stubPlanFile = function () {
+    var mine = stubPlans[stubWalker];
+    if (stubGuest() || !mine || !mine.enrollment) return null;
+    try { return JSON.parse(s.planGet(mine.enrollment.planId)); } catch (e) { return null; }
+  };
+  s.planWeek = function (w) {
+    var f = stubPlanFile(), wk = f && f.weeks[w - 1];
+    return JSON.stringify(wk ? { ok: true, week: w, days: wk.days } : { ok: false, error: 'no such week' });
+  };
+  /* PlanWorkout.build, copied for the desk: the console builds its own. */
+  s.planDay = function (w, i) {
+    var f = stubPlanFile(), wk = f && f.weeks[w - 1], d = wk && wk.days[i];
+    if (!d) return JSON.stringify({ ok: false, error: 'no such plan day' });
+    var pace = stubPlans[stubWalker].pace;
+    var one = function (name, m, sec, kph) {
+      return m != null ? { type: 'phase', name: name, m: m, kph: kph, grade: 0 }
+                       : { type: 'phase', name: name, sec: sec, kph: kph, grade: 0 };
+    };
+    var items, warm = 0, planned = 0;
+    if (d.type === 'easy' || d.type === 'long') items = [one(d.type === 'long' ? 'Long run' : 'Easy run', d.distance_m, d.duration_s, pace.easy)];
+    else if (d.type === 'fast') items = [one('Fast run', d.distance_m, d.duration_s, pace.fast)];
+    else if (d.type === 'walk') items = [one('Walk', null, d.duration_s, pace.walk)];
+    else if (d.type === 'interval') items = [{ type: 'group', name: 'Intervals', rounds: d.reps, phases: [
+      one('Rep', d.work_m, d.work_s, pace.interval), one('Recover', d.recover_m, d.recover_s, pace.recovery)] }];
+    else if (d.type === 'tempo') { items = [one('Tempo', null, d.fast_s, pace.tempo), one('Ease off', null, d.cool_s, pace.easy)]; warm = d.easy_s; }
+    else if (d.type === 'test' || d.type === 'race') items = [one(d.type === 'race' ? 'Race' : 'Test', d.distance_m, null, pace.fast)];
+    else return JSON.stringify({ ok: true, workout: null });
+    items.forEach(function (it) {
+      if (it.type === 'group') it.phases.forEach(function (p) { planned += it.rounds * (p.m || 0); });
+      else planned += it.m || 0;
+    });
+    return JSON.stringify({ ok: true, warmupSec: warm, plannedM: planned,
+      workout: { id: '', name: 'Wk ' + w + ' ' + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i] + ' · plan',
+                 preset: null, items: items } });
+  };
+  /* Remembered, so tools/uitest can see what a plan day would have run. */
+  s.choosePlanDay = function (json) {
+    s.lastPlanDay = JSON.parse(json);
+    console.log('Stride.choosePlanDay', [json]);
+    return JSON.stringify({ ok: true });
+  };
+  s.hiitCheck = function () { return JSON.stringify({ ok: true }); };
+  s.chooseHiitJson = function (json) { console.log('Stride.chooseHiitJson', [json]); };
 
   /* A made-up walker's history for a desktop browser: about three walks a
      week over the last fourteen weeks, of every kind, newest first, with a
@@ -2437,6 +2496,7 @@ function esc(t) {
 /* ========================================================================= */
 
 global.STRIDE = {
+  formatDistance: formatDistance,
   track: track,
   profile: profile,
   hillCount: hillCount,

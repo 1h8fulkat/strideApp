@@ -184,9 +184,10 @@ class HiitTest {
         bad("""{"name":"x","items":[{"type":"phase","sec":30,"kph":8,"end_kph":45}]}""")
         bad("""{"name":"x","items":[{"type":"phase","sec":30,"kph":8,"end_grade":40}]}""")
         bad("""{"name":"x","items":[{"type":"phase","sec":30,"kph":8,"end_kph":"fast"}]}""")
-        // 4 h of hour-long phases is over the 3 h guard.
+        // 7 h of hour-long phases is over the 6 h guard (raised from 3 h on
+        // 20 Dec 2026 so a plan's long run fits; see Hiit.MAX_TOTAL_SEC).
         val hour = """{"type":"phase","sec":3600,"kph":5}"""
-        bad("""{"name":"x","items":[$hour,$hour,$hour,$hour]}""")
+        bad("""{"name":"x","items":[$hour,$hour,$hour,$hour,$hour,$hour,$hour]}""")
         val ok = Hiit.parse(JSONObject("""{"name":" Mine ","items":[$ph]}"""))
         assertEquals("Mine", (ok as Hiit.Result.Ok).workout.name)
     }

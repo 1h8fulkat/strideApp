@@ -259,6 +259,87 @@ class Bridge(private val a: MainActivity) {
         }
     }
 
+    /**
+     * The walker's plan, at the version they are pinned to, with the day
+     * [week]/[weekday] in it built at their paces. Null when any of that is
+     * missing.
+     */
+    private fun planDayBuilt(week: Int, weekday: Int): Triple<PlanData.Plan, TrainingPlan.Store.State, PlanWorkout.Built?>? {
+        val p = planPerson() ?: return null
+        val st = a.planStore.state(p.id)
+        val e = st.enrollment ?: return null
+        val pace = st.pace ?: return null
+        val plan = a.plans.plan(e.planId, e.planVersion) ?: return null
+        val day = plan.weeks.getOrNull(week - 1)?.days?.getOrNull(weekday) ?: return null
+        return Triple(plan, st, PlanWorkout.build(day, pace, PlanData.dayName(plan, week, weekday)))
+    }
+
+    /**
+     * One week of the walker's plan as the file has it (`{ok, week, days}`),
+     * from the version they enrolled on, not the newest: the week strip
+     * must show the days [planDay] will build.
+     */
+    @JavascriptInterface fun planWeek(week: Int): String {
+        val out = JSONObject().put("ok", false)
+        val p = planPerson() ?: return out.put("error", "guests do not keep a plan").toString()
+        val e = a.planStore.state(p.id).enrollment ?: return out.put("error", "no plan").toString()
+        val text = a.plans.text(e.planId, e.planVersion) ?: return out.put("error", "no such plan").toString()
+        val w = JSONObject(text).optJSONArray("weeks")?.optJSONObject(week - 1)
+            ?: return out.put("error", "no such week").toString()
+        return out.put("ok", true).put("week", week).put("days", w.getJSONArray("days")).toString()
+    }
+
+    /**
+     * A plan day as the HIIT editor takes it: `{ok, workout, warmupSec}`,
+     * `workout` null for a rest, strength or cross-training day. Built fresh
+     * from the plan and today's paces; nothing is saved.
+     */
+    @JavascriptInterface fun planDay(week: Int, weekday: Int): String {
+        val out = JSONObject().put("ok", false)
+        val (_, _, built) = planDayBuilt(week, weekday) ?: return out.put("error", "no such plan day").toString()
+        out.put("ok", true)
+        if (built == null) return out.put("workout", JSONObject.NULL).toString()
+        return out.put("workout", Hiit.toJson(built.workout))
+            .put("warmupSec", built.warmupSec)
+            .put("plannedM", PlanWorkout.plannedMeters(built.workout))
+            .toString()
+    }
+
+    /**
+     * Run a plan day: `{week, weekday, workout?, swapped?}`. Without
+     * `workout` it runs as built. With it, it runs that instead (edited on
+     * the editor, or one of the walker's own when `swapped`), and the run
+     * still belongs to that day. Warm-up and cool-down are the console's
+     * (Settings); a tempo day's easy opening is its warm-up, not a second one.
+     */
+    @JavascriptInterface fun choosePlanDay(json: String): String {
+        val out = JSONObject().put("ok", false)
+        if (a.dmk) return out.put("error", "the safety key is out").toString()
+        val o = try { JSONObject(json) } catch (_: Exception) { return out.put("error", "not readable").toString() }
+        val week = o.optInt("week", 0)
+        val weekday = o.optInt("weekday", -1)
+        val (plan, _, built) = planDayBuilt(week, weekday) ?: return out.put("error", "no such plan day").toString()
+        built ?: return out.put("error", "nothing to run on this day").toString()
+        val swapped = o.optBoolean("swapped", false)
+        val w = if (o.has("workout") && !o.isNull("workout")) {
+            when (val r = Hiit.parse(o.getJSONObject("workout").put("name", built.workout.name))) {
+                is Hiit.Result.Bad -> return out.put("error", r.why).toString()
+                is Hiit.Result.Ok -> r.workout
+            }
+        } else built.workout
+        val edited = !swapped && Hiit.toJson(w).getJSONArray("items").toString() !=
+            Hiit.toJson(built.workout).getJSONArray("items").toString()
+        val run = TrainingPlan.Run(
+            planPerson()!!.id, plan.id, plan.version, week, weekday,
+            edited = edited, swapped = swapped, teaches = built.teaches && !edited && !swapped,
+        )
+        val warm = maxOf(a.cfg.warmupMs(), if (swapped) 0L else built.warmupSec * 1000L)
+        Log.i(TAG, "plan: ${run.personId} runs ${plan.id} week $week day ${weekday + 1}" +
+            (if (swapped) ", swapped for their own workout" else if (edited) ", edited" else "") +
+            (if (run.teaches) "" else "; will not teach the HR model"))
+        return out.put("ok", startHiit(w, warm, run)).toString()
+    }
+
     /** Change the walker's paces: `{easy, fast, tempo, interval, recovery, walk}` in km/h. */
     @JavascriptInterface fun planSavePace(json: String): String {
         val p = planPerson() ?: return JSONObject().put("ok", false).put("error", "guests do not keep a plan").toString()
@@ -411,39 +492,61 @@ class Bridge(private val a: MainActivity) {
         }.toString()
     }
 
-    /** Start [w]; false if it expands to nothing on this board. */
-    private fun startHiit(w: Hiit.Workout): Boolean {
+    /**
+     * Start [w]; false if it expands to nothing on this board.
+     *
+     * @param warmupMs  null for HIIT from the list, which is only its phases
+     *                  (owner, 6 Dec 2026); a plan day's warm-up otherwise,
+     *                  the console's own, after which [MainActivity.beginWorkout]
+     *                  starts phase 1
+     * @param run       the plan day this is, carried until it is recorded
+     */
+    private fun startHiit(w: Hiit.Workout, warmupMs: Long? = null, run: TrainingPlan.Run? = null): Boolean {
         val steps = Hiit.expand(w, a.minKph, a.maxKph, a.minGrade, a.maxGrade)
         if (steps.isEmpty()) return false
         a.clearPlan()
+        a.planRun = run
         a.hiitSteps = steps
         a.hiitSpeedDue = false
-        a.planSteps = steps.map { Plan.Step(it.startSec, it.endSec, it.grade, 0.0, it.label, "") }
+        a.planSteps = a.hiitPlanSteps(steps)
         a.planName = w.name
-        a.kind = "hiit"
-        a.stepIndex = 0
+        a.kind = if (run != null) "plan" else "hiit"
         a.planElapsed = 0.0
-        a.inclineAuto = true
         a.lastInclineMoveAt = 0L
 
         a.workout = WORKOUT
         a.planFinished = false
         a.resetSession()
-        a.session = Session.ACTIVE
-        a.activeSince = SystemClock.elapsedRealtime()
-        a.phaseEndsAt = 0L
-        a.phaseTotalMs = 0L
-        a.targetKph = a.paceKph(steps[0].kph)
-        a.targetGrade = 0.0
-        a.rampReason = ""
-        a.pendingWrite = mapOf(
-            FitPro.Field.GRADE to 0.0,
-            FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
-            FitPro.Field.KPH to a.targetKph,
-        )
-        Log.i(TAG, "hiit: \"${w.name}\", ${steps.size} phases, " +
-            "${"%.0f".format(steps.last().endSec)} s, starting at " +
-            "${"%.1f".format(a.targetKph)} km/h; speed clamped to ${a.minKph}..${a.maxKph}, " +
+        if (warmupMs != null) {
+            // Phase 1 waits for the warm-up: stepIndex stays -1 until
+            // beginWorkout, and the warm-up is the casual walk's own.
+            a.inclineAuto = false
+            a.beginWarmup(warmupMs)
+            a.pendingWrite = mapOf(
+                FitPro.Field.GRADE to 0.0,
+                FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
+                FitPro.Field.KPH to a.targetKph,
+            )
+        } else {
+            a.stepIndex = 0
+            a.inclineAuto = true
+            a.session = Session.ACTIVE
+            a.activeSince = SystemClock.elapsedRealtime()
+            a.phaseEndsAt = 0L
+            a.phaseTotalMs = 0L
+            a.targetKph = a.paceKph(steps[0].kph)
+            a.targetGrade = 0.0
+            a.rampReason = ""
+            a.pendingWrite = mapOf(
+                FitPro.Field.GRADE to 0.0,
+                FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
+                FitPro.Field.KPH to a.targetKph,
+            )
+        }
+        Log.i(TAG, (if (run != null) "plan: " else "hiit: ") + "\"${w.name}\", ${steps.size} phases, " +
+            "${"%.0f".format(steps.last().endSec)} s" +
+            (if (warmupMs != null) " after a ${warmupMs / 1000} s warm-up" else "") +
+            ", starting at ${"%.1f".format(a.targetKph)} km/h; speed clamped to ${a.minKph}..${a.maxKph}, " +
             "grade to ${a.minGrade}..${a.maxGrade}")
         a.pushPlan()
         a.repaint()
@@ -699,7 +802,8 @@ class Bridge(private val a: MainActivity) {
      * overlay.
      */
     @JavascriptInterface fun end() {
-        when (SessionRules.onEnd(a.session, a.hiitSteps.isNotEmpty())) {
+        // A plan day is HIIT underneath but ends in the cool-down like a walk.
+        when (SessionRules.onEnd(a.session, a.hiitSteps.isNotEmpty() && a.planRun == null)) {
             SessionRules.End.IGNORE -> return
             SessionRules.End.FINISH_COOLDOWN_CUT -> {
                 Log.i(TAG, "cool-down ended early")

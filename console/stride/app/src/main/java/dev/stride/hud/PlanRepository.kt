@@ -46,10 +46,35 @@ class PlanRepository(private val read: (String) -> String?) {
     }
 
     /**
+     * The plan as [version] of it, for somebody enrolled on that version.
+     *
+     * An enrolment is pinned to the version it started on. When a plan is
+     * revised, its old file is kept beside the new one as `<id>@<version>.json`,
+     * so nobody part way through has their weeks rewritten under them.
+     */
+    @Synchronized fun plan(id: String, version: Int): PlanData.Plan? {
+        val now = plan(id) ?: return null
+        if (now.version == version) return now
+        val key = "$id@$version"
+        if (plans.containsKey(key)) return plans[key]
+        val r = try { read("$key.json")?.let { PlanData.parsePlan(JSONObject(it)) } } catch (_: Exception) { null }
+        val p = (r as? PlanData.Result.Ok)?.value?.takeIf { it.id == id && it.version == version }
+        plans[key] = p
+        return p
+    }
+
+    /**
      * The plan's file as shipped, for the page, or null unless [plan] accepts
      * it: the page is only ever handed a plan Kotlin would itself run.
      */
     @Synchronized fun text(id: String): String? = if (plan(id) == null) null else read("$id.json")
+
+    /** [text] as [version] of it: what somebody enrolled on that version sees. */
+    @Synchronized fun text(id: String, version: Int): String? {
+        val now = plan(id) ?: return null
+        if (now.version == version) return read("$id.json")
+        return if (plan(id, version) == null) null else read("$id@$version.json")
+    }
 
     /**
      * The last thing refused, for the log. Refusals should be impossible in a
