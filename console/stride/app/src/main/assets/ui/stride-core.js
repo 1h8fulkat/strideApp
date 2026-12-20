@@ -2025,6 +2025,95 @@ function stub() {
     pretendHiit = pretendHiit.map(function (w) { return w.id === id ? hiitPreset() : w; });
     return JSON.stringify(pretendHiit);
   };
+  /* Training Plans on a desk. The catalogue and the plans are the real files,
+     read from ../plans/ beside this page, so a desktop browser shows exactly
+     what ships (served over http, or Chrome with --allow-file-access-from-files:
+     browsers refuse file:// requests from a file:// page by default). Each
+     walker's enrolment is held in memory. `?plan=on` opens with the walker
+     already a week into 5k-beginner, so the screens behind enrolment can be
+     designed without enrolling first. The console does all of this in Kotlin
+     (TrainingPlan.kt); the seed below is a copy for the desk only. */
+  var stubWalker = '';
+  s.setWalker = function (name) { stubWalker = name || ''; console.log('Stride.setWalker', [name]); };
+  var readAsset = function (path) {
+    try {
+      var x = new XMLHttpRequest();
+      x.open('GET', path, false);
+      x.send(null);
+      if (x.status === 200 || (x.status === 0 && x.responseText)) return x.responseText;
+    } catch (e) { /* unreadable on this browser: the screens say there are no plans */ }
+    return null;
+  };
+  var DAY = 86400000;
+  var dayOf = function (iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY) : null;
+  };
+  var isoOf = function (d) { return new Date(d * DAY).toISOString().slice(0, 10); };
+  var mondayOf = function (d) { return d - ((d + 3) % 7 + 7) % 7; };
+  var stubToday = function () {
+    var n = new Date();
+    return Math.round(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) / DAY);
+  };
+  var stubIndex = function () {
+    try { return JSON.parse(readAsset('../plans/index.json') || '[]'); } catch (e) { return []; }
+  };
+  var stubPlans = {};
+  if (/(^|[?&])plan=on/.test(global.location.search)) {
+    stubPlans.Alex = {
+      enrollment: { planId: '5k-beginner', planVersion: 1, startDate: isoOf(mondayOf(stubToday()) - 7),
+                    raceDate: null, status: 'active' },
+      pace: { easy: 7.8, fast: 9.5, tempo: 9.0, interval: 10.3, recovery: 7.0, walk: 5.0 }
+    };
+  }
+  var stubGuest = function () { return !stubWalker || stubWalker === 'Guest'; };
+  s.planIndex = function () { return JSON.stringify(stubIndex()); };
+  s.planGet = function (id) {
+    return /^[a-z0-9-]+$/.test(id) ? (readAsset('../plans/' + id + '.json') || 'null') : 'null';
+  };
+  s.planState = function () {
+    var today = stubToday();
+    var out = { guest: stubGuest(), clock: true, today: isoOf(today) };
+    if (out.guest) return JSON.stringify(out);
+    var mine = stubPlans[stubWalker] || {};
+    var e = mine.enrollment || null;
+    var entry = e ? stubIndex().filter(function (x) { return x.id === e.planId; })[0] || null : null;
+    var day = null;
+    if (e && entry) {
+      var idx = today - dayOf(e.startDate);
+      if (idx >= 0 && idx < entry.weeks * 7) day = { week: Math.floor(idx / 7) + 1, weekday: idx % 7 };
+    }
+    out.enrollment = e; out.pace = mine.pace || null; out.past = 0; out.plan = entry; out.day = day;
+    return JSON.stringify(out);
+  };
+  s.planSeed = function (m, sec) {
+    var v5 = 5000 / (sec * Math.pow(5000 / m, 1.06)) * 3.6;
+    var r = function (f) { return Math.round(v5 * f * 10) / 10; };
+    if (!(sec > 0)) return JSON.stringify({ ok: false, error: 'give the race time' });
+    return JSON.stringify({ ok: true, pace: { easy: r(0.78), fast: r(0.95), tempo: r(0.90),
+                                              interval: r(1.03), recovery: r(0.70), walk: 5.0 } });
+  };
+  s.planEnroll = function (json) {
+    if (stubGuest()) return JSON.stringify({ ok: false, error: 'guests do not keep a plan' });
+    var o = JSON.parse(json);
+    var entry = stubIndex().filter(function (x) { return x.id === o.planId; })[0];
+    if (!entry) return JSON.stringify({ ok: false, error: 'no such plan' });
+    var start = o.raceDate ? mondayOf(dayOf(o.raceDate)) - (entry.weeks - 1) * 7 : dayOf(o.startDate);
+    stubPlans[stubWalker] = {
+      enrollment: { planId: entry.id, planVersion: entry.version, startDate: isoOf(start),
+                    raceDate: o.raceDate || null, status: 'active' },
+      pace: o.pace
+    };
+    var st = JSON.parse(s.planState()); st.ok = true;
+    return JSON.stringify(st);
+  };
+  s.planSavePace = function (json) {
+    if (stubPlans[stubWalker]) stubPlans[stubWalker].pace = JSON.parse(json);
+    var st = JSON.parse(s.planState()); st.ok = true;
+    return JSON.stringify(st);
+  };
+  s.planStop = function () { delete stubPlans[stubWalker]; return s.planState(); };
+
   /* A made-up walker's history for a desktop browser: about three walks a
      week over the last fourteen weeks, of every kind, newest first, with a
      VO2 estimate on the longer ones and a slow rise in it. The console reads

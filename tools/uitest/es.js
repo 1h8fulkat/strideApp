@@ -143,7 +143,7 @@ function scanCss(name, raw) {
 }
 
 let bad = 0;
-for (const f of ['stride-core.js','stride-route.js','stride-settings.js','vendor/leaflet.js']) {
+for (const f of ['stride-core.js','stride-route.js','stride-settings.js','stride-plans.js','vendor/leaflet.js']) {
   bad += scan(f, fs.readFileSync(UI+f,'utf8'));
 }
 /* stride-settings.js carries its own stylesheet as an array of strings, so it

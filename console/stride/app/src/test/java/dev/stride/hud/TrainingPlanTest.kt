@@ -1,0 +1,162 @@
+package dev.stride.hud
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.file.Files
+
+class TrainingPlanTest {
+
+    private val tp = TrainingPlan
+    private fun day(iso: String) = tp.epochDay(iso)!!
+    private val plan8 = PlanData.IndexEntry("5k-beginner", "5k", "beginner", null, 8, 3, 4828.032, 1, "x")
+
+    // --- calendar -------------------------------------------------------------------
+
+    @Test fun datesRoundTripAndWeekdaysAreRight() {
+        assertEquals(0L, day("1970-01-01"))
+        assertEquals(3, tp.weekday(0))                         // a Thursday
+        assertEquals("2026-12-20", tp.iso(day("2026-12-20")))
+        assertEquals(6, tp.weekday(day("2026-12-20")))         // a Sunday
+        assertEquals("2026-12-14", tp.iso(tp.mondayOf(day("2026-12-20"))))
+        assertEquals("2026-12-21", tp.iso(tp.mondayOf(day("2026-12-21"))))
+        assertEquals("2028-02-29", tp.iso(day("2028-02-28") + 1))
+        assertEquals("2100-03-01", tp.iso(day("2100-02-28") + 1))   // not a leap year
+        // Every day across a few years survives the round trip.
+        val a = day("2024-01-01")
+        for (d in a until a + 4 * 366) assertEquals(d, tp.epochDay(tp.iso(d)))
+    }
+
+    @Test fun impossibleDatesAreRefusedNotRolledOver() {
+        assertNull(tp.epochDay("2026-02-29"))
+        assertNull(tp.epochDay("2026-13-01"))
+        assertNull(tp.epochDay("2026-04-31"))
+        assertNull(tp.epochDay("26-1-1"))
+        assertNull(tp.epochDay(""))
+        assertNull(tp.epochDay(null))
+        assertNotNull(tp.epochDay("2028-02-29"))
+    }
+
+    // --- enrolment ------------------------------------------------------------------
+
+    private fun ok(r: TrainingPlan.Result<TrainingPlan.Enrollment>) = (r as TrainingPlan.Result.Ok).value
+    private fun bad(r: TrainingPlan.Result<TrainingPlan.Enrollment>) = r is TrainingPlan.Result.Bad
+
+    @Test fun aStartDateIsAMondayNoEarlierThanThisWeek() {
+        val today = day("2026-12-17")                          // a Thursday
+        val e = ok(tp.enroll(plan8, today, "2026-12-21", null))
+        assertEquals("2026-12-21", e.startDate)
+        assertNull(e.raceDate)
+        assertEquals(1, e.planVersion)
+        assertEquals("active", e.status)
+        // This week's Monday, already past, is allowed: those days are missed.
+        assertEquals("2026-12-14", ok(tp.enroll(plan8, today, "2026-12-14", null)).startDate)
+        assertTrue(bad(tp.enroll(plan8, today, "2026-12-07", null)))   // an earlier week
+        assertTrue(bad(tp.enroll(plan8, today, "2026-12-22", null)))   // a Tuesday
+        assertTrue(bad(tp.enroll(plan8, today, "2028-01-03", null)))   // over a year away
+        assertTrue(bad(tp.enroll(plan8, today, null, null)))
+        assertTrue(bad(tp.enroll(plan8, today, "2026-12-21", "2027-02-14")))
+    }
+
+    @Test fun aRaceDateCountsBackSoTheRaceFallsInTheLastWeek() {
+        val today = day("2026-12-17")
+        // A Sunday race: week 8's Sunday, the day the plan's race sits on.
+        val e = ok(tp.enroll(plan8, today, null, "2027-02-14"))
+        assertEquals("2027-02-14", e.raceDate)
+        assertEquals("2026-12-21", e.startDate)
+        assertEquals(TrainingPlan.PlanDay(8, 6), tp.dayFor(e, 8, day("2027-02-14")))
+        // A Saturday race lands in the same week.
+        assertEquals("2026-12-21", ok(tp.enroll(plan8, today, null, "2027-02-13")).startDate)
+        // A race three weeks out joins the plan part way through.
+        val late = ok(tp.enroll(plan8, today, null, "2027-01-03"))
+        assertEquals(6, tp.dayFor(late, 8, today)!!.week)
+        assertTrue(bad(tp.enroll(plan8, today, null, "2026-12-16")))   // already run
+    }
+
+    @Test fun dayForCountsFromWeekOneMonday() {
+        val e = TrainingPlan.Enrollment("5k-beginner", 1, "2026-12-21", null, "active")
+        assertNull(tp.dayFor(e, 8, day("2026-12-20")))
+        assertEquals(TrainingPlan.PlanDay(1, 0), tp.dayFor(e, 8, day("2026-12-21")))
+        assertEquals(TrainingPlan.PlanDay(2, 2), tp.dayFor(e, 8, day("2026-12-30")))
+        assertEquals(TrainingPlan.PlanDay(8, 6), tp.dayFor(e, 8, day("2027-02-14")))
+        assertNull(tp.dayFor(e, 8, day("2027-02-15")))
+    }
+
+    // --- pace -----------------------------------------------------------------------
+
+    private fun seed(m: Double, s: Double) = (tp.seedFromRace(m, s) as TrainingPlan.Result.Ok).value
+
+    @Test fun aThirtyMinute5kSeedsPacesAroundTenKmh() {
+        val p = seed(5000.0, 30 * 60.0)                        // 10.0 km/h
+        assertEquals(7.8, p.easy, 1e-9)
+        assertEquals(9.5, p.fast, 1e-9)
+        assertEquals(9.0, p.tempo, 1e-9)
+        assertEquals(10.3, p.interval, 1e-9)
+        assertEquals(7.0, p.recovery, 1e-9)
+        assertEquals(TrainingPlan.WALK_KPH, p.walk, 0.0)
+        // Slowest to fastest, as the names promise.
+        assertTrue(p.recovery < p.easy && p.easy < p.tempo && p.tempo < p.fast && p.fast < p.interval)
+    }
+
+    @Test fun otherDistancesAreCarriedToTheSame5kAnchor() {
+        // A 10k in 62:33 is, by the same exponent, a 30-minute 5k.
+        val p = seed(10000.0, 30 * 60.0 * Math.pow(2.0, 1.06))
+        assertEquals(seed(5000.0, 1800.0), p)
+        assertTrue(tp.seedFromRace(7000.0, 2400.0) is TrainingPlan.Result.Bad)   // not a listed distance
+        assertTrue(tp.seedFromRace(5000.0, 0.0) is TrainingPlan.Result.Bad)
+        assertTrue(tp.seedFromRace(5000.0, 600.0) is TrainingPlan.Result.Bad)    // 30 km/h
+        assertTrue(tp.seedFromRace(5000.0, 3 * 3600.0) is TrainingPlan.Result.Bad)
+    }
+
+    @Test fun profilesOutOfRangeAreRefused() {
+        val p = seed(5000.0, 1800.0)
+        assertNull(tp.checkProfile(p))
+        assertNotNull(tp.checkProfile(p.copy(easy = 0.5)))
+        assertNotNull(tp.checkProfile(p.copy(interval = 31.0)))
+        assertNotNull(tp.checkProfile(p.copy(tempo = Double.NaN)))
+        // An old file without a walk speed reads with the default.
+        val j = tp.json(p); j.remove("walk")
+        assertEquals(TrainingPlan.WALK_KPH, tp.parseProfile(j)!!.walk, 0.0)
+    }
+
+    // --- storage --------------------------------------------------------------------
+
+    @Test fun storeKeepsOnePlanAndMovesTheOldOneToPast() {
+        val dir = Files.createTempDirectory("plans").toFile()
+        val s = TrainingPlan.Store(dir)
+        assertNull(s.state("alex").enrollment)
+        val pace = seed(5000.0, 1800.0)
+        val a = TrainingPlan.Enrollment("5k-beginner", 1, "2026-12-21", null, "active")
+        s.enroll("alex", a, pace)
+        assertEquals(a, s.state("alex").enrollment)
+        assertEquals(pace, s.state("alex").pace)
+        assertNull(s.state("sam").enrollment)                   // per person
+
+        val b = a.copy(startDate = "2027-01-04")
+        s.enroll("alex", b, pace.copy(easy = 8.0))
+        val st = TrainingPlan.Store(dir).state("alex")          // re-read from disk
+        assertEquals(b, st.enrollment)
+        assertEquals(8.0, st.pace!!.easy, 0.0)
+        assertEquals(listOf(a.copy(status = "stopped")), st.past)
+
+        s.stop("alex")
+        assertNull(s.state("alex").enrollment)
+        assertEquals(2, s.state("alex").past.size)
+        dir.deleteRecursively()
+    }
+
+    @Test fun storeKeepsKeysItDoesNotKnowAndRefusesPathsAsIds() {
+        val dir = Files.createTempDirectory("plans").toFile()
+        java.io.File(dir, "alex.json").writeText(JSONObject().put("sessions", org.json.JSONArray().put(1)).toString())
+        val s = TrainingPlan.Store(dir)
+        s.savePace("alex", seed(5000.0, 1800.0))
+        assertEquals(1, JSONObject(java.io.File(dir, "alex.json").readText()).getJSONArray("sessions").length())
+        var refused = false
+        try { s.state("../x") } catch (_: IllegalArgumentException) { refused = true }
+        assertTrue(refused)
+        dir.deleteRecursively()
+    }
+}

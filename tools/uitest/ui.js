@@ -1982,6 +1982,93 @@ JSDOM.fromFile(path, {
     w.Stride = real;
   }
 
+  /* ---- Training Plans: plan-pick (training-plans step 2, 20 Dec 2026) ------
+     Opened from step 2 beside HISTORY. A recording bridge with the real
+     catalogue read off disk, and a console whose clock reads Thursday
+     17 Dec 2026, so the first Monday offered is the 21st. */
+  {
+    const real = w.Stride, asked = [];
+    const fs = require('fs');
+    const index = fs.readFileSync(UI + '../plans/index.json', 'utf8');
+    let state = { guest: false, clock: true, today: '2026-12-17', enrollment: null, pace: null, past: 0, plan: null, day: null };
+    const plan = {
+      planIndex: () => index,
+      planState: () => JSON.stringify(state),
+      planSeed: (m, sec) => { asked.push('seed ' + m + ' ' + sec);
+        return JSON.stringify({ ok: true, pace: { easy: 7.3, fast: 8.9, tempo: 8.4, interval: 9.7, recovery: 6.6, walk: 5 } }); },
+      planEnroll: json => { asked.push('enroll ' + json);
+        const o = JSON.parse(json);
+        state = Object.assign({}, state, { ok: true, pace: o.pace, plan: JSON.parse(index)[0],
+          enrollment: { planId: o.planId, planVersion: 1, startDate: o.startDate, raceDate: null, status: 'active' } });
+        return JSON.stringify(state); }
+    };
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (plan[k]) return plan[k];
+      if (k === 'settingsJson') return () => '{"units":"km"}';
+      if (k === 'routes') return () => '[]';
+      return real[k];
+    }});
+    const $ = id => w.document.getElementById(id);
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    const on = () => $('screenPlan').classList.contains('on');
+    w.render({ mode: 'welcome' });
+
+    w.pickWalker('');
+    check('plans: a guest is not offered PLAN', () =>
+      $('btnPlan').style.display === 'none' ? 'hidden' : '!shown');
+    w.pickWalker('Sam');
+    check('plans: a walker with a profile is, beside HISTORY', () =>
+      $('btnPlan').style.display === 'block' ? 'shown' : '!' + $('btnPlan').style.display);
+    click($('btnPlan'));
+    const cards = () => [...$('tpBody').querySelectorAll('.tpcard')];
+    check('plans: nobody on a plan opens on the distances', () =>
+      on() && cards().length === 5 && /DISTANCE/i.test($('tpSteps').innerHTML) ? 'five distances' : '!' + cards().length);
+    check('plans: a distance with no plans yet cannot be picked', () =>
+      cards().filter(c => c.classList.contains('off')).length === 4 && !cards()[0].classList.contains('off')
+        ? '5K only' : '!' + cards().map(c => c.className).join(','));
+    click(cards()[0]);
+    check('plans: one level with one plan is chosen for you', () => {
+      const p = $('tpBody').querySelectorAll('.tpplan');
+      return p.length === 1 && p[0].classList.contains('on') && /8 weeks · 3 runs a week · longest 4\.8 km/.test(p[0].textContent) &&
+        $('tpNext').style.display === 'block' ? p[0].querySelector('.f').textContent : '!' + (p[0] && p[0].textContent);
+    });
+    click($('tpNext'));
+    check('plans: the first start offered is the next Monday', () =>
+      /Mon 21 Dec 2026/.test($('tpBody').textContent) ? 'Mon 21 Dec' : '!' + $('tpBody').textContent);
+    click($('tpNext'));
+    check('plans: no START until a race has set the paces', () =>
+      $('tpNext').style.display === 'none' ? 'hidden' : '!shown');
+    click($('tpBody').querySelectorAll('.tprchip')[1]);
+    check('plans: a 5K race asks Kotlin for the paces', () =>
+      asked[0] === 'seed 5000 1920' && $('tpNext').style.display === 'block' &&
+      /8:13 \/km/.test($('tpBody').textContent) ? asked[0] : '!' + asked.join(';'));
+    click($('tpNext'));
+    check('plans: START enrols on that plan, from that Monday, with those paces', () => {
+      const o = asked[1] && JSON.parse(asked[1].slice(7));
+      return o && o.planId === '5k-beginner' && o.startDate === '2026-12-21' && !o.raceDate && o.pace.easy === 7.3
+        ? asked[1] : '!' + asked.join(';');
+    });
+    check('plans: and then shows the plan', () =>
+      /5K · Beginner/.test($('tpBody').textContent) && /Starts Mon 21 Dec 2026/.test($('tpBody').textContent)
+        ? 'home' : '!' + $('tpBody').textContent);
+    check('plans: Android back closes it from there', () =>
+      w.strideBack() === true && !on() ? 'closed' : '!still open');
+
+    click($('btnPlan'));
+    w.render({ mode: 'running' });
+    check('plans: a walk starting under it closes the screen', () => !on() ? 'closed' : '!still over the HUD');
+    w.render({ mode: 'welcome' });
+
+    // A bridge with no plan calls at all, as an older build would be.
+    w.Stride = new Proxy({}, { get: (t, k) => k === 'settingsJson' ? () => '{"units":"km"}' : () => undefined });
+    w.pickWalker('Sam');
+    click($('btnPlan'));
+    check('plans: a bridge without plan calls reads as no plans, not a crash', () =>
+      on() && /profile/.test($('tpBody').textContent) ? 'told why' : '!' + $('tpBody').textContent);
+    w.STRIDE_PLANS.close();
+    w.Stride = real;
+  }
+
   /* ---- a past walk, opened from History (history-detail, 14 Dec 2026) -----
      A walk with a stored summary (an id) opens it: the summary's own two
      views and carousel, drawn from what History kept — including the zones

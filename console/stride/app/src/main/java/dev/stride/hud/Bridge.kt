@@ -174,6 +174,109 @@ class Bridge(private val a: MainActivity) {
         return arr.toString()
     }
 
+    // --- Training Plans -----------------------------------------------------------
+    //
+    // The catalogue is open to anyone; everything about a walker's own plan
+    // refuses a guest, who has not agreed to be remembered (see TrainingPlan).
+
+    /** The walker's Person, or null for a guest. */
+    private fun planPerson(): Settings.Person? = a.cfg.person(a.walker)
+
+    /**
+     * Today as an epoch day in the console's own time zone, or null while
+     * the clock still reads the board's boot epoch. A plan is a calendar, and
+     * a calendar from a clock reading 2010 is not a smaller version of the
+     * truth (the same rule History follows).
+     */
+    private fun planToday(): Long? {
+        val now = System.currentTimeMillis()
+        if (now < MainActivity.SANE_EPOCH_MS) return null
+        return Math.floorDiv(now + java.util.TimeZone.getDefault().getOffset(now), 86_400_000L)
+    }
+
+    /** The catalogue, as index.json lists it. */
+    @JavascriptInterface fun planIndex(): String =
+        JSONArray().apply { a.plans.index().forEach { put(PlanData.json(it)) } }.toString()
+
+    /** One plan's file, or "null" for an id the catalogue does not hold. */
+    @JavascriptInterface fun planGet(id: String): String = a.plans.text(id) ?: "null"
+
+    /**
+     * Everything the plan screens need about the current walker: whether
+     * they can have a plan at all, today's date, the plan they are on and
+     * where they are in it, and their paces.
+     */
+    @JavascriptInterface fun planState(): String = planStateJson().toString()
+
+    private fun planStateJson(): JSONObject {
+        val out = JSONObject()
+        val p = planPerson()
+        val today = planToday()
+        out.put("guest", p == null).put("clock", today != null)
+            .put("today", today?.let { TrainingPlan.iso(it) } ?: JSONObject.NULL)
+        if (p == null) return out
+        val st = a.planStore.state(p.id)
+        val e = st.enrollment
+        out.put("enrollment", e?.let { TrainingPlan.json(it) } ?: JSONObject.NULL)
+            .put("pace", st.pace?.let { TrainingPlan.json(it) } ?: JSONObject.NULL)
+            .put("past", st.past.size)
+        val entry = e?.let { en -> a.plans.index().firstOrNull { it.id == en.planId } }
+        out.put("plan", entry?.let { PlanData.json(it) } ?: JSONObject.NULL)
+        val day = if (e != null && entry != null && today != null) TrainingPlan.dayFor(e, entry.weeks, today) else null
+        out.put("day", day?.let { JSONObject().put("week", it.week).put("weekday", it.weekday) } ?: JSONObject.NULL)
+        return out
+    }
+
+    /** Paces seeded from a recent race: `{ok, pace}` or `{ok:false, error}`. Saves nothing. */
+    @JavascriptInterface fun planSeed(distanceM: Double, sec: Double): String =
+        when (val r = TrainingPlan.seedFromRace(distanceM, sec)) {
+            is TrainingPlan.Result.Ok -> JSONObject().put("ok", true).put("pace", TrainingPlan.json(r.value))
+            is TrainingPlan.Result.Bad -> JSONObject().put("ok", false).put("error", r.why)
+        }.toString()
+
+    /**
+     * Start a plan: `{planId, startDate | raceDate, pace}`. Replaces the
+     * walker's current plan, which moves to their past plans.
+     */
+    @JavascriptInterface fun planEnroll(json: String): String {
+        val out = JSONObject().put("ok", false)
+        val p = planPerson() ?: return out.put("error", "guests do not keep a plan").toString()
+        val today = planToday() ?: return out.put("error", "the console's clock is not set").toString()
+        val o = try { JSONObject(json) } catch (_: Exception) { return out.put("error", "not readable").toString() }
+        val entry = a.plans.index().firstOrNull { it.id == o.optString("planId") }
+        if (entry == null || a.plans.plan(entry.id) == null) return out.put("error", "no such plan").toString()
+        val pace = TrainingPlan.parseProfile(o.optJSONObject("pace"))
+            ?: return out.put("error", "a pace is out of range").toString()
+        fun opt(k: String) = if (o.isNull(k)) null else o.optString(k, "").ifBlank { null }
+        return when (val r = TrainingPlan.enroll(entry, today, opt("startDate"), opt("raceDate"))) {
+            is TrainingPlan.Result.Bad -> out.put("error", r.why).toString()
+            is TrainingPlan.Result.Ok -> {
+                a.planStore.enroll(p.id, r.value, pace)
+                Log.i(TAG, "plan: ${p.id} enrolled on ${entry.id} v${entry.version}, week 1 from ${r.value.startDate}" +
+                    (r.value.raceDate?.let { ", race $it" } ?: ""))
+                planStateJson().put("ok", true).toString()
+            }
+        }
+    }
+
+    /** Change the walker's paces: `{easy, fast, tempo, interval, recovery, walk}` in km/h. */
+    @JavascriptInterface fun planSavePace(json: String): String {
+        val p = planPerson() ?: return JSONObject().put("ok", false).put("error", "guests do not keep a plan").toString()
+        val pace = try { TrainingPlan.parseProfile(JSONObject(json)) } catch (_: Exception) { null }
+            ?: return JSONObject().put("ok", false).put("error", "a pace is out of range").toString()
+        a.planStore.savePace(p.id, pace)
+        Log.i(TAG, "plan: ${p.id} paces saved")
+        return planStateJson().put("ok", true).toString()
+    }
+
+    /** Stop the walker's plan. It is kept with their past plans, not deleted. */
+    @JavascriptInterface fun planStop(): String {
+        val p = planPerson() ?: return planState()
+        a.planStore.stop(p.id)
+        Log.i(TAG, "plan: ${p.id} stopped their plan")
+        return planState()
+    }
+
     /** Every HIIT workout on this console, presets first — see [Hiit.Store]. */
     @JavascriptInterface fun hiitList(): String = a.hiitStore.json()
 

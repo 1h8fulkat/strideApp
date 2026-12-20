@@ -46,6 +46,12 @@ class PlanRepository(private val read: (String) -> String?) {
     }
 
     /**
+     * The plan's file as shipped, for the page, or null unless [plan] accepts
+     * it: the page is only ever handed a plan Kotlin would itself run.
+     */
+    @Synchronized fun text(id: String): String? = if (plan(id) == null) null else read("$id.json")
+
+    /**
      * The last thing refused, for the log. Refusals should be impossible in a
      * build that passed `PlanDataTest`; this is how one would be noticed if not.
      */

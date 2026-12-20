@@ -1422,6 +1422,10 @@ class MainActivity : Activity() {
     /** HIIT workouts, console-wide: everybody's, in `hiit.json` beside the routes. */
     internal val hiitStore by lazy { Hiit.Store(java.io.File(filesDir, "hiit.json")) }
 
+    /** Training Plans: the bundled catalogue, and each walker's place in one. */
+    internal val plans by lazy { PlanRepository.fromAssets(assets) }
+    internal val planStore by lazy { TrainingPlan.Store(java.io.File(filesDir, "plans")) }
+
     /**
      * Reads the route folder off Home Assistant and converts it here.
      *

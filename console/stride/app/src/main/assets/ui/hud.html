@@ -1197,6 +1197,73 @@ html.light .sftabs button{box-shadow:none}
 .histempty{position:absolute;left:40px;right:40px;top:440px;text-align:center;font-size:19px;
            color:var(--ink-dim);display:none}
 
+/* ---- Training Plans ---------------------------------------------------------
+   Over the whole panel like History (it borrows .hist and .histtop), drawn by
+   stride-plans.js. Theme colours only, so Dark and Light need nothing extra.
+   Every button here states its own height: the global button{} is 76 px. */
+.gear.plan{right:206px}
+.tpsteps{position:absolute;left:40px;right:40px;top:100px;height:24px;text-align:center;
+         font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
+.tpsteps b{font-weight:400;color:var(--accent)}
+.tpbody{position:absolute;left:40px;right:40px;top:140px;height:530px}
+.tpmsg{position:absolute;left:230px;right:230px;bottom:112px;text-align:center;font-size:18px;color:var(--alert)}
+.tpalt{position:absolute;left:50%;bottom:40px;width:260px;height:60px;margin:0 0 0 -130px;max-width:none;
+       font-size:14px;letter-spacing:.14em;color:var(--ink-dim);
+       background-image:linear-gradient(rgba(var(--alert-rgb),.45),rgba(var(--alert-rgb),.45));
+       background-repeat:no-repeat;background-size:0% 100%}
+.tpnone{margin:150px auto 0;width:760px;text-align:center;font-size:22px;line-height:1.5;color:var(--ink-dim)}
+.tphint{margin-top:16px;text-align:center;font-size:16px;color:var(--ink-faint)}
+.tpcards{margin-top:40px;display:flex;justify-content:center;flex-wrap:wrap}
+.tpcard{flex:none;width:216px;height:200px;margin:0 9px 18px;max-width:none;border-radius:30px;
+        display:flex;flex-direction:column;align-items:center;justify-content:center}
+.tpcard .t{font-size:27px;letter-spacing:.06em;line-height:1.15;padding:0 10px}
+.tpcard .h{margin-top:12px;font-size:15px;color:var(--ink-faint)}
+.tpcard.off{opacity:.35}
+.tpchips{display:flex;justify-content:center}
+.tpchip{flex:none;width:230px;height:64px;margin:0 8px;max-width:none;border-radius:20px;font-size:18px}
+.tpchip.wide{width:360px;font-size:15px;letter-spacing:.12em}
+.tpchip.on,.tpplan.on,.tprchip.on{border-color:var(--accent);color:var(--accent);background:rgba(var(--accent-rgb),.14)}
+.tpchip.off{opacity:.35}
+.tpplans{margin-top:36px;display:flex;justify-content:center}
+.tpplan{flex:none;width:540px;height:300px;margin:0 14px;max-width:none;border-radius:30px;
+        padding:26px 32px;text-align:left;display:block}
+.tpplan .n{font-size:32px;font-weight:300}
+.tpplan .f{margin-top:12px;font-size:18px;color:var(--ink-dim)}
+.tpplan .s{margin-top:18px;font-size:18px;line-height:1.45;color:var(--ink-faint);white-space:normal}
+.tpplans .tpnone{margin-top:90px}
+.tpdate{margin-top:70px;display:flex;justify-content:center;align-items:center}
+.tpdv{flex:none;width:560px;height:96px;text-align:center;font-size:42px;font-weight:300;line-height:1}
+.tpdv small{display:block;margin-bottom:10px;font-size:14px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
+.tpnote{margin-top:44px;text-align:center;font-size:19px;line-height:1.6;color:var(--ink-dim)}
+.tphome{margin:10px auto 0;width:1000px;height:250px;border-radius:30px;border:2px solid var(--track-line);
+        background:rgba(var(--panel-rgb),.4);padding:26px 36px}
+.tphome .n{font-size:36px;font-weight:300}
+.tphome .w{margin-top:10px;font-size:24px;color:var(--accent)}
+.tphome .f{margin-top:12px;font-size:17px;color:var(--ink-dim)}
+.tphome .s{margin-top:14px;font-size:17px;line-height:1.45;color:var(--ink-faint)}
+.tptiles{margin-top:30px;display:flex;justify-content:center}
+.tptile{flex:none;width:156px;height:96px;margin:0 6px;max-width:none;border-radius:20px;
+        display:flex;flex-direction:column;align-items:center;justify-content:center}
+.tptile .k{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
+.tptile .v{margin-top:8px;font-size:22px}
+.tprace{position:absolute;left:0;top:0;width:440px;height:530px}
+.tprace .k{font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
+.tprace .tphint{text-align:left;line-height:1.5}
+.tprchips{margin-top:14px;display:flex;flex-wrap:wrap}
+.tprchip{flex:none;width:134px;height:56px;margin:0 10px 10px 0;max-width:none;border-radius:18px;font-size:15px}
+.tptv{margin-top:22px;font-size:54px;font-weight:200;line-height:1}
+.tptv small{display:block;margin-bottom:8px;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
+.tptime{margin-top:18px;display:flex}
+.tpcell{flex:none;display:flex;align-items:center;margin-right:24px}
+.tpcell .u{flex:none;width:44px;text-align:center;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint)}
+.tpsm{flex:none;width:64px;height:56px;margin:0;max-width:none;border-radius:16px;font-size:28px;font-weight:300;padding:0}
+.tppaces{position:absolute;left:470px;right:0;top:0;height:530px}
+.tpprow{height:78px;display:flex;align-items:center;border-bottom:1px solid var(--track-line)}
+.tpprow .k{flex:1;min-width:0;font-size:21px}
+.tpprow .k small{display:block;margin-top:4px;font-size:14px;color:var(--ink-faint)}
+.tpprow .v{flex:none;width:220px;text-align:center;font-size:24px}
+.tpprow .v small{display:block;margin-top:3px;font-size:14px;color:var(--ink-dim)}
+
 /* ---- HIIT ----------------------------------------------------------------
    A fourth way to walk (owner, 6 Dec 2026): intervals the walker builds on
    the treadmill, shared by everybody on it. Three screens: the list (step 6
@@ -1447,6 +1514,8 @@ html.light .sftabs button{box-shadow:none}
     <!-- Step 2's counterpart to SETTINGS on step 1, in the same quiet corner.
          Only for a walker with a profile: guests are not recorded. -->
     <button id="btnHistory" class="gear" style="display:none">HISTORY</button>
+    <!-- Beside HISTORY, for the same walkers: a plan is kept per person. -->
+    <button id="btnPlan" class="gear plan" style="display:none">PLAN</button>
   </div>
 </div>
 
@@ -1529,6 +1598,21 @@ html.light .sftabs button{box-shadow:none}
   <button id="histBack" class="back">← BACK</button>
   <div class="histrun" id="histRun">
   </div>
+</div>
+
+<!-- Training Plans, over the whole panel: drawn by stride-plans.js. Opened
+     from step 2 for a walker with a profile; a guest is told why not. -->
+<div class="hist" id="screenPlan">
+  <div class="histtop">
+    <div class="histname" id="tpTitle">Training plan</div>
+    <div class="histsum" id="tpSub"></div>
+  </div>
+  <div class="tpsteps" id="tpSteps"></div>
+  <div class="tpbody" id="tpBody"></div>
+  <div class="tpmsg" id="tpMsg"></div>
+  <button id="tpBack" class="back">← BACK</button>
+  <button id="tpAlt" class="tpalt" style="display:none"></button>
+  <button id="tpNext" class="back begin">NEXT →</button>
 </div>
 
 <!-- ======================= WORKOUT ==================================== -->
@@ -1908,6 +1992,7 @@ html.light .sftabs button{box-shadow:none}
 <script src="stride-settings.js"></script>
 <script src="vendor/leaflet.js"></script>
 <script src="stride-route.js"></script>
+<script src="stride-plans.js"></script>
 <script>
 /* The Kotlin side calls window.render(state) at ~5 Hz. `Stride` is the
    @JavascriptInterface bridge; stride-core stubs it so this page can be opened
@@ -2065,6 +2150,7 @@ function showStep(n){
   // choosing a plan.
   $('btnSettings').style.display = n === 1 ? 'block' : 'none';
   $('btnHistory').style.display = (n === 2 && walker) ? 'block' : 'none';
+  $('btnPlan').style.display = (n === 2 && walker) ? 'block' : 'none';
 }
 
 function sparkline(cv, pts){
@@ -3267,6 +3353,7 @@ function drawHistVo2(cv, pts){
 
 tap($('pickHiit'), () => { planMode = 'hiit'; buildHiitStep(); showStep(6); });
 tap($('btnHistory'), openHistory);
+tap($('btnPlan'), () => { if (walker) STRIDE_PLANS.open(walker); });
 tap($('histBack'), closeHistory);
 tap($('histRunBack'), closeRun);
 tap($('btnBack'), () => {
@@ -3474,6 +3561,7 @@ function showScreen(mode){
   // Back to the first question whenever we land on the welcome screen, so a
   // finished walk never leaves a half-made choice sitting there.
   if (mode !== 'welcome') closeHistory();
+  if (mode !== 'welcome') STRIDE_PLANS.close();
   if (mode === 'welcome') showStep(1);
   /* Changing screen counts as activity. Without this, finishing a workout drops
      straight onto the summary with half an hour of "idle" already banked — the
@@ -5057,6 +5145,7 @@ function sumReset(){ sumLive.reset(); sumKey = ''; }
    closes a full-screen view, not the summary under it. False when there is
    nothing of ours to close, and Android does what it always did. */
 window.strideBack = function(){
+  if (STRIDE_PLANS.isOpen()){ STRIDE_PLANS.back(); return true; }
   if ($('histRun').classList.contains('on') && histRun.isOpen()){ histRun.close(); return true; }
   if ($('screenSummary').classList.contains('on') && sumLive.isOpen()){ sumLive.close(); return true; }
   return false;
@@ -5523,6 +5612,20 @@ setInterval(() => {
 }, 1000);
 
 showScreen('welcome');
+
+/* `?screen=<name>` opens one screen straight away on a desk, so it can be
+   designed and screenshotted without tapping through the picker. Only with
+   the stub: on the console the page always opens on the welcome screen.
+   plan-pick and plan open Training Plans for the stub's walker, Alex; add
+   `&plan=on` for one already part way through a plan. */
+(function(){
+  const m = /[?&]screen=([a-z-]+)/.exec(location.search);
+  if (!standalone || !m) return;
+  if (m[1] === 'plan-pick' || m[1] === 'plan'){
+    pickWalker('Alex');
+    STRIDE_PLANS.open('Alex', { view: m[1] === 'plan-pick' ? 'distance' : 'home' });
+  }
+})();
 </script>
 </body>
 </html>

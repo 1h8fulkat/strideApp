@@ -224,6 +224,12 @@ object PlanData {
     private inline fun <T> guard(f: () -> T): Result<T> =
         try { Result.Ok(f()) } catch (e: Refused) { Result.Bad(e.message ?: "refused") }
 
+    fun json(e: IndexEntry): JSONObject = JSONObject()
+        .put("id", e.id).put("distance", e.distance).put("level", e.level)
+        .put("focus", e.focus ?: JSONObject.NULL).put("weeks", e.weeks)
+        .put("runsPerWeek", e.runsPerWeek).put("longest", e.longestM)
+        .put("version", e.version).put("summary", e.summary)
+
     // --- figures the index advertises -------------------------------------------
 
     /** The most run days in any one week. */
