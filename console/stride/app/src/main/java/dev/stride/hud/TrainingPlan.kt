@@ -168,12 +168,239 @@ object TrainingPlan {
      * @param swapped  the walker ran one of their own saved workouts instead
      * @param teaches  may the run teach the HR model (D-3); never when edited
      *                 or swapped, since nothing then says the run was steady
+     * @param planStart the enrolment's week 1 Monday: which run of the plan
+     *                 this is, should the walker start the same plan again
+     * @param planned  what the day asks for, as the plan built it
+     * @param workout  what was run (Hiit.toJson), edited or swapped included
      */
     data class Run(
         val personId: String, val planId: String, val planVersion: Int,
         val week: Int, val weekday: Int,
         val edited: Boolean, val swapped: Boolean, val teaches: Boolean,
+        val planStart: String = "", val planned: Planned = Planned(0.0, 0.0, false),
+        val workout: JSONObject? = null,
     )
+
+    // --- sessions and adherence -----------------------------------------------------
+
+    /**
+     * What a day asks for: its metres and seconds, warm-up and cool-down
+     * not included. [byDistance] when every phase ends at a distance, and
+     * then a run is measured by its metres; otherwise by its seconds (a
+     * distance day timed at the walker's pace still has an estimate).
+     */
+    data class Planned(val m: Double, val sec: Double, val byDistance: Boolean)
+
+    fun planned(b: PlanWorkout.Built): Planned {
+        val w = b.workout
+        val all = w.items.flatMap {
+            when (it) { is Hiit.Item.Single -> listOf(it.phase); is Hiit.Item.Grouped -> it.group.phases }
+        }
+        // At the walker's own paces, before any clamp: the day's own figure,
+        // not this treadmill's.
+        val sec = w.items.sumOf {
+            when (it) {
+                is Hiit.Item.Single -> it.phase.estSec()
+                is Hiit.Item.Grouped -> it.group.rounds * it.group.phases.sumOf { p -> p.estSec() }
+            }
+        }
+        return Planned(PlanWorkout.plannedMeters(w), sec, all.isNotEmpty() && all.all { it.meters != null })
+    }
+
+    /**
+     * Run share of the plan that counts the day as done (spec: 90 %).
+     * Below it, a run is partial however it ended: an early END or the
+     * safety key leaves the run short, and the share says by how much. At
+     * or above it the day is done, even ended by hand: stopping 50 m short
+     * of a 5 km run is that run.
+     */
+    const val DONE_SHARE = 0.90
+
+    /** The longest note a check-off or an outdoor run keeps. */
+    const val MAX_NOTES = 200
+
+    /** A run's part in a segment of the work: one HIIT phase as it ran. */
+    data class Segment(val label: String, val startSec: Double, val endSec: Double,
+                       val startM: Double, val endM: Double, val kph: Double)
+
+    /**
+     * One thing done (or moved) on a plan day. Only what was measured is
+     * stored: a blank field on the outdoor form is null, never 0, so "no
+     * pulse" is never averaged in as a pulse of zero.
+     *
+     * @param date      the calendar day it happened; for a move, the day the
+     *                  run was moved to
+     * @param source    treadmill, outdoor_manual, outdoor_import or check_off
+     * @param status    done, partial or moved
+     * @param segments  the work's phases with their bounds in the walk's own
+     *                  seconds and metres, so the trace can be cut by phase
+     *                  later (warm-up and cool-down are not among them)
+     */
+    data class Session(
+        val id: String,
+        val planId: String, val planVersion: Int, val planStart: String,
+        val week: Int, val weekday: Int,
+        val date: String,
+        val source: String,
+        val status: String,
+        val planned: Planned,
+        val actualM: Double?, val actualSec: Double?,
+        val edited: Boolean = false, val swapped: Boolean = false,
+        val walkRecordId: String? = null,
+        val workout: JSONObject? = null,
+        val segments: List<Segment> = emptyList(),
+        val avgHr: Int? = null,
+        val repSecs: List<Double?> = emptyList(),
+        val tempoSec: Double? = null,
+        val effort: Int? = null,
+        val notes: String? = null,
+        val at: Long = 0L,
+    )
+
+    /** The run's share of what the day asked, by the day's own measure. Null when nothing can be said. */
+    fun share(p: Planned, actualM: Double?, actualSec: Double?): Double? = when {
+        p.byDistance && p.m > 0 && actualM != null -> actualM / p.m
+        !p.byDistance && p.sec > 0 && actualSec != null -> actualSec / p.sec
+        // A swapped time workout on a distance day still has metres to measure.
+        p.m > 0 && actualM != null -> actualM / p.m
+        p.sec > 0 && actualSec != null -> actualSec / p.sec
+        else -> null
+    }
+
+    fun runStatus(p: Planned, actualM: Double?, actualSec: Double?): String =
+        if ((share(p, actualM, actualSec) ?: 0.0) >= DONE_SHARE - 1e-9) "done" else "partial"
+
+    /**
+     * A day on the calendar.
+     *
+     * @param status  done, partial, moved, skipped (a run day gone by with
+     *                nothing logged), today, planned (still ahead), or rest
+     *                (a rest day: done once it is here, per the spec, and not
+     *                counted in the week's share)
+     * @param movedTo the day a moved run now falls on
+     */
+    data class DayStatus(val status: String, val share: Double?, val movedTo: String?)
+
+    /**
+     * Where a day stands, from its sessions. A run beats a move (a moved day
+     * run after all is done), done beats partial, and among runs of the same
+     * standing the best share counts.
+     */
+    fun dayStatus(entry: PlanData.Entry, date: Long, today: Long, sessions: List<Session>): DayStatus {
+        if (entry is PlanData.Entry.Off && entry.type == "rest") {
+            return DayStatus(if (date <= today) "rest" else "planned", null, null)
+        }
+        val runs = sessions.filter { it.status != "moved" }
+        val best = runs.maxWithOrNull(compareBy<Session>({ if (it.status == "done") 1 else 0 },
+            { share(it.planned, it.actualM, it.actualSec) ?: 0.0 }))
+        if (best != null) return DayStatus(best.status, share(best.planned, best.actualM, best.actualSec), null)
+        val move = sessions.filter { it.status == "moved" }.maxByOrNull { it.at }
+        if (move != null) return DayStatus("moved", null, move.date)
+        return DayStatus(when { date < today -> "skipped"; date == today -> "today"; else -> "planned" }, null, null)
+    }
+
+    /**
+     * The week's share done: done days over the days that ask for something.
+     * Rest days are left out of both, or a week of rest would read as well
+     * kept. A strength or cross-training day counts once checked off.
+     */
+    fun weekShare(entries: List<PlanData.Entry>, statuses: List<DayStatus>): Double? {
+        val asked = entries.indices.filter { !(entries[it] is PlanData.Entry.Off && (entries[it] as PlanData.Entry.Off).type == "rest") }
+        if (asked.isEmpty()) return null
+        return asked.count { statuses[it].status == "done" }.toDouble() / asked.size
+    }
+
+    /**
+     * Check a move: to today or later, and inside the plan. Moving a day
+     * into the past would only be a way of logging it as skipped twice.
+     */
+    fun checkMove(e: Enrollment, weeks: Int, today: Long, toIso: String?): String? {
+        val to = epochDay(toIso) ?: return "not a date"
+        val start = epochDay(e.startDate) ?: return "no plan"
+        if (to < today) return "that day has gone"
+        if (to >= start + weeks * 7L) return "that is after the plan ends"
+        return null
+    }
+
+    fun json(p: Planned): JSONObject = JSONObject().put("m", p.m).put("sec", p.sec).put("byDistance", p.byDistance)
+
+    fun json(s: Session): JSONObject {
+        fun opt(v: Any?) = v ?: JSONObject.NULL
+        return JSONObject()
+            .put("id", s.id).put("planId", s.planId).put("planVersion", s.planVersion).put("planStart", s.planStart)
+            .put("week", s.week).put("weekday", s.weekday).put("date", s.date)
+            .put("source", s.source).put("status", s.status)
+            .put("planned", json(s.planned))
+            .put("actual", JSONObject().put("m", opt(s.actualM)).put("sec", opt(s.actualSec))
+                .put("workout", opt(s.workout)))
+            .put("edited", s.edited).put("swapped", s.swapped)
+            .put("walkRecordId", opt(s.walkRecordId))
+            .put("segments", JSONArray(s.segments.map {
+                JSONObject().put("label", it.label).put("startSec", it.startSec).put("endSec", it.endSec)
+                    .put("startM", it.startM).put("endM", it.endM).put("kph", it.kph)
+            }))
+            .put("avgHr", opt(s.avgHr))
+            .put("repSecs", JSONArray(s.repSecs.map { opt(it) }))
+            .put("tempoSec", opt(s.tempoSec)).put("effort", opt(s.effort)).put("notes", opt(s.notes))
+            .put("at", s.at)
+    }
+
+    fun parseSession(o: JSONObject?): Session? {
+        o ?: return null
+        fun d(j: JSONObject?, k: String): Double? =
+            if (j == null || !j.has(k) || j.isNull(k)) null else j.optDouble(k, Double.NaN).takeIf { !it.isNaN() }
+        fun i(k: String): Int? = if (!o.has(k) || o.isNull(k)) null else o.optInt(k)
+        val pj = o.optJSONObject("planned")
+        val aj = o.optJSONObject("actual")
+        val sj = o.optJSONArray("segments")
+        val rj = o.optJSONArray("repSecs")
+        val s = Session(
+            id = o.optString("id", ""),
+            planId = o.optString("planId", ""), planVersion = o.optInt("planVersion", 0),
+            planStart = o.optString("planStart", ""),
+            week = o.optInt("week", 0), weekday = o.optInt("weekday", -1),
+            date = o.optString("date", ""),
+            source = o.optString("source", ""), status = o.optString("status", ""),
+            planned = Planned(d(pj, "m") ?: 0.0, d(pj, "sec") ?: 0.0, pj?.optBoolean("byDistance", false) ?: false),
+            actualM = d(aj, "m"), actualSec = d(aj, "sec"),
+            edited = o.optBoolean("edited", false), swapped = o.optBoolean("swapped", false),
+            walkRecordId = if (o.isNull("walkRecordId")) null else o.optString("walkRecordId", "").ifBlank { null },
+            workout = aj?.optJSONObject("workout"),
+            segments = if (sj == null) emptyList() else (0 until sj.length()).mapNotNull { k ->
+                sj.optJSONObject(k)?.let { g ->
+                    Segment(g.optString("label"), g.optDouble("startSec"), g.optDouble("endSec"),
+                        g.optDouble("startM"), g.optDouble("endM"), g.optDouble("kph"))
+                }
+            },
+            avgHr = i("avgHr"),
+            repSecs = if (rj == null) emptyList() else (0 until rj.length()).map { k ->
+                if (rj.isNull(k)) null else rj.optDouble(k, Double.NaN).takeIf { !it.isNaN() }
+            },
+            tempoSec = d(o, "tempoSec"), effort = i("effort"),
+            notes = if (o.isNull("notes")) null else o.optString("notes", "").ifBlank { null },
+            at = o.optLong("at", 0L),
+        )
+        return s.takeIf { it.id.isNotEmpty() && it.planId.isNotEmpty() && it.week > 0 && it.weekday in 0..6 &&
+            epochDay(it.date) != null && it.status in listOf("done", "partial", "moved") }
+    }
+
+    /**
+     * An outdoor run, as typed on the form, checked. Distance and time are
+     * required; everything else may be blank. Times are over the run's whole
+     * distance, so a pace can be worked from them.
+     */
+    fun checkOutdoor(distanceM: Double?, sec: Double?, avgHr: Int?, effort: Int?, repSecs: List<Double?>,
+                     tempoSec: Double?): String? {
+        if (distanceM == null || distanceM.isNaN() || distanceM < 100.0 || distanceM > 100_000.0) return "give the distance"
+        if (sec == null || sec.isNaN() || sec < 60.0 || sec > 12 * 3600.0) return "give the time"
+        val kph = distanceM / sec * 3.6
+        if (kph < 2.0 || kph > 30.0) return "that distance and time are not a run"
+        if (avgHr != null && avgHr !in 40..230) return "that heart rate is out of range"
+        if (effort != null && effort !in 1..10) return "effort is 1 to 10"
+        if (repSecs.any { it != null && (it.isNaN() || it < 10.0 || it > 3600.0) }) return "a rep time is out of range"
+        if (tempoSec != null && (tempoSec.isNaN() || tempoSec < 60.0 || tempoSec > 4 * 3600.0)) return "the tempo time is out of range"
+        return null
+    }
 
     /** Which plan day [day] is: week from 1, weekday 0 (Monday) to 6. */
     data class PlanDay(val week: Int, val weekday: Int)
@@ -305,6 +532,24 @@ object TrainingPlan {
 
         @Synchronized fun savePace(personId: String, pace: PaceProfile) {
             write(personId, read(personId).put("pace", json(pace)))
+        }
+
+        /** Every session of [personId]'s, oldest first. */
+        @Synchronized fun sessions(personId: String): List<Session> {
+            val a = read(personId).optJSONArray("sessions") ?: return emptyList()
+            return (0 until a.length()).mapNotNull { parseSession(a.optJSONObject(it)) }
+        }
+
+        /** The sessions of the plan [e] is: same plan, same version, same start. */
+        @Synchronized fun sessions(personId: String, e: Enrollment): List<Session> =
+            sessions(personId).filter { it.planId == e.planId && it.planVersion == e.planVersion && it.planStart == e.startDate }
+
+        /** Keep [s]. Sessions are only added: a later run of a day sits beside the earlier one. */
+        @Synchronized fun addSession(personId: String, s: Session) {
+            val o = read(personId)
+            val a = o.optJSONArray("sessions") ?: JSONArray()
+            a.put(json(s))
+            write(personId, o.put("sessions", a))
         }
 
         /** Stop the current plan; its record moves to `past`. */

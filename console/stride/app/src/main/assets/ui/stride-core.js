@@ -2134,9 +2134,70 @@ function stub() {
     if (stubGuest() || !mine || !mine.enrollment) return null;
     try { return JSON.parse(s.planGet(mine.enrollment.planId)); } catch (e) { return null; }
   };
-  s.planWeek = function (w) {
+  /* The calendar, with TrainingPlan.dayStatus's rules copied for the desk:
+     rest is done once here, a run gone by with nothing logged is skipped,
+     done beats partial, a run beats a move. Sessions are held in memory. */
+  var stubSessions = {};
+  var mySessions = function () { return stubSessions[stubWalker] || (stubSessions[stubWalker] = []); };
+  if (/(^|[?&])plan=on/.test(global.location.search)) {
+    // Monday of last week (week 1, day 1) run, and Tuesday partly.
+    stubSessions.Alex = [
+      { week: 1, weekday: 1, status: 'done', source: 'treadmill', date: isoOf(mondayOf(stubToday()) - 6),
+        m: 2420, sec: 1105, share: 1.0, avgHr: 148, effort: null, notes: null, edited: false, swapped: false },
+      { week: 1, weekday: 3, status: 'partial', source: 'outdoor_manual', date: isoOf(mondayOf(stubToday()) - 4),
+        m: 1600, sec: 760, share: 0.66, avgHr: null, effort: 6, notes: 'cut short by rain', edited: false, swapped: false }];
+  }
+  var stubStatus = function (d, date, today, ss) {
+    if (d.type === 'rest') return { status: date <= today ? 'rest' : 'planned', share: null, movedTo: null };
+    var runs = ss.filter(function (x) { return x.status !== 'moved'; });
+    var done = runs.filter(function (x) { return x.status === 'done'; })[0];
+    var best = done || runs[0];
+    if (best) return { status: best.status, share: best.share, movedTo: null };
+    var mv = ss.filter(function (x) { return x.status === 'moved'; }).pop();
+    if (mv) return { status: 'moved', share: null, movedTo: mv.date };
+    return { status: date < today ? 'skipped' : date === today ? 'today' : 'planned', share: null, movedTo: null };
+  };
+  s.planCalendar = function (w) {
     var f = stubPlanFile(), wk = f && f.weeks[w - 1];
-    return JSON.stringify(wk ? { ok: true, week: w, days: wk.days } : { ok: false, error: 'no such week' });
+    if (!wk) return JSON.stringify({ ok: false, error: 'no such week' });
+    var start = dayOf(stubPlans[stubWalker].enrollment.startDate), today = stubToday();
+    var all = mySessions(), asked = 0, done = 0;
+    var days = wk.days.map(function (d, i) {
+      var date = start + (w - 1) * 7 + i;
+      var ss = all.filter(function (x) { return x.week === w && x.weekday === i; });
+      var st = stubStatus(d, date, today, ss);
+      if (d.type !== 'rest') { asked++; if (st.status === 'done') done++; }
+      var movedIn = all.filter(function (x) { return x.status === 'moved' && x.date === isoOf(date); })
+        .map(function (x) { return { week: x.week, weekday: x.weekday, type: f.weeks[x.week - 1].days[x.weekday].type }; });
+      return { date: isoOf(date), entry: d, status: st.status, share: st.share, movedTo: st.movedTo,
+               movedIn: movedIn, sessions: ss.filter(function (x) { return x.status !== 'moved'; }) };
+    });
+    return JSON.stringify({ ok: true, week: w, weeks: f.weeks.length, today: isoOf(today),
+                            share: asked ? done / asked : null, days: days });
+  };
+  s.planCheckOff = function (json) {
+    var o = JSON.parse(json);
+    mySessions().push({ week: o.week, weekday: o.weekday, status: 'done', source: 'check_off',
+      date: isoOf(stubToday()), m: null, sec: null, share: null, avgHr: null, effort: null,
+      notes: o.notes || null, edited: false, swapped: false });
+    return JSON.stringify({ ok: true });
+  };
+  s.planMove = function (json) {
+    var o = JSON.parse(json);
+    mySessions().push({ week: o.week, weekday: o.weekday, status: 'moved', source: 'move', date: o.date });
+    return JSON.stringify({ ok: true });
+  };
+  /* Remembered, like lastPlanDay, so tools/uitest can see what was sent. */
+  s.planOutdoor = function (json) {
+    var o = JSON.parse(json);
+    s.lastOutdoor = o;
+    var pl = JSON.parse(s.planDay(o.week, o.weekday)).planned;
+    var share = pl.byDistance ? o.distanceM / pl.m : o.sec / pl.sec;
+    var status = share >= 0.9 ? 'done' : 'partial';
+    mySessions().push({ week: o.week, weekday: o.weekday, status: status, source: 'outdoor_manual', date: o.date,
+      m: o.distanceM, sec: o.sec, share: share, avgHr: o.avgHr, effort: o.effort, notes: o.notes || null,
+      edited: false, swapped: false });
+    return JSON.stringify({ ok: true, status: status });
   };
   /* PlanWorkout.build, copied for the desk: the console builds its own. */
   s.planDay = function (w, i) {
@@ -2156,11 +2217,14 @@ function stub() {
     else if (d.type === 'tempo') { items = [one('Tempo', null, d.fast_s, pace.tempo), one('Ease off', null, d.cool_s, pace.easy)]; warm = d.easy_s; }
     else if (d.type === 'test' || d.type === 'race') items = [one(d.type === 'race' ? 'Race' : 'Test', d.distance_m, null, pace.fast)];
     else return JSON.stringify({ ok: true, workout: null });
+    var sec = 0, allM = true;
+    var est = function (p) { return p.m ? p.m / (p.kph / 3.6) : p.sec; };
     items.forEach(function (it) {
-      if (it.type === 'group') it.phases.forEach(function (p) { planned += it.rounds * (p.m || 0); });
-      else planned += it.m || 0;
+      var ps = it.type === 'group' ? it.phases : [it], n = it.type === 'group' ? it.rounds : 1;
+      ps.forEach(function (p) { planned += n * (p.m || 0); sec += n * est(p); if (!p.m) allM = false; });
     });
     return JSON.stringify({ ok: true, warmupSec: warm, plannedM: planned,
+      planned: { m: planned, sec: sec, byDistance: allM },
       workout: { id: '', name: 'Wk ' + w + ' ' + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i] + ' · plan',
                  preset: null, items: items } });
   };

@@ -1235,7 +1235,7 @@ html.light .sftabs button{box-shadow:none}
 .tpdv{flex:none;width:560px;height:96px;text-align:center;font-size:42px;font-weight:300;line-height:1}
 .tpdv small{display:block;margin-bottom:10px;font-size:14px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
 .tpnote{margin-top:44px;text-align:center;font-size:19px;line-height:1.6;color:var(--ink-dim)}
-.tphome{margin:10px auto 0;width:1000px;height:190px;border-radius:30px;border:2px solid var(--track-line);
+.tphome{margin:10px auto 0;width:1000px;height:150px;border-radius:30px;border:2px solid var(--track-line);
         background:rgba(var(--panel-rgb),.4);padding:26px 36px}
 .tphome .n{font-size:36px;font-weight:300}
 .tphome .w{margin-top:10px;font-size:24px;color:var(--accent)}
@@ -1250,18 +1250,59 @@ html.light .sftabs button{box-shadow:none}
 .tpday .d{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint)}
 .tpday .t{margin-top:8px;font-size:21px}
 .tpday .a{margin-top:6px;font-size:15px;color:var(--ink-dim);white-space:nowrap}
+/* Step 4: each day's standing under it, in the theme's own colours. */
+.tpday .s{margin-top:6px;height:16px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+.tpday .s i{font-style:normal;color:var(--accent)}
+.tpday.st-done .s{color:var(--good)}
+.tpday.st-done{border-color:rgba(var(--good-rgb),.45)}
+.tpday.st-partial .s{color:var(--accent-warm)}
+.tpday.st-skipped .s{color:var(--alert)}
+.tpday.st-moved .s{color:var(--ink-dim)}
+.tpwhead{margin-top:16px;height:56px;display:flex;justify-content:center;align-items:center}
+.tpwhead .l{flex:none;width:420px;text-align:center;font-size:19px;color:var(--ink-dim)}
+.tpwhead .l b{font-weight:400;color:var(--good)}
+.tpsm.off{opacity:.3}
+.tpdaycard .w b{font-weight:400;color:var(--accent)}
+.tpdaycard .x{margin-top:10px;font-size:16px;color:var(--ink-dim)}
+.tpmoved{display:block;margin:14px auto 0;width:1000px;height:58px;max-width:none;border-radius:18px;
+         font-size:17px;text-align:left;padding:0 30px}
+.tpodl{position:absolute;left:0;top:0;width:600px;height:530px}
+.tpodr{position:absolute;left:650px;right:0;top:0;height:530px}
+.tpodr .k{margin:8px 0 10px;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
+.tpodr .tpprow .k{margin:0;font-size:21px;letter-spacing:0;text-transform:none;color:var(--ink)}
+.tpeff{display:flex}
+.tpeff .tprchip{width:48px;height:52px;margin:0 6px 0 0;padding:0;border-radius:14px}
+.tpreps{display:flex;flex-wrap:wrap}
+.tprep{flex:none;width:100px;height:58px;margin:0 8px 8px 0;max-width:none;border-radius:14px;font-size:14px;padding:0}
+.tprep small{display:block;font-size:17px;color:var(--ink)}
+.tprep.on{border-color:var(--accent);color:var(--accent)}
+.tprepset{display:flex;margin-top:4px}
+.tprepset .tpsm{margin-right:10px}
+.tpsm.wide{width:120px;font-size:14px;letter-spacing:.12em}
+.tpodr .tpnotes{display:block;margin:20px 0 0;width:100%;height:64px;text-align:left;padding:0 22px;
+         font-size:16px;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The Today card on step 2, between BACK and PLAN. */
+.tptoday{position:absolute;left:230px;bottom:32px;width:650px;height:76px;display:none;border-radius:24px;
+         border:2px solid rgba(var(--accent-rgb),.45);background:rgba(var(--panel-rgb),.5)}
+.tptoday .t{position:absolute;left:24px;right:330px;top:12px;text-align:left;font-size:19px;
+            white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tptoday .t small{display:block;margin-bottom:4px;font-size:12px;letter-spacing:.2em;color:var(--accent)}
+.tptoday button{position:absolute;top:8px;width:150px;height:56px;max-width:none;margin:0;border-radius:18px;
+                font-size:14px;letter-spacing:.12em}
+.tptoday #tpTodayRun{right:168px;border-color:var(--accent);color:var(--accent)}
+.tptoday #tpTodayLog{right:10px}
 .tpday.on{border-color:var(--accent);background:rgba(var(--accent-rgb),.14)}
 .tpday.on .t{color:var(--accent)}
 .tpday.past{opacity:.55}
 .tpday.off .t{color:var(--ink-dim)}
-.tpdaycard{margin:10px auto 0;width:1000px;height:220px;border-radius:30px;border:2px solid var(--track-line);
+.tpdaycard{margin:10px auto 0;width:1000px;min-height:200px;border-radius:30px;border:2px solid var(--track-line);
            background:rgba(var(--panel-rgb),.4);padding:30px 40px}
 .tpdaycard .w{font-size:15px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint)}
 .tpdaycard .n{margin-top:14px;font-size:38px;font-weight:300}
 .tpdaycard .s{margin-top:16px;font-size:20px;color:var(--ink-dim)}
 .tpdaycard .f{margin-top:16px;font-size:18px;color:var(--accent)}
 .tpacts{margin-top:30px;display:flex;justify-content:center}
-.tpact{flex:none;width:300px;height:80px;margin:0 12px;max-width:none;border-radius:24px;
+.tpact{flex:none;width:250px;height:80px;margin:0 10px;max-width:none;border-radius:24px;
        font-size:18px;letter-spacing:.14em}
 .tpswap{margin-top:10px;height:520px;overflow-y:auto;display:flex;flex-wrap:wrap;justify-content:center;
         -webkit-overflow-scrolling:touch}
@@ -1548,6 +1589,8 @@ html.light .sftabs button{box-shadow:none}
     <button id="btnHistory" class="gear" style="display:none">HISTORY</button>
     <!-- Beside HISTORY, for the same walkers: a plan is kept per person. -->
     <button id="btnPlan" class="gear plan" style="display:none">PLAN</button>
+    <div class="tptoday" id="tpToday"><div class="t"><small>TODAY</small><span id="tpTodayW"></span></div>
+      <button id="tpTodayRun">RUN IT</button><button id="tpTodayLog">LOG OUTDOOR</button></div>
   </div>
 </div>
 
@@ -2187,6 +2230,8 @@ function showStep(n){
   $('btnSettings').style.display = n === 1 ? 'block' : 'none';
   $('btnHistory').style.display = (n === 2 && walker) ? 'block' : 'none';
   $('btnPlan').style.display = (n === 2 && walker) ? 'block' : 'none';
+  // Today's plan run, if the walker has one to do.
+  if (window.STRIDE_PLANS) STRIDE_PLANS.today(n === 2 ? walker : '');
 }
 
 function sparkline(cv, pts){
@@ -2732,6 +2777,12 @@ function kbType(ch){
 }
 function openKb(label, value, max, done){
   buildKb();
+  /* One keyboard, carried to whichever overlay asked for it: the HIIT
+     editor, or the plan screens (a check-off's note, an outdoor run's).
+     Both cover the panel, so it sits at the same place in either. */
+  const kb = $('hkb');
+  const host = $('screenPlan').classList.contains('on') ? $('screenPlan') : $('hiitEd');
+  if (kb.parentNode !== host) host.appendChild(kb);
   kbVal = value || ''; kbMax = max; kbDone = done;
   kbShift = !kbVal.length;
   $('hkbL').textContent = label;

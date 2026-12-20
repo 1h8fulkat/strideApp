@@ -115,6 +115,12 @@ class History(
         val coachLine: String = "",
         /** What the walk beat, as the summary's pills showed it. Set by [record]. */
         val earned: List<String> = emptyList(),
+        /**
+         * The Training Plan day this walk was run for (20 Dec 2026), so a
+         * plan session and its walk point at each other: the session holds
+         * this walk's [id], the walk holds the day. Null off a plan.
+         */
+        val planRef: PlanRef? = null,
     ) {
         fun json(): JSONObject = JSONObject()
             .put("who", who)
@@ -138,6 +144,7 @@ class History(
             .put("zoneFloors", JSONArray(zoneFloors))
             .put("coachLine", coachLine)
             .put("earned", JSONArray(earned))
+            .apply { planRef?.let { put("planRef", it.json()) } }
 
         companion object {
             private fun round1(v: Double) = Math.round(v * 10.0) / 10.0
@@ -172,9 +179,32 @@ class History(
                 zoneFloors = ints(o.optJSONArray("zoneFloors")),
                 coachLine = o.optString("coachLine", ""),
                 earned = strings(o.optJSONArray("earned")),
+                planRef = PlanRef.from(o.optJSONObject("planRef")),
             )
         }
     }
+
+    /** Which plan day a walk was: week from 1, weekday 0 (Monday) to 6. */
+    data class PlanRef(val planId: String, val planVersion: Int, val week: Int, val weekday: Int) {
+        fun json(): JSONObject = JSONObject().put("planId", planId).put("planVersion", planVersion)
+            .put("week", week).put("weekday", weekday)
+        companion object {
+            fun from(o: JSONObject?): PlanRef? {
+                if (o == null) return null
+                val id = o.optString("planId", "")
+                return if (id.isEmpty()) null
+                else PlanRef(id, o.optInt("planVersion", 1), o.optInt("week", 0), o.optInt("weekday", 0))
+            }
+        }
+    }
+
+    /**
+     * The id [record] gave the last walk it stored, or "" when it stored
+     * none (a guest, or too short). Read straight after [record], on the
+     * same thread, by the plan session that links to it.
+     */
+    @Volatile var lastId: String = ""
+        private set
 
     init {
         walks = try {
@@ -235,6 +265,7 @@ class History(
         bucketSec: Double = HrTrace.BASE_BUCKET_SEC,
         kept: RunDetail.Kept = RunDetail.Kept.NONE,
     ): List<String> {
+        lastId = ""
         if (walk.who.isBlank()) {
             log(false, "guest walk — summarised but not recorded")
             return lead.take(MAX_SHOWN)
@@ -247,6 +278,7 @@ class History(
         val found = achievements(walk, previous.filter { kindOf(it) == kindOf(walk) })
         val earned = (lead + found).take(MAX_SHOWN)
         val stored = walk.copy(id = newId(), earned = earned)
+        lastId = stored.id
 
         // The trace first: see sweepTraces for why that order.
         val traced = trace.isNotEmpty() && saveTrace(stored.id, trace, bucketSec, kept)

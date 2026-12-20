@@ -159,4 +159,111 @@ class TrainingPlanTest {
         assertTrue(refused)
         dir.deleteRecursively()
     }
+
+    // --- sessions and adherence (step 4) ---------------------------------------------
+
+    private val byM = TrainingPlan.Planned(3200.0, 1300.0, true)
+    private val bySec = TrainingPlan.Planned(4800.0, 1800.0, false)
+    private fun sess(status: String, m: Double? = null, sec: Double? = null, date: String = "2026-12-22",
+                     planned: TrainingPlan.Planned = byM, at: Long = 1L, week: Int = 2, weekday: Int = 1) =
+        TrainingPlan.Session("s$at", "5k-beginner", 1, "2026-12-14", week, weekday, date, "treadmill", status,
+            planned, m, sec, at = at)
+
+    @Test fun ninetyPerCentOfTheDaysOwnMeasureIsDone() {
+        assertEquals("done", tp.runStatus(byM, 2880.0, 10.0))       // 90 % of the metres, whatever the time
+        assertEquals("partial", tp.runStatus(byM, 2879.0, 9999.0))
+        assertEquals("done", tp.runStatus(bySec, 0.0, 1620.0))      // a time day goes by its seconds
+        assertEquals("partial", tp.runStatus(bySec, 99999.0, 1619.0))
+        assertEquals("partial", tp.runStatus(byM, null, null))      // nothing measured is not done
+        assertEquals(0.5, tp.share(byM, 1600.0, null)!!, 1e-9)
+    }
+
+    @Test fun aRestDayIsDoneOnceItComesAndTheRestByTheirSessions() {
+        val rest = PlanData.Entry.Off("rest")
+        val easy = PlanData.Entry.Steady("easy", 2414.016, null)
+        val today = day("2026-12-22")
+        assertEquals("rest", tp.dayStatus(rest, today - 1, today, emptyList()).status)
+        assertEquals("rest", tp.dayStatus(rest, today, today, emptyList()).status)
+        assertEquals("planned", tp.dayStatus(rest, today + 1, today, emptyList()).status)
+        assertEquals("skipped", tp.dayStatus(easy, today - 1, today, emptyList()).status)
+        assertEquals("today", tp.dayStatus(easy, today, today, emptyList()).status)
+        assertEquals("planned", tp.dayStatus(easy, today + 1, today, emptyList()).status)
+        // A done run beats a partial one, and a run beats a move.
+        val partial = sess("partial", 1000.0, at = 1)
+        val done = sess("done", 3100.0, at = 2)
+        val moved = sess("moved", date = "2026-12-24", at = 3)
+        assertEquals("done", tp.dayStatus(easy, today, today, listOf(partial, done, moved)).status)
+        assertEquals("partial", tp.dayStatus(easy, today - 3, today, listOf(partial, moved)).status)
+        val m = tp.dayStatus(easy, today - 3, today, listOf(moved))
+        assertEquals("moved", m.status); assertEquals("2026-12-24", m.movedTo)
+    }
+
+    @Test fun theWeekShareLeavesRestOut() {
+        val rest = PlanData.Entry.Off("rest")
+        val easy = PlanData.Entry.Steady("easy", 2000.0, null)
+        val gym = PlanData.Entry.Off("strength")
+        val entries = listOf(rest, easy, rest, easy, gym, easy, rest)
+        fun st(s: String) = TrainingPlan.DayStatus(s, null, null)
+        val statuses = listOf(st("rest"), st("done"), st("rest"), st("partial"), st("done"), st("planned"), st("rest"))
+        assertEquals(0.5, tp.weekShare(entries, statuses)!!, 1e-9)      // 2 of 4
+        assertNull(tp.weekShare(List(7) { rest }, List(7) { st("rest") }))
+    }
+
+    @Test fun aMoveIsToTodayOrLaterInsideThePlan() {
+        val e = TrainingPlan.Enrollment("5k-beginner", 1, "2026-12-14", null, "active")
+        val today = day("2026-12-22")
+        assertNull(tp.checkMove(e, 8, today, "2026-12-22"))
+        assertNull(tp.checkMove(e, 8, today, "2027-02-07"))             // the plan's last Sunday
+        assertEquals("that is after the plan ends", tp.checkMove(e, 8, today, "2027-02-08"))
+        assertEquals("that day has gone", tp.checkMove(e, 8, today, "2026-12-21"))
+        assertEquals("not a date", tp.checkMove(e, 8, today, "soon"))
+    }
+
+    @Test fun anOutdoorRunNeedsDistanceAndTimeAndNothingElse() {
+        assertNull(tp.checkOutdoor(5000.0, 1800.0, null, null, emptyList(), null))
+        assertNull(tp.checkOutdoor(3200.0, 1100.0, 162, 7, listOf(95.0, null, 97.0), null))
+        assertEquals("give the distance", tp.checkOutdoor(null, 1800.0, null, null, emptyList(), null))
+        assertEquals("give the time", tp.checkOutdoor(5000.0, null, null, null, emptyList(), null))
+        assertEquals("that distance and time are not a run", tp.checkOutdoor(5000.0, 60.0, null, null, emptyList(), null))
+        assertEquals("effort is 1 to 10", tp.checkOutdoor(5000.0, 1800.0, null, 11, emptyList(), null))
+        assertEquals("that heart rate is out of range", tp.checkOutdoor(5000.0, 1800.0, 0, null, emptyList(), null))
+    }
+
+    @Test fun aSessionRoundTripsWithBlanksStillBlank() {
+        val s = TrainingPlan.Session("ab12cd34", "5k-beginner", 1, "2026-12-14", 2, 3, "2026-12-24", "outdoor_manual",
+            "done", byM, 3210.0, 1250.0, avgHr = null, repSecs = listOf(96.0, null, 98.5), tempoSec = null,
+            effort = 6, notes = "windy", at = 42L,
+            segments = listOf(TrainingPlan.Segment("Rep", 300.0, 400.0, 900.0, 1300.0, 10.3)))
+        val back = tp.parseSession(JSONObject(tp.json(s).toString()))!!
+        assertEquals(s.copy(workout = null), back.copy(workout = null))
+        assertNull(back.avgHr)                                          // blank, not 0
+        assertNull(back.repSecs[1])
+        assertNull(tp.parseSession(JSONObject(tp.json(s.copy(status = "maybe")).toString())))
+    }
+
+    @Test fun storeKeepsSessionsPerEnrolment() {
+        val dir = Files.createTempDirectory("plans").toFile()
+        val st = TrainingPlan.Store(dir)
+        val e = TrainingPlan.Enrollment("5k-beginner", 1, "2026-12-14", null, "active")
+        st.enroll("alex", e, seed(5000.0, 1800.0))
+        st.addSession("alex", sess("done", 3200.0))
+        st.addSession("alex", sess("partial", 100.0, at = 2).copy(planStart = "2026-10-05"))  // an earlier go at it
+        assertEquals(2, TrainingPlan.Store(dir).sessions("alex").size)
+        assertEquals(listOf("done"), st.sessions("alex", e).map { it.status })
+        assertTrue(st.sessions("sam").isEmpty())
+        dir.deleteRecursively()
+    }
+
+    @Test fun plannedFiguresComeFromTheBuiltDay() {
+        val pace = TrainingPlan.PaceProfile(7.2, 9.0, 8.5, 10.0, 6.0, 5.0)
+        val reps = PlanData.Day(PlanData.Entry.Interval(8, PlanData.Amount(400.0, null), PlanData.Amount(400.0, null)), "")
+        val p = tp.planned(PlanWorkout.build(reps, pace, "x")!!)
+        assertEquals(6400.0, p.m, 1e-9)
+        assertTrue(p.byDistance)
+        assertEquals(8 * (400 / (10.0 / 3.6) + 400 / (6.0 / 3.6)), p.sec, 1e-6)
+        val tempo = PlanData.Day(PlanData.Entry.Tempo(600, 1200, 600), "")
+        val t = tp.planned(PlanWorkout.build(tempo, pace, "x")!!)
+        assertEquals(false, t.byDistance)
+        assertEquals(1800.0, t.sec, 1e-9)                               // the easy opening is the warm-up
+    }
 }

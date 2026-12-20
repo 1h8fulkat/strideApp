@@ -830,6 +830,85 @@ class MainActivity : Activity() {
     @Volatile internal var planRun: TrainingPlan.Run? = null
 
     /**
+     * Where each phase of a plan day began, in the walk's own seconds and
+     * metres, appended as the phases change. Kept with the session so the
+     * trace can be cut by phase (step 5) without the HIIT timetable, which is
+     * retimed as distance phases run long or short.
+     */
+    private data class PlanEdge(val idx: Int, val sec: Double, val m: Double)
+    private val planEdges = java.util.Collections.synchronizedList(mutableListOf<PlanEdge>())
+    /** When the work ended: the cool-down's start, or the summary's. NaN until then. */
+    @Volatile private var planWorkEndSec = Double.NaN
+    @Volatile private var planWorkEndM = Double.NaN
+
+    /**
+     * Today as an epoch day in the console's own time zone, or null while
+     * the clock still reads the board's boot epoch. A plan is a calendar, and
+     * a calendar from a clock reading 2010 is not a smaller version of the
+     * truth (the same rule History follows).
+     */
+    internal fun planToday(): Long? {
+        val now = System.currentTimeMillis()
+        if (now < SANE_EPOCH_MS) return null
+        return Math.floorDiv(now + java.util.TimeZone.getDefault().getOffset(now), 86_400_000L)
+    }
+
+    /** The plan day's work has ended here, if it began and has not ended already. */
+    private fun planWorkEnds() {
+        if (planRun == null || planEdges.isEmpty() || !planWorkEndSec.isNaN()) return
+        planWorkEndSec = elapsedSec()
+        planWorkEndM = sessionDistance
+    }
+
+    /**
+     * Log the plan day just run, linked to the walk History kept ([walkId],
+     * empty when it kept none). Nothing is logged for a day ended before its
+     * work began: a warm-up alone is not a run of the day.
+     */
+    private fun recordPlanSession(walkId: String, avgPulse: Int) {
+        val r = planRun ?: return
+        val edges = synchronized(planEdges) { planEdges.toList() }
+        if (edges.isEmpty()) {
+            Log.i(TAG, "plan: ended in the warm-up; week ${r.week} day ${r.weekday + 1} not logged")
+            return
+        }
+        val endSec = if (planWorkEndSec.isNaN()) elapsedSec() else planWorkEndSec
+        val endM = if (planWorkEndM.isNaN()) sessionDistance else planWorkEndM
+        val steps = hiitSteps
+        val segs = edges.mapIndexed { i, e ->
+            val next = edges.getOrNull(i + 1)
+            val st = steps.getOrNull(e.idx)
+            TrainingPlan.Segment(st?.label ?: "", e.sec, next?.sec ?: endSec, e.m, next?.m ?: endM, st?.kph ?: 0.0)
+        }
+        val actualM = (endM - hiitBaseM).coerceAtLeast(0.0)
+        val actualSec = (endSec - hiitBaseSec).coerceAtLeast(0.0)
+        val today = planToday()
+        if (today == null) {
+            Log.w(TAG, "plan: the clock is not set; week ${r.week} day ${r.weekday + 1} not logged")
+            return
+        }
+        val status = TrainingPlan.runStatus(r.planned, actualM, actualSec)
+        val s = TrainingPlan.Session(
+            id = java.util.UUID.randomUUID().toString().take(8),
+            planId = r.planId, planVersion = r.planVersion, planStart = r.planStart,
+            week = r.week, weekday = r.weekday, date = TrainingPlan.iso(today),
+            source = "treadmill", status = status, planned = r.planned,
+            actualM = actualM, actualSec = actualSec, edited = r.edited, swapped = r.swapped,
+            walkRecordId = walkId.ifEmpty { null }, workout = r.workout, segments = segs,
+            avgHr = avgPulse.takeIf { it > 0 }, at = System.currentTimeMillis(),
+        )
+        try {
+            planStore.addSession(r.personId, s)
+            Log.i(TAG, "plan: logged week ${r.week} day ${r.weekday + 1} as $status — " +
+                "${"%.0f".format(actualM)} m in ${"%.0f".format(actualSec)} s against " +
+                (if (r.planned.byDistance) "${"%.0f".format(r.planned.m)} m" else "${"%.0f".format(r.planned.sec)} s") +
+                (if (dmkLatched) ", safety key out" else ""))
+        } catch (e: Exception) {
+            Log.w(TAG, "plan: session not saved: ${e.message}")
+        }
+    }
+
+    /**
      * May this run teach the heart-rate model? Not HIIT (owner, 6 Dec 2026);
      * a plan day only when it is steady running or walking (owner, D-3).
      */
@@ -1534,6 +1613,7 @@ class MainActivity : Activity() {
         // add the live stretch while the session is still moving, so reading
         // them after the bank would count that stretch twice. Pinned into
         // runTotals so every summary frame shows the same figures.
+        planWorkEnds()
         val whole = liveTotals()
         val run = withVo2(runTotals ?: whole)
         runTotals = run
@@ -1576,10 +1656,12 @@ class MainActivity : Activity() {
             zoneSecs = run.zoneSecs,
             zoneFloors = if (run.zoneSecs.isEmpty()) emptyList() else walkerZoneFloors.toList(),
             coachLine = summaryLine,
+            planRef = planRun?.let { History.PlanRef(it.planId, it.planVersion, it.week, it.weekday) },
         ), lead = listOfNotNull(routeBestLine),
            trace = traceNow().filter { it.at <= run.elapsed + 0.5 },
            bucketSec = walkTrace.bucketSec,
            kept = keptNow())
+        recordPlanSession(history.lastId, run.avgPulse)
         publishLastRun(run, whole)
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
         // Park the deck and the fan, then put the stop in front of them.
@@ -1651,6 +1733,9 @@ class MainActivity : Activity() {
         hiitBaseM = 0.0
         hiitPhaseM = 0.0
         planRun = null
+        planEdges.clear()
+        planWorkEndSec = Double.NaN
+        planWorkEndM = Double.NaN
         stepIndex = -1
         baselineKph = 0.0
         inclineAuto = false
@@ -1854,11 +1939,15 @@ class MainActivity : Activity() {
         val total = steps.last().endSec
         planElapsed = elapsed.coerceAtMost(total)
         val idx = p.idx
+        if (planRun != null && idx < steps.size && planEdges.lastOrNull()?.idx != idx) {
+            planEdges.add(PlanEdge(idx, hiitBaseSec + clock, hiitBaseM + metres))
+        }
         if (idx >= steps.size) {
             if (!planFinished) {
                 planFinished = true
                 stepIndex = steps.size - 1
                 if (planRun != null) {
+                    planWorkEnds()
                     // A plan day ends in the console's cool-down, as every
                     // walk but plain HIIT does.
                     Log.i(TAG, "plan: day complete, ${"%.0f".format(metres)} m in ${"%.0f".format(clock)} s")
@@ -2318,6 +2407,7 @@ class MainActivity : Activity() {
         // The other two callers are always ACTIVE, so for them this is the
         // else branch and a no-op.
         holdWarmup()
+        planWorkEnds()
         // Frozen before anything below changes the session or restarts the
         // clock: out of a pause elapsedSec() is still the held figure. Kept if
         // already set — a second COOL DOWN path must not move the line.

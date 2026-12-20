@@ -127,6 +127,23 @@ class HistoryTest {
         assertTrue(third.toString(), third.contains("3 days in a row"))
     }
 
+    /** A plan run and its session point at each other (training plans step 4). */
+    @Test fun aPlanRunKeepsItsDayAndTheIdIsTheSessionsLink() {
+        val f = File(tmp.root, "history.json")
+        val h = history(f)
+        h.record(walk(0, "plan").copy(planRef = History.PlanRef("5k-beginner", 1, 2, 3)))
+        val id = h.lastId
+        assertEquals(8, id.length)
+        val w = history(f).recent("alex", 10).single()
+        assertEquals(History.PlanRef("5k-beginner", 1, 2, 3), w.planRef)
+        assertEquals(id, w.id)
+        h.record(walk(1, "casual", who = ""))
+        assertEquals("", h.lastId)                              // a guest's walk gives nothing to link to
+        // A walk off a plan writes no planRef, and reads back without one.
+        assertEquals(false, walk(2, "casual").json().has("planRef"))
+        assertEquals(null, History.Walk.from(walk(2, "casual").json()).planRef)
+    }
+
     @Test fun guestsAndShortWalksAreNotRecorded() {
         val h = history()
         assertTrue(h.record(walk(0, "casual", who = "")).isEmpty())

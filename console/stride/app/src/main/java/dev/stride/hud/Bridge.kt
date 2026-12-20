@@ -182,17 +182,7 @@ class Bridge(private val a: MainActivity) {
     /** The walker's Person, or null for a guest. */
     private fun planPerson(): Settings.Person? = a.cfg.person(a.walker)
 
-    /**
-     * Today as an epoch day in the console's own time zone, or null while
-     * the clock still reads the board's boot epoch. A plan is a calendar, and
-     * a calendar from a clock reading 2010 is not a smaller version of the
-     * truth (the same rule History follows).
-     */
-    private fun planToday(): Long? {
-        val now = System.currentTimeMillis()
-        if (now < MainActivity.SANE_EPOCH_MS) return null
-        return Math.floorDiv(now + java.util.TimeZone.getDefault().getOffset(now), 86_400_000L)
-    }
+    private fun planToday(): Long? = a.planToday()
 
     /** The catalogue, as index.json lists it. */
     @JavascriptInterface fun planIndex(): String =
@@ -274,19 +264,160 @@ class Bridge(private val a: MainActivity) {
         return Triple(plan, st, PlanWorkout.build(day, pace, PlanData.dayName(plan, week, weekday)))
     }
 
+    /** The walker, their plan and its file, or why not. */
+    private class PlanCtx(val person: Settings.Person, val e: TrainingPlan.Enrollment, val plan: PlanData.Plan,
+                          val file: JSONObject, val today: Long?)
+
+    private fun planCtx(out: JSONObject): PlanCtx? {
+        val p = planPerson() ?: run { out.put("error", "guests do not keep a plan"); return null }
+        val e = a.planStore.state(p.id).enrollment ?: run { out.put("error", "no plan"); return null }
+        val plan = a.plans.plan(e.planId, e.planVersion)
+        val text = a.plans.text(e.planId, e.planVersion)
+        if (plan == null || text == null) { out.put("error", "no such plan"); return null }
+        return PlanCtx(p, e, plan, JSONObject(text), planToday())
+    }
+
+    private fun dayJson(c: PlanCtx, week: Int, weekday: Int): JSONObject? =
+        c.file.optJSONArray("weeks")?.optJSONObject(week - 1)?.optJSONArray("days")?.optJSONObject(weekday)
+
+    private fun dateOf(c: PlanCtx, week: Int, weekday: Int): Long =
+        TrainingPlan.epochDay(c.e.startDate)!! + (week - 1) * 7L + weekday
+
+    /** What the page shows of a session: its figures, never the workout or segments. */
+    private fun sessionBrief(s: TrainingPlan.Session): JSONObject {
+        fun opt(v: Any?) = v ?: JSONObject.NULL
+        return JSONObject().put("source", s.source).put("status", s.status).put("date", s.date)
+            .put("m", opt(s.actualM)).put("sec", opt(s.actualSec))
+            .put("share", opt(TrainingPlan.share(s.planned, s.actualM, s.actualSec)))
+            .put("avgHr", opt(s.avgHr)).put("effort", opt(s.effort)).put("notes", opt(s.notes))
+            .put("edited", s.edited).put("swapped", s.swapped)
+    }
+
     /**
-     * One week of the walker's plan as the file has it (`{ok, week, days}`),
-     * from the version they enrolled on, not the newest: the week strip
-     * must show the days [planDay] will build.
+     * One week of the walker's plan as a calendar: `{ok, week, weeks,
+     * today, share, days}`. Each day carries the plan file's own entry
+     * (from the version they enrolled on, so it is the day [planDay]
+     * builds), its status, its sessions, and the runs moved onto it.
      */
-    @JavascriptInterface fun planWeek(week: Int): String {
+    @JavascriptInterface fun planCalendar(week: Int): String {
         val out = JSONObject().put("ok", false)
-        val p = planPerson() ?: return out.put("error", "guests do not keep a plan").toString()
-        val e = a.planStore.state(p.id).enrollment ?: return out.put("error", "no plan").toString()
-        val text = a.plans.text(e.planId, e.planVersion) ?: return out.put("error", "no such plan").toString()
-        val w = JSONObject(text).optJSONArray("weeks")?.optJSONObject(week - 1)
-            ?: return out.put("error", "no such week").toString()
-        return out.put("ok", true).put("week", week).put("days", w.getJSONArray("days")).toString()
+        val c = planCtx(out) ?: return out.toString()
+        val wk = c.plan.weeks.getOrNull(week - 1) ?: return out.put("error", "no such week").toString()
+        val sessions = a.planStore.sessions(c.person.id, c.e)
+        // With the clock unset nothing has gone by yet, so nothing reads as skipped.
+        val today = c.today ?: (TrainingPlan.epochDay(c.e.startDate)!! - 1)
+        fun statusOf(w: Int, d: Int): TrainingPlan.DayStatus? {
+            val entry = c.plan.weeks.getOrNull(w - 1)?.days?.getOrNull(d)?.entry ?: return null
+            return TrainingPlan.dayStatus(entry, dateOf(c, w, d), today,
+                sessions.filter { it.week == w && it.weekday == d })
+        }
+        val statuses = (0..6).map { statusOf(week, it)!! }
+        val days = JSONArray()
+        for (d in 0..6) {
+            val date = dateOf(c, week, d)
+            val st = statuses[d]
+            val movedIn = JSONArray()
+            sessions.filter { it.status == "moved" && it.date == TrainingPlan.iso(date) }
+                .distinctBy { it.week to it.weekday }
+                .filter { statusOf(it.week, it.weekday)?.movedTo == it.date }
+                .forEach { m ->
+                    movedIn.put(JSONObject().put("week", m.week).put("weekday", m.weekday)
+                        .put("type", dayJson(c, m.week, m.weekday)?.optString("type") ?: ""))
+                }
+            days.put(JSONObject()
+                .put("date", TrainingPlan.iso(date))
+                .put("entry", dayJson(c, week, d) ?: JSONObject())
+                .put("status", st.status)
+                .put("share", st.share ?: JSONObject.NULL)
+                .put("movedTo", st.movedTo ?: JSONObject.NULL)
+                .put("movedIn", movedIn)
+                .put("sessions", JSONArray(sessions.filter { it.week == week && it.weekday == d && it.status != "moved" }
+                    .map { sessionBrief(it) })))
+        }
+        return out.put("ok", true).put("week", week).put("weeks", c.plan.weeks.size)
+            .put("today", c.today?.let { TrainingPlan.iso(it) } ?: JSONObject.NULL)
+            .put("share", TrainingPlan.weekShare(wk.days.map { it.entry }, statuses) ?: JSONObject.NULL)
+            .put("days", days).toString()
+    }
+
+    /** A strength or cross-training day ticked off by hand: `{week, weekday, notes?}`. */
+    @JavascriptInterface fun planCheckOff(json: String): String {
+        val out = JSONObject().put("ok", false)
+        val c = planCtx(out) ?: return out.toString()
+        val today = c.today ?: return out.put("error", "the console's clock is not set").toString()
+        val o = try { JSONObject(json) } catch (_: Exception) { return out.put("error", "not readable").toString() }
+        val week = o.optInt("week", 0); val weekday = o.optInt("weekday", -1)
+        val entry = c.plan.weeks.getOrNull(week - 1)?.days?.getOrNull(weekday)?.entry
+            ?: return out.put("error", "no such plan day").toString()
+        if (!(entry is PlanData.Entry.Off && entry.type != "rest")) return out.put("error", "only strength and cross-training are ticked off").toString()
+        if (dateOf(c, week, weekday) > today) return out.put("error", "that day has not come yet").toString()
+        val notes = o.optString("notes", "").trim().take(TrainingPlan.MAX_NOTES).ifBlank { null }
+        a.planStore.addSession(c.person.id, TrainingPlan.Session(
+            id = java.util.UUID.randomUUID().toString().take(8),
+            planId = c.e.planId, planVersion = c.e.planVersion, planStart = c.e.startDate,
+            week = week, weekday = weekday, date = TrainingPlan.iso(today),
+            source = "check_off", status = "done", planned = TrainingPlan.Planned(0.0, 0.0, false),
+            actualM = null, actualSec = null, notes = notes, at = System.currentTimeMillis()))
+        Log.i(TAG, "plan: ${c.person.id} ticked off week $week day ${weekday + 1}")
+        return out.put("ok", true).toString()
+    }
+
+    /** Move a run day to another date, today or later: `{week, weekday, date}`. */
+    @JavascriptInterface fun planMove(json: String): String {
+        val out = JSONObject().put("ok", false)
+        val c = planCtx(out) ?: return out.toString()
+        val today = c.today ?: return out.put("error", "the console's clock is not set").toString()
+        val o = try { JSONObject(json) } catch (_: Exception) { return out.put("error", "not readable").toString() }
+        val week = o.optInt("week", 0); val weekday = o.optInt("weekday", -1)
+        val entry = c.plan.weeks.getOrNull(week - 1)?.days?.getOrNull(weekday)?.entry
+            ?: return out.put("error", "no such plan day").toString()
+        if (!PlanWorkout.onTreadmill(entry)) return out.put("error", "only a run day moves").toString()
+        val to = o.optString("date", "")
+        TrainingPlan.checkMove(c.e, c.plan.weeks.size, today, to)?.let { return out.put("error", it).toString() }
+        a.planStore.addSession(c.person.id, TrainingPlan.Session(
+            id = java.util.UUID.randomUUID().toString().take(8),
+            planId = c.e.planId, planVersion = c.e.planVersion, planStart = c.e.startDate,
+            week = week, weekday = weekday, date = to, source = "move", status = "moved",
+            planned = TrainingPlan.Planned(0.0, 0.0, false), actualM = null, actualSec = null,
+            at = System.currentTimeMillis()))
+        Log.i(TAG, "plan: ${c.person.id} moved week $week day ${weekday + 1} to $to")
+        return out.put("ok", true).toString()
+    }
+
+    /**
+     * A run done away from the treadmill, typed in: `{week, weekday, date,
+     * distanceM, sec, avgHr?, repSecs?, tempoSec?, effort?, notes?}`.
+     * Blank (null) stays null. Measured against the day as the plan builds
+     * it at the walker's paces, the same as a treadmill run of it.
+     */
+    @JavascriptInterface fun planOutdoor(json: String): String {
+        val out = JSONObject().put("ok", false)
+        val c = planCtx(out) ?: return out.toString()
+        val today = c.today ?: return out.put("error", "the console's clock is not set").toString()
+        val o = try { JSONObject(json) } catch (_: Exception) { return out.put("error", "not readable").toString() }
+        val week = o.optInt("week", 0); val weekday = o.optInt("weekday", -1)
+        val (_, _, built) = planDayBuilt(week, weekday) ?: return out.put("error", "no such plan day").toString()
+        built ?: return out.put("error", "nothing to run on this day").toString()
+        fun d(k: String): Double? = if (!o.has(k) || o.isNull(k)) null else o.optDouble(k, Double.NaN)
+        fun i(k: String): Int? = if (!o.has(k) || o.isNull(k)) null else o.optInt(k)
+        val reps = o.optJSONArray("repSecs")?.let { r -> (0 until r.length()).map { if (r.isNull(it)) null else r.optDouble(it, Double.NaN) } } ?: emptyList()
+        val distanceM = d("distanceM"); val sec = d("sec"); val avgHr = i("avgHr"); val effort = i("effort"); val tempo = d("tempoSec")
+        TrainingPlan.checkOutdoor(distanceM, sec, avgHr, effort, reps, tempo)?.let { return out.put("error", it).toString() }
+        val date = TrainingPlan.epochDay(o.optString("date", "")) ?: return out.put("error", "not a date").toString()
+        if (date > today) return out.put("error", "that day has not come yet").toString()
+        if (date < TrainingPlan.epochDay(c.e.startDate)!!) return out.put("error", "that is before the plan began").toString()
+        val planned = TrainingPlan.planned(built)
+        val status = TrainingPlan.runStatus(planned, distanceM, sec)
+        a.planStore.addSession(c.person.id, TrainingPlan.Session(
+            id = java.util.UUID.randomUUID().toString().take(8),
+            planId = c.e.planId, planVersion = c.e.planVersion, planStart = c.e.startDate,
+            week = week, weekday = weekday, date = TrainingPlan.iso(date),
+            source = "outdoor_manual", status = status, planned = planned,
+            actualM = distanceM, actualSec = sec, avgHr = avgHr, repSecs = reps, tempoSec = tempo,
+            effort = effort, notes = o.optString("notes", "").trim().take(TrainingPlan.MAX_NOTES).ifBlank { null },
+            at = System.currentTimeMillis()))
+        Log.i(TAG, "plan: ${c.person.id} logged an outdoor run for week $week day ${weekday + 1} as $status")
+        return out.put("ok", true).put("status", status).toString()
     }
 
     /**
@@ -302,6 +433,7 @@ class Bridge(private val a: MainActivity) {
         return out.put("workout", Hiit.toJson(built.workout))
             .put("warmupSec", built.warmupSec)
             .put("plannedM", PlanWorkout.plannedMeters(built.workout))
+            .put("planned", TrainingPlan.json(TrainingPlan.planned(built)))
             .toString()
     }
 
@@ -318,7 +450,7 @@ class Bridge(private val a: MainActivity) {
         val o = try { JSONObject(json) } catch (_: Exception) { return out.put("error", "not readable").toString() }
         val week = o.optInt("week", 0)
         val weekday = o.optInt("weekday", -1)
-        val (plan, _, built) = planDayBuilt(week, weekday) ?: return out.put("error", "no such plan day").toString()
+        val (plan, st, built) = planDayBuilt(week, weekday) ?: return out.put("error", "no such plan day").toString()
         built ?: return out.put("error", "nothing to run on this day").toString()
         val swapped = o.optBoolean("swapped", false)
         val w = if (o.has("workout") && !o.isNull("workout")) {
@@ -332,6 +464,8 @@ class Bridge(private val a: MainActivity) {
         val run = TrainingPlan.Run(
             planPerson()!!.id, plan.id, plan.version, week, weekday,
             edited = edited, swapped = swapped, teaches = built.teaches && !edited && !swapped,
+            planStart = st.enrollment!!.startDate, planned = TrainingPlan.planned(built),
+            workout = Hiit.toJson(w),
         )
         val warm = maxOf(a.cfg.warmupMs(), if (swapped) 0L else built.warmupSec * 1000L)
         Log.i(TAG, "plan: ${run.personId} runs ${plan.id} week $week day ${weekday + 1}" +
