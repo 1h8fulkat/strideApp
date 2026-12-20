@@ -98,6 +98,7 @@ async function page(b, theme, opts) {
       routeSyncStatus: () => '{"status":"3 route(s)","count":3,"ready":true}',
       haPeople: () => '[]', hrFound: () => '[]', setWalker: n => { walker = n; },
       hiitList: () => window.__hiit || '[]',
+      planCompare: () => window.__cmp || 'null',
       // Every made-up walk but the oldest few has its summary stored, and
       // they all share the synthetic trace.
       historyTrace: () => JSON.stringify(Object.assign({ bucket: 10, samples: T }, K)),
@@ -137,7 +138,8 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
   elapsed: 1265, calories: 268, fan: 2, dmk: false, segments: 0, who: 'Alex', workout: 'run' }, o);
 
 (async () => {
-  const b = await chromium.launch();
+  // File access: the plan pages' desk stub reads the plan files beside hud.html.
+  const b = await chromium.launch({ args: ['--allow-file-access-from-files'] });
   for (const theme of ['dark', 'light']) {
     let p = await page(b, theme, { trace: true });
     const floors = await p.evaluate(() => STRIDE.zoneFloorsFor(41, 58, 0));
@@ -263,6 +265,59 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
   await shot(p, 'dark-hiit-editor');
   await p.evaluate(() => openPhase(ed.items[1].phases[0], ed.items[1]));
   await shot(p, 'dark-hiit-ramp');
+  await p.close();
+
+  // Training plans (20 Dec 2026). These pages run on hud.html's own desk stub
+  // (stride-core.js), not the bridge above: it already holds a made-up walker
+  // part way through a plan, with sessions, comparisons and a pace profile,
+  // and reads the real plan files from the assets folder.
+  const stubPage = async (theme, query) => {
+    const sp = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    await sp.addInitScript(() => { delete Element.prototype.attachShadow; });
+    sp.on('pageerror', e => console.log(theme, 'pageerror', e.message));
+    await sp.clock.setFixedTime(new Date('2026-12-17T07:15:00'));
+    await sp.goto(UI + '?' + query + (theme === 'light' ? '&theme=light' : ''));
+    await sp.waitForTimeout(1300);
+    return sp;
+  };
+  for (const theme of ['dark', 'light']) {
+    p = await stubPage(theme, 'screen=plan&plan=on');
+    await shot(p, `${theme}-plan-home`);
+    await p.evaluate(() => document.querySelector('.tphgo .tphbtn').click());
+    await shot(p, `${theme}-plan-progress`);
+    await p.close();
+  }
+  // Picking a plan: the marathon's advanced level offers two, by focus.
+  p = await stubPage('dark', 'screen=plan-pick');
+  await p.evaluate(() => document.querySelectorAll('.tpcard')[4].click());
+  await p.evaluate(() => [...document.querySelectorAll('.tpchip')].filter(c => c.textContent === 'Advanced')[0].click());
+  await p.evaluate(() => document.querySelector('.tpplan').click());
+  await shot(p, 'dark-plan-pick');
+  await p.close();
+  // Today's day, as the plan writes it.
+  p = await stubPage('dark', 'screen=plan&plan=on');
+  await p.evaluate(() => document.querySelector('.tpday.on').click());
+  await shot(p, 'dark-plan-day');
+  await p.close();
+  // A plan day's summary: "vs last" takes the Splits panel's place. On the
+  // bridge above, for its heart trace; the comparison is PlanMetrics'
+  // shape, for a hill day (5% reps) against the one a week before.
+  p = await page(b, 'dark', { trace: true });
+  await p.evaluate(rt => { window.__cmp = JSON.stringify({ key: 'interval:400m@5%', type: 'interval',
+      then: { date: '2026-12-05', source: 'treadmill', daysAgo: 7 },
+      rows: [{ k: 'pace', label: 'Rep pace', now: 11.6, then: 11.3 },
+             { k: 'spread', label: 'Slowest rep less fastest', now: 5, then: 8 },
+             { k: 'hr', label: 'Heart rate on the reps', now: 169, then: 172 },
+             { k: 'recovery', label: 'Drop in the first minute of rest', now: 28, then: 26 }],
+      reps: { now: [126, 124, 125, 123, 127, 124], then: [129, 127, 131, 125, 128, 126] } });
+    window.render({ mode: 'welcome' });
+    window.render({ mode: 'summary', units: 'km', workout: 'run', who: 'Alex', elapsed: 2280, distance: 4710, calories: 362,
+      avgPulse: 150, run: rt, planDay: true, hiit: true,
+      summaryLine: 'Six hills, and the last two were your quickest.', achievements: [] }); },
+    { elapsed: 1800, distance: 4210, calories: 318, climbM: 60, avgSpeed: 8.4, maxSpeed: 11.6, avgIncline: 2.4, maxIncline: 5.0,
+      avgPulse: 150, maxPulse: 174, zoneSecs: [0, 150, 280, 560, 640, 170], vo2max: 0 });
+  await p.waitForTimeout(1200);
+  await shot(p, 'dark-summary-compare');
   await p.close();
 
   // The 1280 layout scaled up to fill a 1920 x 1080 panel.

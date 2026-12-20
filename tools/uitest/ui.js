@@ -1990,6 +1990,14 @@ JSDOM.fromFile(path, {
                /Rep by rep/.test(full) && /Rep 21:56/.test(full) && !/Rep by rep/.test(mini) && cls === 'up,down'
           ? $('pcTitle').textContent : '!' + $('pcTitle').textContent + ' ' + cls + ' ' + full;
       });
+      // Hill days (owner, 20 Dec 2026: 5%) carry their grade in the key and say so.
+      check('a hill day is titled as hill reps', () => {
+        cmpAns = () => JSON.stringify({ key: 'interval:400m@5%', type: 'interval', then: { date: '2026-12-13', source: 'treadmill', daysAgo: 1 },
+          rows: [{ k: 'spread', label: 'Slowest rep less fastest', now: 5, then: 8 }], reps: { now: [], then: [] } });
+        w.render({ mode:'welcome' });
+        w.render(Object.assign(sum(run), { planDay: true }));
+        return $('pcTitle').textContent === 'Vs last 400 m hill reps' ? $('pcTitle').textContent : '!' + $('pcTitle').textContent;
+      });
       cmpAns = () => 'null';
       w.Stride = real;
     }

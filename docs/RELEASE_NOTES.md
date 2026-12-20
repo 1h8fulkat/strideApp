@@ -89,6 +89,48 @@ ours. Thank you, Scott.
 - Splits and Recovery are only kept for workouts recorded from this version
   on. Older workouts open without those two panels.
 
+## Training plans
+
+- **21 plans, per person.** 5K, 10K and 15K / 10 mi at three levels; half
+  marathon and marathon at three levels, some with two plans told apart by
+  focus (Endurance or Speed). 8 to 18 weeks. PLAN is next to HISTORY.
+  Guests don't get plans.
+- **Start on a Monday, or count back from a race date.** The console's clock
+  must be set.
+- **Paces from a race.** Enter a recent race distance and time and the plan
+  works out easy, fast, tempo, interval, recovery and walking paces. Tap a
+  pace on the plan's week to change it.
+- **Treadmill days run as workouts** on the HIIT engine, with the console's
+  warm-up before and its cool-down after. The belt is set to each phase's
+  pace, within the treadmill's own limits, and pressing SPEED holds your own
+  speed until the next phase. Easy, long, test and race days teach your
+  heart-rate model; intervals, tempo and fast runs don't.
+- **Hill reps climb at 5%** and the jog between them is flat.
+- **Every day has a standing:** done, partly done (less than 90% of it),
+  missed, moved or still to come. Rest days count as done. Strength and
+  cross-training days are ticked off with an optional note.
+- **Log an outdoor run** against a plan day with whatever you measured. A
+  blank field stays blank; it never counts as zero.
+- **Move a day** to another date, no earlier than today.
+- **vs last.** On a plan day the summary compares the run with your last of
+  the same kind. Runs on a different incline from the plan, and runs where
+  you ran one of your own workouts instead, are left out.
+- **Progress** shows the weeks done and a graph for each kind of run, with
+  tests and races marked. Outdoor runs can be shown or hidden.
+- **New paces after a test.** After a full test or race the plan offers new
+  paces. Nothing changes unless you take them.
+- **The end-of-plan report** sums up the plan when its last week is over.
+- **Home Assistant** gets each person's plan, week, today's workout, the
+  week's progress, the next key workout, the last test or race and the easy
+  run trend, if that person publishes to Home Assistant. The coach knows
+  the plan too, and says how long ago anything it compares with was.
+
+## HIIT: distance phases
+
+- **A phase can end at a distance** as well as after a time. Turn DISTANCE
+  on in the phase sheet and enter it in your units. It ends when the
+  treadmill's own distance reaches it. The HUD counts the metres left.
+
 ## Fixes
 
 - **The cool-down no longer leaks into the Heart graph.** The graph is drawn

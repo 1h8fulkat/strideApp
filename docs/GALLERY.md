@@ -55,6 +55,38 @@ the list.
 
 ![A past workout, Light](screenshots/light-history-run.png)
 
+### Training plans
+PLAN, beside HISTORY, opens the walker's training plan. With none yet, it
+starts on the distances: 5K, 10K, 15K / 10 mi, half marathon and marathon,
+each with the number of plans it holds. Pick a level; where a level has two
+plans, they are told apart by focus (Endurance or Speed). Each card gives the
+weeks, the most runs in a week, the longest run, and what the plan is like.
+Then a start date (the next Monday) or a race date, and paces from a recent
+race time.
+
+![Picking a plan, Dark](screenshots/dark-plan-pick.png)
+
+The plan's week: every day with what it asks and how it went, today ringed,
+‹ › for other weeks, and the paces the treadmill days run at. Tap a pace to
+change them. PROGRESS shows the weeks done and how each kind of run is
+going; after a test or race, the plan offers new paces and keeps the old
+ones unless you take them.
+
+![A plan's week, Dark](screenshots/dark-plan-home.png)
+
+![A plan's week, Light](screenshots/light-plan-home.png)
+
+![Progress, Dark](screenshots/dark-plan-progress.png)
+
+![Progress, Light](screenshots/light-plan-progress.png)
+
+Tap a day to see it in full. START runs it on the treadmill with the
+console's warm-up and cool-down; EDIT opens it in the HIIT editor first; MY
+WORKOUTS runs one of your own in its place; LOG OUTDOOR records a run done
+outside; MOVE puts it on another day.
+
+![A plan day, Dark](screenshots/dark-plan-day.png)
+
 ### Which route?
 Routes come from a folder on Home Assistant. Each card shows the length, the
 climb and the elevation profile. The loop button turns a route into a there
@@ -162,6 +194,15 @@ cool-down ran for at least a minute with a heart-rate strap on.
 ![Recovery, Dark](screenshots/dark-summary-recovery.png)
 
 ![Recovery, Light](screenshots/light-summary-recovery.png)
+
+### A plan day
+On a day from a training plan, the Splits panel gives way to **vs last**: this
+run against the last one of the same kind, figure by figure, with what got
+better in green. Intervals are compared rep for rep, tempo runs by the tempo
+part, easy runs by metres per heartbeat, and hill reps only with hill reps.
+Splits are still in the full-screen tabs.
+
+![A plan day's summary, Dark](screenshots/dark-summary-compare.png)
 
 ---
 

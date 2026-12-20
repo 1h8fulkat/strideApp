@@ -88,6 +88,21 @@ before this feature can't be opened. Guests are not recorded.
 |---|---|
 | ![History, Dark](docs/screenshots/dark-history.png) | ![A past workout's Heart view, Dark](docs/screenshots/dark-history-run-heart.png) |
 
+**Training plans.** 21 plans from a first 5k to an advanced marathon, 8 to
+18 weeks long, per person. Pick a distance, a level and a start or race date,
+then set your paces from a recent race time. Each treadmill day runs as a
+workout with the console's warm-up and cool-down: easy and long runs,
+intervals by the metre, tempo runs, hill reps at 5%, tests and races. Rest,
+strength and cross-training days are ticked off by hand, and outdoor runs
+can be logged with whatever you measured. The plan keeps the week's
+progress, compares each run with your last of the same kind, offers new
+paces after a test, and sends the plan to Home Assistant and the coach.
+Guests don't get plans.
+
+| | |
+|---|---|
+| ![A plan's week, Dark](docs/screenshots/dark-plan-home.png) | ![A plan day's summary, Dark](docs/screenshots/dark-summary-compare.png) |
+
 **A stop that stops.** If the belt keeps moving after the console has told it
 to stop, the console works through different stop commands and puts a
 full-screen **Belt still moving** alarm up, telling you to press the red
