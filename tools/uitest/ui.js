@@ -2073,6 +2073,14 @@ JSDOM.fromFile(path, {
     /* The view not showing is parked 1280px aside. Unclipped, it made the page
        two screens wide, and on the console a swipe dragged the whole page
        (16 Dec 2026). jsdom has no layout, so check the rule itself. */
+    /* Chromium 51 does not stretch an absolutely placed <button> sideways
+       from left/right: the panel's tap button came out 0 px wide on the
+       console (20 Dec 2026) and a tap opened nothing. jsdom has no layout,
+       so check that the rule states its size. */
+    check('the panel tap button states its own width and height', () => {
+      const css = w.document.documentElement.innerHTML;
+      return /button\.sumtap\{[^}]*width:100%;height:100%/.test(css) ? 'sized' : '!left to stretching';
+    });
     check('both summaries clip their parked view and keep sideways drags', () => {
       const css = w.document.documentElement.innerHTML;
       return /#screenSummary, \.histrun\{overflow:hidden;touch-action:pan-y\}/.test(css) ? 'clipped' : '!no rule';

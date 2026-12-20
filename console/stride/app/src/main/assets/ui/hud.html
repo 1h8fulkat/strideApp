@@ -714,7 +714,11 @@ button.sumdone{position:absolute;right:0;top:8px;width:200px;height:68px;max-wid
 .sumpan.on{display:block}
 .sumpan.ps{padding:20px 8px 8px}
 .sumpan.ps .pnh{padding:0 12px}
-button.sumtap{position:absolute;top:0;right:0;bottom:0;left:0;z-index:2;width:auto;height:auto;max-width:none;margin:0;padding:0;
+/* width and height stated, not left to top/right/bottom/left: Chromium 51
+   does not stretch an absolutely placed <button> sideways, and on the console
+   this one came out 0 px wide, so a tap on the panel opened nothing (owner,
+   20 Dec 2026). Newer Chromium stretches it, which is why no render showed it. */
+button.sumtap{position:absolute;top:0;left:0;z-index:2;width:100%;height:100%;max-width:none;margin:0;padding:0;
   border:0;border-radius:0;background:transparent;box-shadow:none;transition:none}
 button.sumtap:active{transform:none;background:transparent}
 button.sumtap.down{transform:none;background:rgba(var(--accent-rgb),.07)}
