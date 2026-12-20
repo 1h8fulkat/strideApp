@@ -73,14 +73,15 @@ remembered between walks. [SAFETY.md](SAFETY.md) has the exact rules.
 eases the belt to the cool-down pace and runs the cool-down to zero; routes
 and guided walks end through it too. The summary leaves the cool-down out.
 
-**After the walk.** A summary of time, distance, calories, speed, incline,
-average heart rate and climb, and a Heart view with the pulse and speed over
-the walk, time in each zone, and a VO2 max estimate from that run.
+**After the walk.** One screen with time, distance, calories, climb, speed,
+pace and heart rate, plus panels for the Heart graph (pulse, speed and incline
+over the walk, time in each zone, a VO2 max estimate), the splits and the
+recovery after the cool-down. Tap a panel to open it full screen.
 
 **History.** Each person's workouts stay on the console: distance per week and
 VO2 max over the last twelve weeks, and every workout listed with its time,
-distance, pulse and VO2. Tap a workout to open its summary again, with both
-views, its heart-rate graph, and what it beat at the time. Workouts recorded
+distance, pulse and VO2. Tap a workout to open its summary again, with its
+panels, its heart-rate graph, and what it beat at the time. Workouts recorded
 before this feature can't be opened. Guests are not recorded.
 
 | | |

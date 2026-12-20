@@ -3543,6 +3543,25 @@ class MainActivity : Activity() {
         lifeLog("new intent ${intent?.action} ${intent?.categories ?: ""}")
     }
 
+    /**
+     * The back key asks the page first (summary v3, 20 Dec 2026): with a
+     * summary view open full screen, back closes that view and leaves the
+     * summary under it. Only when the page has nothing of its own to close
+     * does back do what it always did. The answer comes back asynchronously,
+     * on this thread, as the JSON text "true" or "false".
+     */
+    @Deprecated("Activity.onBackPressed is deprecated from API 33; the console is API 24")
+    override fun onBackPressed() {
+        if (duplicate || !::web.isInitialized) {
+            @Suppress("DEPRECATION") super.onBackPressed()
+            return
+        }
+        web.evaluateJavascript("!!(window.strideBack && window.strideBack())") { handled ->
+            @Suppress("DEPRECATION")
+            if (handled != "true" && !isFinishing) super.onBackPressed()
+        }
+    }
+
     override fun onStop() {
         lifeLog("stop")
         super.onStop()

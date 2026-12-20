@@ -49,8 +49,8 @@ ours. Thank you, Scott.
 
 - **Open a past workout.** Tap a workout in History to see its summary
   again: the figures, the coach's line, what it beat, and the Heart view
-  with its pulse and pace, time in each zone and VO2 max. It changes view
-  every 10 seconds and swipes, like the summary at the end of a workout.
+  with its pulse and pace, time in each zone and VO2 max. It is the same
+  screen as the summary at the end of a workout, with BACK in place of DONE.
   The zones are the ones the workout was walked in, even if yours have
   changed since. Workouts recorded before this version don't keep enough
   to show, so they stay in the list without the › and don't open.
@@ -59,25 +59,35 @@ ours. Thank you, Scott.
 
 ## The summary
 
+- **One screen.** The summary no longer changes page by itself. The header,
+  the figures, the Heart graph, the splits and the recovery curve are all on
+  one screen. Tap Heart, Splits or Recovery to open it full screen. Switch
+  views there with the tabs or a sideways swipe. To close, tap ‹ SUMMARY,
+  swipe down or press back. DONE is now at the top right.
+- **Units follow your setting everywhere.** Climb is in metres or feet, and
+  distance in km or miles, like every other figure. Before, climb was always
+  in feet and a metric distance was in metres.
+- With two or three achievements, the summary shows the first and a **+N**
+  pill. Tap the pill to see the rest.
+- If a workout has no heart rate, the Heart rate figure and the Heart panel
+  are left out and the rest of the screen closes up. The Incline figure is
+  gone; incline is still shaded on the Heart graph.
 - **Avg and max side by side.** The figures pair speed, pace (per mile or
   per km, following the units setting), heart rate and incline with their
   maximum. "Best" pace is this workout's fastest: the pace at its top speed.
-- **Splits.** A new page lists each mile or km with its time, distance,
+- **Splits.** A new panel lists each mile or km with its time, distance,
   pace, average speed, average heart rate and climb, then the part left
   over. A 5k in miles is three miles and 0.11. The fastest whole split is
   highlighted. Pauses don't count against a split.
-- **Recovery.** A new page shows your pulse through the cool-down, coloured
+- **Recovery.** A new panel shows your pulse through the cool-down, coloured
   by heart-rate zone, with where it was when the run ended and how far it
   had fallen after one and two minutes. It needs a minute of cool-down with
   a strap on.
 - **Incline on the Heart graph,** as a faint shaded area under the pulse and
   speed lines. A legend under the graph names the heart-rate line, the speed
   line and the incline.
-- The summary now rotates through every page the workout has (Figures,
-  Heart, Splits, Recovery). Swipe left for the next page, right for the
-  previous one.
 - Splits and Recovery are only kept for workouts recorded from this version
-  on. Older workouts open with Figures and Heart, as before.
+  on. Older workouts open without those two panels.
 
 ## Fixes
 
@@ -85,7 +95,7 @@ ours. Thank you, Scott.
   from 10-second averages, and the last one could include the first seconds
   of the cool-down, so the speed line dropped at the very end. The graph now
   stops at the instant the cool-down begins. Warm-up and cool-down count
-  toward no workout figure. The one exception is the new Recovery page.
+  toward no workout figure. The one exception is the new Recovery panel.
 - The Heart view's speed unit no longer runs into the last minute label.
 - **A walk started from the results screen now starts the belt.** The
   treadmill refuses to start from its own results screen, so STRIDE now

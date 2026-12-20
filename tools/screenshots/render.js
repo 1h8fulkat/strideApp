@@ -151,11 +151,10 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
     // History, from the stub's made-up walks (stride-core stub().history).
     await p.evaluate(() => openHistory());
     await shot(p, `${theme}-history`);
-    // A past walk opened from it: its figures, then its heart view.
+    // A past walk opened from it: its summary, then its heart full screen.
     await p.evaluate(() => openRun(historyWalks()[0]));
     await shot(p, `${theme}-history-run`);
-    await p.evaluate(() => histRun.go(1));
-    await p.waitForTimeout(900);
+    await p.evaluate(() => histRun.open(1));
     await shot(p, `${theme}-history-run-heart`);
     await p.evaluate(() => closeHistory());
     await p.evaluate(() => $('pickRoutes').click());
@@ -205,7 +204,7 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
       dmk: false, pulse: 158, ...zf(4) });
     await shot(p, `${theme}-hiit`);
 
-    // Summary: figures, then the heart view.
+    // Summary: the single screen, then each panel full screen.
     const runTot = { elapsed: 1800, distance: 4630, calories: 352, climbM: 24, avgSpeed: 9.3, maxSpeed: 10.0,
       avgIncline: 1.0, maxIncline: 2.0, avgPulse: 147, maxPulse: 161, zoneSecs: [0, 180, 260, 690, 640, 30], vo2max: 46.2 };
     await p.evaluate(rt => { window.render({ mode: 'welcome' }); window.render({ mode: 'summary', units: 'km', workout: 'run',
@@ -213,8 +212,7 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
       summaryLine: 'Steady all the way through the last kilometre.',
       achievements: ['Furthest you have gone', 'Fastest average pace', '3 workouts this week'] }); }, runTot);
     await shot(p, `${theme}-summary`);
-    await p.evaluate(rt => { sumGo(1); }, runTot);
-    await p.waitForTimeout(900);
+    await p.evaluate(() => { sumOpen(1); });
     await shot(p, `${theme}-summary-heart`);
     await p.evaluate(() => { sumGo(1); });
     await p.waitForTimeout(900);

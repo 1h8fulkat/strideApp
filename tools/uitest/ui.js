@@ -505,15 +505,16 @@ JSDOM.fromFile(path, {
                elapsed:1830, distance:5021, calories:342, avgSpeed:6.2,
                maxSpeed:7.4, avgIncline:1.6, maxIncline:3.0,
                summaryLine:'That last drag was the one.' });
-    const got = ['sumTime','sumDist','sumCal','sumAvg','sumMax','sumInc']
+    const got = ['sumTime','sumDist','sumCal','sumAvg','sumMax']
       .map(id => id + '=' + w.document.getElementById(id).textContent);
     const zero = got.filter(t => /=(0|0\.0|0:00|-0\.0)$/.test(t));
     return zero.length ? '!left at zero: ' + zero.join(' ') : got.join(' ');
   });
   /* The cool-down is not part of the run (owner, 4 Dec 2026). Kotlin freezes
      `run` when the cool-down begins and keeps the top-level figures counting
-     through it; the summary must read the frozen ones, Avg HR included, and
-     climb in feet whatever the units. */
+     through it; the summary must read the frozen ones, Avg HR included.
+     Climb and distance follow the units setting (summary v3, 20 Dec 2026):
+     metres and kilometres here. */
   check('the summary reports the run without its cool-down', () => {
     w.render({ mode:'summary', units:'km', workout:'workout', who:'Sam',
                elapsed:2130, distance:5356, calories:372, avgSpeed:9.1,
@@ -522,8 +523,10 @@ JSDOM.fromFile(path, {
                      avgSpeed:9.9, maxSpeed:11.3, avgIncline:1.6, maxIncline:3.0,
                      avgPulse:158, maxPulse:172, zoneSecs:[] } });
     const t = id => w.document.getElementById(id).textContent;
-    const got = 'time=' + t('sumTime') + ' hr=' + t('sumHr') + ' climb=' + t('sumClimb');
-    return t('sumTime') === '30:30' && t('sumHr') === '158' && t('sumClimb') === '112'
+    const got = 'time=' + t('sumTime') + ' hr=' + t('sumHr') + ' climb=' + t('sumClimb') + t('sumClimbUnit') +
+                ' dist=' + t('sumDist') + t('sumDistanceUnit');
+    return t('sumTime') === '30:30' && t('sumHr') === '158' && t('sumClimb') === '34' &&
+           t('sumClimbUnit') === 'm' && t('sumDist') === '5.02' && t('sumDistanceUnit') === 'km'
       ? got : '!' + got;
   });
   check('a summary frame without `run` still draws the top-level figures', () => {
@@ -536,22 +539,30 @@ JSDOM.fromFile(path, {
   });
   /* What this walk beat, from History.record: up to three pills under the
      coach's line, and nothing at all when there is nothing. */
-  check('the summary shows what the walk beat, three at most', () => {
+  check('the summary shows what the walk beat, three at most, the first in view', () => {
     w.render({ mode:'summary', units:'km', workout:'workout', who:'Sam',
                elapsed:1830, distance:5021, calories:342, avgSpeed:6.2,
                achievements:['Furthest you have gone', 'Longest time on the belt',
                              '3 workouts this week', 'a fourth that must not show'] });
     const el = w.document.getElementById('sumWins');
     const pills = [...el.querySelectorAll('span')].map(s => s.textContent);
-    return el.classList.contains('on') && pills.length === 3 &&
-           pills[0] === 'Furthest you have gone'
-      ? pills.join(' | ') : '!shown=' + el.classList.contains('on') + ' ' + pills.join(' | ');
+    const hidden = el.querySelectorAll('span.x').length, more = w.document.getElementById('sumMore');
+    return el.classList.contains('on') && pills.length === 3 && hidden === 2 &&
+           pills[0] === 'Furthest you have gone' && more.classList.contains('on') && more.textContent === '+2' &&
+           more.getAttribute('aria-label') === 'Show 2 more achievements'
+      ? pills.join(' | ') + ', ' + more.textContent : '!shown=' + el.classList.contains('on') + ' ' + pills.join(' | ') + ' ' + hidden;
+  });
+  check('tapping +N shows the rest in place, and the +N goes', () => {
+    const el = w.document.getElementById('sumWins'), more = w.document.getElementById('sumMore');
+    more.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    return el.querySelectorAll('span.x').length === 0 && !more.classList.contains('on') ? 'all three' : '!';
   });
   check('and no row at all when it beat nothing', () => {
     w.render({ mode:'summary', units:'km', workout:'workout', who:'',
                elapsed:600, distance:900, calories:50, avgSpeed:5.4, achievements:[] });
     const el = w.document.getElementById('sumWins');
-    return !el.classList.contains('on') && el.children.length === 0
+    return !el.classList.contains('on') && el.children.length === 0 &&
+           !w.document.getElementById('sumMore').classList.contains('on')
       ? 'hidden, empty' : '!still shown with ' + el.children.length;
   });
   check('a loop\'s climb is its ascent, not its net rise', () => {
@@ -1634,11 +1645,12 @@ JSDOM.fromFile(path, {
     w.Stride = real;
   }
 
-  /* ---- the summary's heart view (phase 5, 11 Dec 2026) --------------------
-     The summary is two views in a carousel: the figures, and the heart — the
-     run's pulse with the pace over it, its time in each zone with "below zone
-     1" listed, and the run's own VO2 max. All of it leaves the cool-down out.
-     A bridge with zones and a trace that runs on into a cool-down stands in. */
+  /* ---- the summary's heart view (phase 5, 11 Dec 2026; v3, 20 Dec 2026) --
+     One screen: the figures and a Heart panel — the run's pulse with the
+     pace over it and its time in each zone — which opens full screen with
+     "below zone 1" listed and the run's own VO2 max. All of it leaves the
+     cool-down out. A bridge with zones and a trace that runs on into a
+     cool-down stands in. */
   {
     const real = w.Stride;
     const $ = id => w.document.getElementById(id);
@@ -1659,9 +1671,17 @@ JSDOM.fromFile(path, {
                            elapsed:2100, distance:5400, calories:372, avgPulse:150, run: run2 });
     w.render({ mode:'welcome' });
     w.render(sum(run));
-    check('a run with a pulse gets the carousel, opening on the figures', () =>
-      $('sumDots').classList.contains('on') && $('sumPageMain').style.visibility === 'visible' &&
-      $('sumPageHeart').style.visibility === 'hidden' ? 'dots on, figures first' : '!');
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    const box = el => [el.style.left, el.style.top, el.style.width, el.style.height].join(' ');
+    check('a run with a pulse gets the heart panel, with nothing full screen', () =>
+      $('sumPanHeart').classList.contains('on') && !$('sumFull').classList.contains('on') &&
+      w.eval('sumLive.idx') === 0 && !$('sumTiles').classList.contains('alone') &&
+      !$('sumHrTile').classList.contains('off') ? 'panel ' + box($('sumPanHeart')) : '!' + box($('sumPanHeart')));
+    check('heart alone has the whole width', () =>
+      box($('sumPanHeart')) === '32px 248px 1216px 532px' ? box($('sumPanHeart')) : '!' + box($('sumPanHeart')));
+    check('the summary has no timer and no dots', () =>
+      !$('sumDots') && w.eval('sumLive.timer') === 0 && !/SUM_ROTATE_MS/.test(w.document.documentElement.innerHTML)
+        ? 'still' : '!');
     const h = w.renderHeart(run);
     check('the graph ends where the cool-down began', () =>
       h.graph && h.graph.span === 1800 && h.graph.pace.drawn > 0 && h.graph.pace.hi < 12
@@ -1680,21 +1700,44 @@ JSDOM.fromFile(path, {
         ? $('hvVo2').textContent + ' (' + $('hvVo2Note').textContent + ')' : '!' + $('hvVo2').textContent);
     check('bpm at each zone floor and speed in the console unit', () => {
       const labs = Array.prototype.map.call($('hvLabels').children, d => d.className + ':' + d.textContent);
-      return labs.indexOf('lab bpm:156') >= 0 && labs.indexOf('lab kph unit:km/h') >= 0 &&
-             labs.indexOf('lab t:0') >= 0 && labs.indexOf('lab t:30 min') >= 0 ? labs.length + ' labels' : '!' + labs.join(' ');
+      const unit = $('sumPageHeart').querySelector('[data-p="uKph"]').textContent;
+      return labs.indexOf('lab bpm:156') >= 0 && unit === 'km/h' &&
+             labs.indexOf('lab t:0') >= 0 && labs.indexOf('lab t:30 min') >= 0 ? labs.length + ' labels' : '!' + labs.join(' ') + ' ' + unit;
     });
-    w.sumGo(-1);
-    check('the next view slides in, and the dots follow', () =>
+    /* The labels follow the canvas, at either size: no fixed left:1098px or
+       top:296px. Full view: canvas at 56, 1034×290. Panel, at the whole
+       width: 1216 − 40 − 36 − 32 = 1108 × 320, at 36. */
+    const labAt = (scope, cls) => Array.prototype.filter.call(scope.querySelectorAll('.lab'), d => d.className === 'lab ' + cls);
+    check('the chart labels sit on the plot at both sizes', () => {
+      const pan = $('sumPanHeart'), cv = pan.querySelector('canvas');
+      const fk = labAt($('sumPageHeart'), 'kph')[0], pk = labAt(pan, 'kph')[0];
+      const ft = labAt($('sumPageHeart'), 't')[0], pt = labAt(pan, 't')[0];
+      const got = [cv.width, cv.height, fk.style.left, pk.style.left, ft.style.top, pt.style.top].join(' ');
+      return got === '1108 320 1096px 1150px 296px 326px' ? got : '!' + got;
+    });
+    check('the speed line is dashed in the key, the zone bar labelled inside', () => {
+      const bar = $('sumPanHeart').querySelector('[data-p="hvBar"]');
+      const segs = Array.prototype.map.call(bar.children, i => i.textContent);
+      return $('sumPanHeart').querySelector('.hvkey i.dash') && segs.indexOf('Z4 70%') >= 0 && segs.length === 4
+        ? segs.join(' | ') : '!' + segs.join(' | ');
+    });
+    check('the panel names its VO2 max', () =>
+      $('pvVo2').textContent === 'VO2 max≈ 48ml/kg/min' ? $('pvVo2').textContent : '!' + $('pvVo2').textContent);
+    click($('sumPanHeart').querySelector('.sumtap'));
+    check('tapping the heart panel opens it full screen', () =>
+      $('sumFull').classList.contains('on') && w.eval('sumLive.idx') === 1 &&
       $('sumPageHeart').style.visibility === 'visible' &&
-      $('sumPageHeart').style.transform === 'translateX(0px)' &&
-      $('sumPageMain').style.transform === 'translateX(1280px)' &&
-      $('sumDots').children[1].classList.contains('on') ? 'heart in from the left' : '!' + $('sumPageMain').style.transform);
-    w.sumGo(1);
-    check('and back again the other way', () =>
-      $('sumPageMain').style.transform === 'translateX(0px)' &&
-      $('sumPageHeart').style.transform === 'translateX(-1280px)' ? 'figures in from the right' : '!');
-    check('DONE is outside the carousel', () =>
-      !$('btnDone').closest('.sumpage') ? 'fixed' : '!inside a page');
+      $('sumFull').querySelector('.sftabs button.on').textContent === 'Heart' &&
+      $('sumFull').querySelectorAll('.sftabs button[style*="none"]').length === 2
+        ? 'heart, one tab' : '!' + w.eval('sumLive.idx'));
+    check('Android back closes the layer, not the summary', () =>
+      w.strideBack() === true && !$('sumFull').classList.contains('on') &&
+      $('screenSummary').classList.contains('on') && w.strideBack() === false ? 'layer closed, summary kept' : '!');
+    w.sumOpen(1);
+    click($('sumFull').querySelector('.sfback'));
+    check('‹ SUMMARY closes it too', () => !$('sumFull').classList.contains('on') ? 'closed' : '!');
+    check('DONE is in the header, outside the layer', () =>
+      !$('btnDone').closest('.sumfull') && $('btnDone').closest('.sumhdr') ? 'top right' : '!');
     const noVo2 = Object.assign({}, run, { vo2max: 0 });
     w.renderHeart(noVo2);
     check('no estimate says what it needs', () =>
@@ -1707,9 +1750,10 @@ JSDOM.fromFile(path, {
     resting = 60;
     w.render({ mode:'welcome' });
     w.render(sum(Object.assign({}, run, { avgPulse: 0, maxPulse: 0, zoneSecs: [], vo2max: 0 })));
-    w.sumGo(-1);
-    check('no pulse, no carousel: the figures stand alone', () =>
-      !$('sumDots').classList.contains('on') && $('sumPageHeart').style.visibility === 'hidden'
+    w.sumOpen(1);
+    check('no pulse, no panels: the figures alone, in the middle, no heart-rate tile', () =>
+      !$('sumPanHeart').classList.contains('on') && !$('sumFull').classList.contains('on') &&
+      $('sumTiles').classList.contains('alone') && $('sumHrTile').classList.contains('off')
         ? 'figures only' : '!');
     check('zone rows leave out zone 0 without the option', () => {
       const a = w.STRIDE.zoneRows([95, 0, 120, 300, 1225, 0]);
@@ -1737,21 +1781,24 @@ JSDOM.fromFile(path, {
       w.render({ mode:'welcome' });
       w.render(Object.assign(sum(mi), { units: 'mi' }));
       const h2 = w.renderHeart(mi);
-      check('paired cards: max, best pace and max HR under the averages', () => {
+      check('paired tiles: max, best pace and max HR under the averages; miles and feet', () => {
         const t = id => $(id).textContent;
         return t('sumPace') === '9:39' && t('sumPaceUnit') === '/mi' && t('sumPaceBest') === '8:47' &&
-               t('sumHrMax') === '168' && t('sumIncMax') === '4.0'
+               t('sumHrMax') === '168' && !$('sumInc') && t('sumDist') === '3.11' && t('sumDistanceUnit') === 'mi' &&
+               t('sumClimbUnit') === 'ft'
           ? 'pace ' + t('sumPace') + ' best ' + t('sumPaceBest') : '!' + t('sumPace') + ' ' + t('sumPaceBest') + ' ' + t('sumHrMax');
       });
       check('the incline is drawn under the heart graph', () =>
         h2.graph && h2.graph.grade.drawn > 0 && h2.graph.grade.top === 4 &&
         $('hvKey').classList.contains('on') &&
-        /^Heart rate, by zoneSpeedIncline, up to 4\.0%$/.test($('hvKey').textContent)
+        /^Heart rate by zoneSpeedIncline, up to 4\.0%$/.test($('hvKey').textContent)
           ? 'grade to ' + h2.graph.grade.top + '%, key: ' + $('hvKey').textContent : '!' + $('hvKey').textContent);
-      check('four dots, splits in miles with the part mile last', () => {
+      check('all three panels, splits in miles with the part mile last', () => {
         const rows = $('spTable').querySelectorAll('tr');
         const last = rows[rows.length - 1].textContent;
         return w.eval('sumLive.avail').join() === 'true,true,true,true' && rows.length === 5 &&
+               box($('sumPanHeart')) === '32px 248px 734px 532px' && box($('sumPanSplits')) === '778px 248px 470px 314px' &&
+               box($('sumPanRecovery')) === '778px 574px 470px 206px' &&
                /^0\.120:58/.test(last) && $('spTitle').textContent === 'Splits · per mile' &&
                rows[3].className === 'best' && $('spBest').textContent === '8:24'
           ? rows.length - 1 + ' splits, fastest ' + $('spBest').textContent : '!' + rows.length + ' ' + last + ' ' + rows[3].className;
@@ -1760,6 +1807,14 @@ JSDOM.fromFile(path, {
         const rows = $('spTable').querySelectorAll('tr');
         return /Climb$/.test(rows[0].textContent) && /40ft$/.test(rows[1].textContent) && /0ft$/.test(rows[4].textContent)
           ? 'mile 1 climbed 40 ft' : '!' + rows[1].textContent;
+      });
+      check('the splits panel: no distance column, fastest row tinted, part row dimmed', () => {
+        const rows = $('psTable').querySelectorAll('tr');
+        const head = Array.prototype.map.call(rows[0].children, c => c.textContent).join(' ');
+        return head === 'mi Time Pace mph HR Climb' && rows.length === 5 && rows[3].className === 'best' &&
+               rows[4].className === 'part' && /^0\.120:58/.test(rows[4].textContent) &&
+               $('psBest').textContent === '8:24' && $('psBestU').textContent === '/mi' && !$('psTable').classList.contains('tall')
+          ? head : '!' + head + ' ' + rows.length;
       });
       check('the recovery line is coloured by zone, with the zone floors labelled', () => {
         const labs = Array.prototype.map.call($('rcLabels').children, d => d.className + ':' + d.textContent);
@@ -1771,25 +1826,79 @@ JSDOM.fromFile(path, {
           ? t('rcStart') + ' → ' + t('rc1') + ' (' + t('rc1d') + ') → ' + t('rc2') + ' (' + t('rc2d') + ')'
           : '!' + t('rcStart') + ' ' + t('rc1') + ' ' + t('rc1d') + ' ' + t('rc2');
       });
-      w.sumGo(-1); w.sumGo(-1);
-      check('the rotation walks figures, heart, splits in order', () =>
-        w.eval('sumLive.idx') === 2 && $('sumPageSplits').style.transform === 'translateX(0px)'
+      check('the recovery panel has the drops only, in the good colour', () =>
+        $('pr1').textContent === '−29' && $('pr2').textContent === '−41' &&
+        !$('pr2w').classList.contains('off') && $('pr1').className === 'good'
+          ? '1 min ' + $('pr1').textContent + ', 2 min ' + $('pr2').textContent : '!' + $('pr1').textContent + ' ' + $('pr2').textContent);
+      click($('sumPanSplits').querySelector('.sumtap'));
+      check('tapping splits opens splits, with all three tabs', () =>
+        w.eval('sumLive.idx') === 2 && $('sumPageSplits').style.visibility === 'visible' &&
+        $('sumFull').querySelectorAll('.sftabs button[style*="none"]').length === 0
           ? 'on splits' : '!' + w.eval('sumLive.idx'));
-      w.sumGo(-1); w.sumGo(-1);
-      check('and wraps from recovery to the figures', () =>
-        w.eval('sumLive.idx') === 0 ? 'back on figures' : '!' + w.eval('sumLive.idx'));
+      w.sumGo(1);
+      check('a sideways swipe slides the next view in', () =>
+        w.eval('sumLive.idx') === 3 && $('sumPageRecovery').style.transform === 'translateX(0px)' &&
+        $('sumPageSplits').style.transform === 'translateX(-1280px)' &&
+        $('sumFull').querySelector('.sftabs button.on').textContent === 'Recovery'
+          ? 'recovery in from the right' : '!' + w.eval('sumLive.idx'));
+      w.sumGo(1);
+      check('and stops at the last view rather than wrapping', () =>
+        w.eval('sumLive.idx') === 3 ? 'still recovery' : '!' + w.eval('sumLive.idx'));
+      click($('sumFull').querySelector('.sftabs button[data-tab="1"]'));
+      check('a tab switches view without closing', () =>
+        w.eval('sumLive.idx') === 1 && $('sumFull').classList.contains('on') && $('sumPageHeart').style.visibility === 'visible'
+          ? 'heart' : '!' + w.eval('sumLive.idx'));
+      /* A downward swipe closes; one that starts in the splits table is the
+         table's scroll. jsdom has no touch events with coordinates worth the
+         name, so the mouse stands in, as it does on a desktop browser. */
+      const drag = (el, x0, y0, x1, y1) => {
+        el.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, clientX: x0, clientY: y0 }));
+        el.dispatchEvent(new w.MouseEvent('mouseup', { bubbles: true, clientX: x1, clientY: y1 }));
+      };
+      w.sumOpen(2);
+      drag($('spTable'), 600, 300, 610, 500);
+      check('a drag down inside the splits table does not close the layer', () =>
+        $('sumFull').classList.contains('on') ? 'still open' : '!closed');
+      drag($('sumPageSplits').querySelector('.hvtop'), 600, 150, 610, 400);
+      check('a swipe down anywhere else does', () =>
+        !$('sumFull').classList.contains('on') && w.eval('sumLive.idx') === 0 ? 'closed' : '!open');
       kept = { splitsMi: splitsMi, splitsKm: splitsKm, recovery: rec.slice(0, 40) };
       w.render({ mode:'welcome' });
       w.render(Object.assign(sum(mi), { units: 'km' }));
-      check('under a minute of cool-down: no recovery page; km splits in km', () =>
-        w.eval('sumLive.avail').join() === 'true,true,true,false' && $('sumDots').children[3].style.display === 'none' &&
-        $('spTitle').textContent === 'Splits · per km' && $('spTable').querySelectorAll('tr').length === 3
-          ? 'three pages' : '!' + w.eval('sumLive.avail').join());
+      check('under a minute of cool-down: no recovery panel; splits take the column; km', () =>
+        w.eval('sumLive.avail').join() === 'true,true,true,false' && !$('sumPanRecovery').classList.contains('on') &&
+        box($('sumPanSplits')) === '778px 248px 470px 532px' && $('psTable').classList.contains('tall') &&
+        $('spTitle').textContent === 'Splits · per km' && $('spTable').querySelectorAll('tr').length === 3 &&
+        /0m$/.test($('psTable').querySelectorAll('tr')[1].textContent)
+          ? 'heart and splits' : '!' + w.eval('sumLive.avail').join() + ' ' + box($('sumPanSplits')));
+      const km7 = [];
+      for (let i = 1; i <= 7; i++) km7.push([i, 330 - i, 1000, 150 + i, 2]);
+      km7.push([8, 120, 380, 160, 1]);
+      kept = { splitsMi: splitsMi, splitsKm: km7, recovery: rec };
+      w.render({ mode:'welcome' });
+      w.render(Object.assign(sum(mi), { units: 'km' }));
+      check('more than five splits: four in the panel and "+N more"; every one full screen', () => {
+        const rows = $('psTable').querySelectorAll('tr'), last = rows[rows.length - 1];
+        return rows.length === 6 && last.className === 'more' && last.textContent === '+4 more · tap to see all' &&
+               $('spTable').querySelectorAll('tr').length === 9
+          ? last.textContent : '!' + rows.length + ' ' + last.textContent;
+      });
       kept = {};
       w.render({ mode:'welcome' });
       w.render(sum(run));
       check('a run with nothing kept (every run before this) has figures and heart only', () =>
-        w.eval('sumLive.avail').join() === 'true,true,false,false' ? 'two pages' : '!' + w.eval('sumLive.avail').join());
+        w.eval('sumLive.avail').join() === 'true,true,false,false' && box($('sumPanHeart')) === '32px 248px 1216px 532px' &&
+        !$('sumPanSplits').classList.contains('on') ? 'heart, full width' : '!' + w.eval('sumLive.avail').join());
+      /* A strapless run that kept splits: Splits alone, the whole area, no HR
+         column. */
+      kept = { splitsKm: [[1, 330, 1000, 0, 3], [2, 320, 1000, 0, 0]] };
+      w.render({ mode:'welcome' });
+      w.render(sum(Object.assign({}, run, { avgPulse: 0, maxPulse: 0, zoneSecs: [], vo2max: 0 })));
+      check('splits with no pulse: the whole area, no HR column', () => {
+        const head = Array.prototype.map.call($('psTable').querySelectorAll('tr')[0].children, c => c.textContent).join(' ');
+        return box($('sumPanSplits')) === '32px 248px 1216px 532px' && head === 'km Time Pace km/h Climb' &&
+               $('sumHrTile').classList.contains('off') ? head : '!' + box($('sumPanSplits')) + ' ' + head;
+      });
       w.Stride = real;
     }
     w.render({ mode:'welcome' });
@@ -1920,21 +2029,24 @@ JSDOM.fromFile(path, {
     check('a walk with nothing stored does not open', () =>
       !run.classList.contains('on') && traced.length === 0 ? 'stays on the list' : '!opened');
     check('the copy has no ids of its own', () =>
-      run.querySelectorAll('[id]').length === 1 && run.querySelectorAll('.sumpage').length === 4
-        ? 'four pages, only BACK has an id' : '!' + run.querySelectorAll('[id]').length + ' ids');
+      run.querySelectorAll('[id]').length === 1 && run.querySelectorAll('.sumpage').length === 3 &&
+      run.querySelectorAll('.sumpan').length === 3 && $('histRunBack').textContent === 'BACK' &&
+      $('histRunBack').closest('.sumhdr')
+        ? 'three panels, three views, only BACK has an id' : '!' + run.querySelectorAll('[id]').length + ' ids');
 
     click(rows()[0]);
     check('tapping it opens its summary, figures first', () =>
       run.classList.contains('on') && f('sumTime').textContent === '30:00' &&
-      f('sumDist').textContent === '5021' && f('sumInc').textContent === '1.7' &&
-      f('sumHr').textContent === '152' && f('sumPageMain').style.visibility === 'visible'
-        ? f('sumTime').textContent + ', ' + f('sumDist').textContent + ' m' : '!' + f('sumTime').textContent);
+      f('sumDist').textContent === '5.02' && f('sumClimb').textContent === '30' &&
+      f('sumHr').textContent === '152' && !f('sumFull').classList.contains('on')
+        ? f('sumTime').textContent + ', ' + f('sumDist').textContent + ' km' : '!' + f('sumTime').textContent);
     check('the date and time on top, the workout under it', () =>
       / · \d/.test(f('sumHead').textContent) && f('sumSub').textContent === '🗺️ Hilly 5k'
         ? f('sumHead').textContent + ' / ' + f('sumSub').textContent : '!' + f('sumHead').textContent);
     check('its coach line and the pills it earned', () =>
       f('sumCoach').textContent === 'You held it together on the last hill.' &&
-      f('sumWins').children.length === 2 && f('sumWins').classList.contains('on') ? 'both' : '!');
+      f('sumWins').children.length === 2 && f('sumWins').classList.contains('on') &&
+      f('sumMore').textContent === '+1' ? 'both, one behind +1' : '!');
     check('its trace is asked for by walker and id', () =>
       traced[0] === 'Sam,a1b2c3d4' ? traced[0] : '!' + traced.join(';'));
     check('coloured by the zones it was walked in, not today\'s', () => {
@@ -1945,14 +2057,19 @@ JSDOM.fromFile(path, {
       f('hvZones').children.length === 4 && f('hvBar').children.length === 4 ? '4 rows' : '!' + f('hvZones').children.length);
     check('no VO2 estimate says so, without advice for today', () =>
       f('hvVo2Note').textContent === 'no estimate for this run' ? 'no estimate for this run' : '!' + f('hvVo2Note').textContent);
-    check('it rotates like the summary', () =>
-      w.eval('histRun.heart') && w.eval('histRun.timer') && run.querySelector('.sumdots').classList.contains('on')
-        ? 'timer armed, dots on' : '!');
-    w.eval('histRun.go(-1)');
-    check('and slides to its heart view, leaving the live summary alone', () =>
-      f('sumPageHeart').style.visibility === 'visible' && f('sumPageHeart').style.transform === 'translateX(0px)' &&
-      w.eval('sumLive.idx') === 0 && $('sumPageHeart').style.transform !== 'translateX(0px)'
-        ? 'heart in' : '!');
+    check('it has the summary\'s heart panel, and no timer', () =>
+      w.eval('histRun.heart') && w.eval('histRun.timer') === 0 && f('sumPanHeart').classList.contains('on') &&
+      !f('sumPanSplits').classList.contains('on')
+        ? 'heart panel, still' : '!');
+    click(f('sumPanHeart').querySelector('.sumtap'));
+    check('and opens its heart full screen, leaving the live summary alone', () =>
+      f('sumFull').classList.contains('on') && f('sumPageHeart').style.visibility === 'visible' &&
+      w.eval('sumLive.idx') === 0 && !$('sumFull').classList.contains('on')
+        ? 'heart full screen' : '!');
+    check('Android back closes the past walk\'s view first', () =>
+      w.strideBack() === true && !f('sumFull').classList.contains('on') && run.classList.contains('on')
+        ? 'view closed, walk still open' : '!');
+    w.eval('histRun.open(1)');
     /* The view not showing is parked 1280px aside. Unclipped, it made the page
        two screens wide, and on the console a swipe dragged the whole page
        (16 Dec 2026). jsdom has no layout, so check the rule itself. */
@@ -1962,14 +2079,15 @@ JSDOM.fromFile(path, {
     });
     click($('histRunBack'));
     check('BACK returns to the list and stops the timer', () =>
-      !run.classList.contains('on') && $('screenHistory').classList.contains('on') && !w.eval('histRun.timer')
+      !run.classList.contains('on') && $('screenHistory').classList.contains('on') && !w.eval('histRun.timer') &&
+      !w.eval('histRun.isOpen()')
         ? 'list' : '!');
 
     click(rows()[1]);
     check('an undated walk with no pulse: figures only', () =>
       run.classList.contains('on') && f('sumHead').textContent === 'Undated' &&
-      !run.querySelector('.sumdots').classList.contains('on') && !w.eval('histRun.timer') &&
-      f('sumPageMain').style.visibility === 'visible' ? 'Undated, no carousel' : '!' + f('sumHead').textContent);
+      !w.eval('histRun.heart') && f('sumTiles').classList.contains('alone') &&
+      f('sumHrTile').classList.contains('off') ? 'Undated, figures only' : '!' + f('sumHead').textContent);
     check('and opens on its own figures, not the last walk\'s', () =>
       f('sumTime').textContent === '20:00' && f('sumWins').children.length === 0 &&
       !f('sumWins').classList.contains('on') ? '20:00, no pills' : '!');

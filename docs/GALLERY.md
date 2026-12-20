@@ -124,19 +124,21 @@ the workout as it stands, and says NOT SAVED when it differs from what is saved.
 ## After a walk
 
 ### The summary
-Time, distance, calories and climb, then speed, pace, heart rate and incline,
-each as its average with its maximum underneath. The warm-up and cool-down are
-left out. Under the coach's line, up to three things this walk beat: a record
-against earlier walks of the same kind, or a streak. The summary moves through
-its pages (this one, Heart, Splits, Recovery) on its own every 10 seconds, or
-with a swipe.
+One screen. Time, distance, calories and climb, then speed, pace and heart
+rate, each with its maximum (or best pace) underneath. Below the figures are the
+Heart graph, the splits and the recovery curve. The warm-up and cool-down are
+left out. Next to the coach's line is the first thing this walk beat (a record
+against earlier walks of the same kind, or a streak), with **+N** for the rest.
+Tap Heart, Splits or Recovery to open it full screen. A panel with nothing to
+show is left out, and the others grow to fill the space.
 
 ![Summary, Dark](screenshots/dark-summary.png)
 
 ![Summary, Light](screenshots/light-summary.png)
 
 ### The Heart view
-Pulse and belt speed over the walk on the zone bands, with the incline shaded
+Full screen, from the Heart panel. Use the tabs or a sideways swipe to switch
+views; tap ‹ SUMMARY, swipe down or press back to close. Pulse and belt speed over the walk on the zone bands, with the incline shaded
 underneath and a legend for all three under the graph, time spent in each zone,
 average and peak heart rate, and a VO2 max estimate from this run.
 
@@ -146,8 +148,7 @@ average and peak heart rate, and a VO2 max estimate from this run.
 
 ### Splits
 Each mile or km of the run (following the units setting): its time, distance,
-pace, average speed, average heart rate and climb in feet, then the part left
-over. The fastest whole split is highlighted.
+pace, average speed, average heart rate and climb, then the part left over. The fastest whole split is highlighted.
 
 ![Splits, Dark](screenshots/dark-summary-splits.png)
 

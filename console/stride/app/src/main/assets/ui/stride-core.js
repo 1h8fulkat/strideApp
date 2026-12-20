@@ -1336,15 +1336,22 @@ function hrGraph(cv, samples, opts) {
       c.globalAlpha = po.alpha == null ? 0.9 : po.alpha;
       c.strokeStyle = po.colour || '#39e0ff';
       c.lineWidth = po.width || 2;
+      /* One path, broken only where the belt stopped, so a dash pattern
+         (`dash`, the summary's: [5, 4]) runs on along the line instead of
+         starting again at every ten-second sample. */
+      if (po.dash && c.setLineDash) c.setLineDash(po.dash);
+      c.beginPath();
+      var open = false;
       for (i = 1; i < samples.length; i++) {
         k0 = samples[i - 1][2] || 0; k1 = samples[i][2] || 0;
-        if (k0 < 0.5 || k1 < 0.5) continue;
-        c.beginPath();
-        c.moveTo(xAt(samples[i - 1][0]), yP(k0));
+        if (k0 < 0.5 || k1 < 0.5) { open = false; continue; }
+        if (!open) c.moveTo(xAt(samples[i - 1][0]), yP(k0));
         c.lineTo(xAt(samples[i][0]), yP(k1));
-        c.stroke();
+        open = true;
         out.pace.drawn++;
       }
+      c.stroke();
+      if (po.dash && c.setLineDash) c.setLineDash([]);
       c.globalAlpha = 1;
     }
   }
