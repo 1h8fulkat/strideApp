@@ -2175,6 +2175,92 @@ function stub() {
     return JSON.stringify({ ok: true, week: w, weeks: f.weeks.length, today: isoOf(today),
                             share: asked ? done / asked : null, days: days });
   };
+  /* PlanProgress, canned for the desk from the calendar above plus made-up
+     runs: two easy runs a week (one outdoors, hidden unless asked), a walk,
+     and with ?finished=on the race run whole and the plan over.
+     ?proposal=on has a test waiting for an answer. */
+  var stubFinished = /(^|[?&])finished=on/.test(global.location.search);
+  var stubAnswered = false;
+  var stubBench = function () {
+    var f = stubPlanFile();
+    if (!f || !stubFinished) return [];
+    var start = dayOf(stubPlans[stubWalker].enrollment.startDate), n = f.weeks.length;
+    return [{ id: 'race1', date: isoOf(start + (n - 1) * 7 + 6), week: n, type: 'race', plannedM: 5000, m: 5000,
+              sec: 1712, outdoor: true, avgHr: 171 }];
+  };
+  var stubSeries = function (withOutdoor) {
+    var f = stubPlanFile();
+    if (!f) return [];
+    var start = dayOf(stubPlans[stubWalker].enrollment.startDate), today = stubFinished ? 1e9 : stubToday();
+    var easy = [], walk = [];
+    for (var w = 1; w <= f.weeks.length; w++) {
+      var tue = start + (w - 1) * 7 + 1, thu = tue + 2, sun = tue + 5;
+      if (tue <= today) easy.push({ date: isoOf(tue), week: w, v: 1.02 + 0.012 * w + (w % 3 ? 0 : -0.01), outdoor: false,
+                                    partial: w === 3, edited: false });
+      if (thu <= today && withOutdoor) easy.push({ date: isoOf(thu), week: w, v: 1.00 + 0.011 * w, outdoor: true,
+                                                   partial: false, edited: false });
+      if (sun <= today && w < f.weeks.length) walk.push({ date: isoOf(sun), week: w, v: 1.30 + 0.01 * w, outdoor: false,
+                                                          partial: false, edited: w === 2 });
+    }
+    var out = [];
+    if (easy.length) out.push({ key: 'easy', type: 'easy', measure: 'eff', points: easy });
+    if (walk.length) out.push({ key: 'walk', type: 'walk', measure: 'eff', points: walk });
+    var b = stubBench();
+    if (b.length) out.push({ key: 'benchmark:5000m', type: 'race', measure: 'time',
+      points: b.map(function (x) { return { date: x.date, week: x.week, v: x.sec, outdoor: x.outdoor, partial: false, edited: false }; }) });
+    return out;
+  };
+  var stubWeeks = function () {
+    var f = stubPlanFile(), start = dayOf(stubPlans[stubWalker].enrollment.startDate);
+    var today = stubFinished ? start + f.weeks.length * 7 : stubToday();
+    return f.weeks.map(function (wk, i) {
+      if (start + i * 7 > today) return { week: i + 1, share: null, done: 0, asked: 0, ahead: true };
+      var c = JSON.parse(s.planCalendar(i + 1)), asked = 0, done = 0;
+      c.days.forEach(function (d) {
+        if (d.entry.type === 'rest' || dayOf(d.date) > today) return;
+        asked++;
+        if (d.status === 'done' || (stubFinished && (i + d.date.length) % 4)) done++;
+      });
+      return { week: i + 1, share: asked ? done / asked : null, done: done, asked: asked, ahead: false };
+    });
+  };
+  s.planProgress = function (withOutdoor) {
+    if (!stubPlanFile()) return JSON.stringify({ ok: false, error: 'no plan' });
+    return JSON.stringify({ ok: true, weeks: stubWeeks(), series: stubSeries(!!withOutdoor),
+                            benchmarks: stubBench(), finished: stubFinished });
+  };
+  s.planReport = function () {
+    if (!stubFinished || !stubPlanFile()) return JSON.stringify({ ok: false, error: 'the plan is still running' });
+    var ws = stubWeeks();
+    var done = ws.reduce(function (a, w) { return a + w.done; }, 0), asked = ws.reduce(function (a, w) { return a + w.asked; }, 0);
+    var ser = stubSeries(true);
+    var gains = ser.filter(function (x) { return x.points.length > 1; }).map(function (x) {
+      var a = x.points[0], b = x.points[x.points.length - 1];
+      return { key: x.key, type: x.type, measure: x.measure, first: a, last: b,
+               gain: x.measure === 'time' ? (a.v - b.v) / a.v : (b.v - a.v) / a.v };
+    });
+    return JSON.stringify({ ok: true, weeks: ws, done: done, asked: asked, partial: 2, missed: asked - done - 2,
+      m: 61300, sec: 27840, runs: done + 2, benchmarks: stubBench(), gains: gains,
+      startDate: stubPlans[stubWalker].enrollment.startDate, raceDate: null });
+  };
+  s.planProposal = function () {
+    var mine = stubPlans[stubWalker];
+    if (stubAnswered || !mine || !/(^|[?&])proposal=on/.test(global.location.search)) return 'null';
+    var start = dayOf(mine.enrollment.startDate);
+    var prop = JSON.parse(s.planSeed(5000, 1752)).pace;
+    prop.walk = mine.pace.walk;
+    return JSON.stringify({ from: { id: 'test1', date: isoOf(start + 6), week: 1, type: 'test', plannedM: 5000,
+      m: 5000, sec: 1752, outdoor: false, avgHr: 168 }, current: mine.pace, proposed: prop });
+  };
+  s.planProposalAnswer = function (json) {
+    var o = JSON.parse(json), pr = JSON.parse(s.planProposal());
+    if (!pr || pr.from.id !== o.id) return JSON.stringify({ ok: false, error: 'nothing to answer' });
+    s.lastProposalAnswer = o;
+    if (o.apply) stubPlans[stubWalker].pace = pr.proposed;
+    stubAnswered = true;
+    var st = JSON.parse(s.planState()); st.ok = true;
+    return JSON.stringify(st);
+  };
   s.planCheckOff = function (json) {
     var o = JSON.parse(json);
     mySessions().push({ week: o.week, weekday: o.weekday, status: 'done', source: 'check_off',

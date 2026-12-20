@@ -362,6 +362,70 @@ class Bridge(private val a: MainActivity) {
         return PlanMetrics.compareJson(s, all, planToday())?.toString() ?: "null"
     }
 
+    /**
+     * The plan so far, for the progress view (PlanProgress): `{ok, weeks,
+     * series, benchmarks, finished}`. [withOutdoor] puts runs logged from
+     * outside on the trends; tests and races run outside are on either way.
+     */
+    @JavascriptInterface fun planProgress(withOutdoor: Boolean): String {
+        val out = JSONObject().put("ok", false)
+        val c = planCtx(out) ?: return out.toString()
+        val sessions = a.planStore.sessions(c.person.id, c.e)
+        val start = TrainingPlan.epochDay(c.e.startDate)!!
+        // With the clock unset nothing has begun, so every week reads as ahead.
+        val today = c.today ?: (start - 1)
+        return out.put("ok", true)
+            .put("weeks", JSONArray(PlanProgress.weeks(c.plan, start, today, sessions).map { PlanProgress.json(it) }))
+            .put("series", JSONArray(PlanProgress.series(sessions, withOutdoor).map { PlanProgress.json(it) }))
+            .put("benchmarks", JSONArray(PlanProgress.benchmarks(sessions).map { PlanProgress.json(it) }))
+            .put("finished", c.today != null && PlanProgress.finished(c.plan, start, c.today, sessions))
+            .toString()
+    }
+
+    /** The end-of-plan report (PlanProgress.report), or `{ok:false}` while the plan is still running. */
+    @JavascriptInterface fun planReport(): String {
+        val out = JSONObject().put("ok", false)
+        val c = planCtx(out) ?: return out.toString()
+        val today = c.today ?: return out.put("error", "the console's clock is not set").toString()
+        val sessions = a.planStore.sessions(c.person.id, c.e)
+        val start = TrainingPlan.epochDay(c.e.startDate)!!
+        if (!PlanProgress.finished(c.plan, start, today, sessions)) return out.put("error", "the plan is still running").toString()
+        return PlanProgress.json(PlanProgress.report(c.plan, start, today, sessions)).put("ok", true)
+            .put("startDate", c.e.startDate).put("raceDate", c.e.raceDate ?: JSONObject.NULL).toString()
+    }
+
+    /**
+     * New paces suggested by the walker's latest whole test or race, or
+     * "null": `{from, current, proposed}` in km/h. Nothing is changed until
+     * [planProposalAnswer] says so.
+     */
+    @JavascriptInterface fun planProposal(): String {
+        val out = JSONObject()
+        val c = planCtx(out) ?: return "null"
+        val st = a.planStore.state(c.person.id)
+        val p = PlanProgress.proposal(a.planStore.sessions(c.person.id, c.e), a.planStore.answered(c.person.id), st.pace)
+        return p?.let { PlanProgress.json(it).toString() } ?: "null"
+    }
+
+    /**
+     * Answer the proposal: `{id, apply}`. The paces applied are worked out
+     * again here from the stored session, never taken from the page, so what
+     * is saved is exactly what PlanProgress proposes.
+     */
+    @JavascriptInterface fun planProposalAnswer(json: String): String {
+        val out = JSONObject().put("ok", false)
+        val c = planCtx(out) ?: return out.toString()
+        val o = try { JSONObject(json) } catch (_: Exception) { return out.put("error", "not readable").toString() }
+        val st = a.planStore.state(c.person.id)
+        val p = PlanProgress.proposal(a.planStore.sessions(c.person.id, c.e), a.planStore.answered(c.person.id), st.pace)
+        if (p == null || p.from.sessionId != o.optString("id")) return out.put("error", "nothing to answer").toString()
+        val apply = o.optBoolean("apply", false)
+        a.planStore.answer(c.person.id, p.from.sessionId, if (apply) p.proposed else null)
+        Log.i(TAG, "plan: ${c.person.id} ${if (apply) "applied" else "kept their paces over"} the paces from " +
+            "the week ${p.from.week} ${p.from.type} (${"%.0f".format(p.from.m)} m in ${"%.0f".format(p.from.sec)} s)")
+        return planStateJson().put("ok", true).toString()
+    }
+
     /** A strength or cross-training day ticked off by hand: `{week, weekday, notes?}`. */
     @JavascriptInterface fun planCheckOff(json: String): String {
         val out = JSONObject().put("ok", false)

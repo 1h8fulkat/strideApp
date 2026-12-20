@@ -452,6 +452,24 @@ object TrainingPlan {
 
     fun seedFromRace(distanceM: Double, sec: Double): Result<PaceProfile> {
         if (RACE_DISTANCES_M.none { Math.abs(it - distanceM) < 0.001 }) return Result.Bad("not a race distance")
+        return seedFromRun(distanceM, sec, WALK_KPH)
+    }
+
+    /**
+     * The shortest run a pace can be worked out from. Riegel's rule is for
+     * races of a few minutes and up; a 400 m dash says more about speed than
+     * about the paces a plan runs at.
+     */
+    const val MIN_SEED_M = 1000.0
+
+    /**
+     * Paces from any whole run over [MIN_SEED_M]: a plan's test or race,
+     * which need not be at one of the race distances the enrolment form
+     * offers (a 3 km test, a 1.5 mi one). [walk] is kept as given, since a
+     * run says nothing about walking.
+     */
+    fun seedFromRun(distanceM: Double, sec: Double, walk: Double): Result<PaceProfile> {
+        if (distanceM.isNaN() || distanceM < MIN_SEED_M - 0.001 || distanceM > 42195.001) return Result.Bad("too short to set paces from")
         if (sec.isNaN() || sec <= 0.0) return Result.Bad("give the race time")
         val kph = distanceM / sec * 3.6
         if (kph < RACE_MIN_KPH || kph > RACE_MAX_KPH) return Result.Bad("that race time is out of range")
@@ -462,7 +480,7 @@ object TrainingPlan {
         fun r(share: Double) = Math.round(v5 * share * 10.0) / 10.0
         return Result.Ok(PaceProfile(
             easy = r(EASY_SHARE), fast = r(FAST_SHARE), tempo = r(TEMPO_SHARE),
-            interval = r(INTERVAL_SHARE), recovery = r(RECOVERY_SHARE), walk = WALK_KPH,
+            interval = r(INTERVAL_SHARE), recovery = r(RECOVERY_SHARE), walk = walk,
         ))
     }
 
@@ -556,6 +574,25 @@ object TrainingPlan {
             val a = o.optJSONArray("sessions") ?: JSONArray()
             a.put(json(s))
             write(personId, o.put("sessions", a))
+        }
+
+        /**
+         * The benchmark sessions whose pace proposal the walker has answered,
+         * either way, so a declined proposal is not asked again.
+         */
+        @Synchronized fun answered(personId: String): Set<String> {
+            val a = read(personId).optJSONArray("paceAnswered") ?: return emptySet()
+            return (0 until a.length()).map { a.optString(it) }.toSet()
+        }
+
+        /** Answer the proposal from [sessionId]; with [pace], apply it too. One write, so both or neither. */
+        @Synchronized fun answer(personId: String, sessionId: String, pace: PaceProfile?) {
+            val o = read(personId)
+            val a = o.optJSONArray("paceAnswered") ?: JSONArray()
+            a.put(sessionId)
+            o.put("paceAnswered", a)
+            if (pace != null) o.put("pace", json(pace))
+            write(personId, o)
         }
 
         /** Stop the current plan; its record moves to `past`. */

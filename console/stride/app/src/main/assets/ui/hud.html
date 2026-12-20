@@ -1272,6 +1272,54 @@ html.light .sftabs button{box-shadow:none}
 .tpsm.off{opacity:.3}
 .tpdaycard .w b{font-weight:400;color:var(--accent)}
 .tpdaycard .x{margin-top:10px;font-size:16px;color:var(--ink-dim)}
+.tphome{position:relative}
+/* PROGRESS and REPORT, top right in the plan's card. */
+.tphgo{position:absolute;right:30px;top:20px}
+.tphbtn{display:block;width:200px;height:48px;margin:0 0 8px;max-width:none;border-radius:18px;font-size:15px;letter-spacing:.14em}
+.tphbtn.on{border-color:var(--accent);color:var(--accent)}
+/* A test or race suggests new paces: in the hint's place, until answered. */
+.tpprop{display:block;margin:14px auto 0;width:1000px;height:56px;max-width:none;border-radius:18px;font-size:17px;
+        border-color:var(--accent);color:var(--ink);background:rgba(var(--accent-rgb),.10)}
+.tpprop b{font-weight:400;letter-spacing:.12em;color:var(--accent)}
+.tpghead{height:60px;position:relative}
+.tpghead .t{position:absolute;left:0;top:18px;font-size:14px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
+.tpghead .tpout{position:absolute;right:0;top:0;height:52px;margin:0}
+canvas.tpweeks{display:block}
+.tpgrid{margin-top:10px;height:314px;overflow-y:auto;overflow-x:hidden}
+.tpgrid .tpnone{margin-top:60px}
+.tpchart{float:left;width:585px;height:250px;margin:0 30px 14px 0;border-radius:20px;border:2px solid var(--track-line);
+         background:rgba(var(--panel-rgb),.35);padding:12px 0 0;box-sizing:border-box;overflow:hidden}
+.tpchart:nth-child(2n){margin-right:0}
+.tpchart .t{padding:0 20px;height:28px;font-size:18px;color:var(--ink)}
+.tpchart .t span{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint);margin-left:10px}
+.tpchart canvas{display:block;margin-left:-2px}
+.tpchart .c{padding:4px 20px 0;font-size:15px;color:var(--ink-dim);white-space:nowrap}
+.tppwrap{margin:20px auto 0;width:820px}
+/* In the bottom row, between BACK and USE THESE, where HOLD TO STOP sits on home. */
+.tpkeep{position:absolute;left:50%;top:560px;width:260px;height:60px;margin:0 0 0 -130px;max-width:none;border-radius:30px;
+        font-size:15px;letter-spacing:.14em}
+.tpptab{width:100%;border-collapse:collapse;font-size:22px}
+.tpptab th{height:40px;font-size:13px;font-weight:400;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint);text-align:right}
+.tpptab td{height:48px;text-align:right;border-top:1px solid var(--track-line);color:var(--ink-dim)}
+.tpptab td b{font-weight:400;color:var(--ink)}
+.tpptab td.k{text-align:left;color:var(--ink)}
+.tpptab td.d{font-size:17px;color:var(--ink-faint)}
+.tprhead{font-size:30px;font-weight:300;color:var(--ink)}
+.tprhead span{margin-left:16px;font-size:17px;color:var(--ink-dim)}
+.tprtiles{margin-top:16px;display:flex}
+.tprtile{flex:1 1 0;height:92px;margin-right:12px;border-radius:18px;border:2px solid var(--track-line);
+         background:rgba(var(--panel-rgb),.35);padding:12px 18px;box-sizing:border-box}
+.tprtile:last-child{margin-right:0}
+.tprtile .k{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
+.tprtile .v{margin-top:8px;font-size:30px;font-weight:300;color:var(--ink)}
+.tprtile .v small{margin-left:8px;font-size:15px;color:var(--ink-dim)}
+.tprcols{margin-top:14px;display:flex}
+.tprcol{flex:1 1 0;margin-right:30px}
+.tprcol:last-child{margin-right:0}
+.tprcol .k{font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:6px}
+.tprcol .r{font-size:18px;line-height:1.7;color:var(--ink)}
+.tprcol .r b{font-weight:400;color:var(--good)}
+.tprcol .x{font-size:17px;color:var(--ink-dim)}
 .tpmoved{display:block;margin:14px auto 0;width:1000px;height:58px;max-width:none;border-radius:18px;
          font-size:17px;text-align:left;padding:0 30px}
 .tpodl{position:absolute;left:0;top:0;width:600px;height:530px}
@@ -2126,7 +2174,9 @@ const PAL = LIGHT ? {
   pines: 'rgba(140,160,198,.6)',
   soil: ['rgba(168,184,214,.85)', 'rgba(196,208,230,.6)', 'rgba(220,228,242,0)'],
   lip: 'rgba(79,95,150,.40)', level: 'rgba(79,95,133,.35)',
-  contact: 'rgba(30,45,80,.22)', haloRgb: '7,145,189', dot: '#0e1a36'
+  contact: 'rgba(30,45,80,.22)', haloRgb: '7,145,189', dot: '#0e1a36',
+  // The plan charts' inks: --ink, --ink-dim, --ink-faint, --track-line, the page.
+  ink: '#0e1a36', inkDim: '#4f5f85', inkFaint: '#8693b2', grid: '#c7d0e2', surface: '#eef1f6'
 } : {
   accent: '#39e0ff', accentRgb: '57,224,255', warmRgb: '255,157,60',
   sparkFill: 'rgba(57,224,255,.22)',
@@ -2136,7 +2186,8 @@ const PAL = LIGHT ? {
   pines: 'rgba(22,40,92,.6)',
   soil: ['rgba(23,42,96,.92)', 'rgba(17,32,74,.62)', 'rgba(12,24,56,0)'],
   lip: 'rgba(90,120,200,.34)', level: 'rgba(127,146,196,.30)',
-  contact: 'rgba(4,9,26,.55)', haloRgb: '234,240,255', dot: '#eaf0ff'
+  contact: 'rgba(4,9,26,.55)', haloRgb: '234,240,255', dot: '#eaf0ff',
+  ink: '#eaf0ff', inkDim: '#7f92c4', inkFaint: '#44548a', grid: '#1e3068', surface: '#050b1f'
 };
 
 const standalone = STRIDE.stub();

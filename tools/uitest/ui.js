@@ -2361,6 +2361,122 @@ JSDOM.fromFile(path, {
     w.Stride = real;
   }
 
+  /* ---- Training Plans: progress, new paces, the report (step 6) ------------
+     A recording bridge whose plan is in its second week, with a test that
+     suggests faster paces, and then the same plan over. */
+  {
+    const real = w.Stride, fs = require('fs');
+    const file = JSON.parse(fs.readFileSync(UI + '../plans/5k-beginner.json', 'utf8'));
+    const pace = { easy: 7.8, fast: 9.5, tempo: 9.0, interval: 10.3, recovery: 7.0, walk: 5.0 };
+    const faster = { easy: 8.0, fast: 9.8, tempo: 9.3, interval: 10.6, recovery: 7.2, walk: 5.0 };
+    const state = { guest: false, clock: true, today: '2026-12-22', past: 0, pace: pace,
+      enrollment: { planId: '5k-beginner', planVersion: 1, startDate: '2026-12-14', raceDate: null, status: 'active' },
+      plan: JSON.parse(fs.readFileSync(UI + '../plans/index.json', 'utf8'))[0], day: { week: 2, weekday: 1 } };
+    const asked = [];
+    let finished = false, proposal = { from: { id: 's9', date: '2026-12-20', week: 1, type: 'test', plannedM: 5000,
+      m: 5000, sec: 1752, outdoor: false, avgHr: 168 }, current: pace, proposed: faster };
+    const pt = (date, week, v, extra) => Object.assign({ date: date, week: week, v: v, outdoor: false, partial: false, edited: false }, extra || {});
+    const plan = {
+      planState: () => JSON.stringify(state),
+      planCalendar: wk => JSON.stringify({ ok: true, week: wk, weeks: 8, today: '2026-12-22', share: null,
+        days: file.weeks[wk - 1].days.map((e, i) => ({ date: new Date(Date.UTC(2026, 11, 14 + (wk - 1) * 7 + i)).toISOString().slice(0, 10),
+          entry: e, status: 'planned', share: null, movedTo: null, movedIn: [], sessions: [] })) }),
+      planProgress: out => { asked.push('progress ' + out);
+        return JSON.stringify({ ok: true, finished: finished,
+          weeks: file.weeks.map((x, i) => i === 0 ? { week: 1, share: 0.75, done: 3, asked: 4, ahead: false }
+            : i === 1 ? { week: 2, share: 0, done: 0, asked: 1, ahead: false } : { week: i + 1, share: null, done: 0, asked: 0, ahead: true }),
+          series: [{ key: 'easy', type: 'easy', measure: 'eff', points: [pt('2026-12-15', 1, 1.02), pt('2026-12-17', 1, 1.05, { partial: true })]
+                     .concat(out ? [pt('2026-12-19', 1, 1.07, { outdoor: true })] : []) },
+                   { key: 'benchmark:5000m', type: 'test', measure: 'time', points: [pt('2026-12-20', 1, 1752)] }],
+          benchmarks: [{ id: 's9', date: '2026-12-20', week: 1, type: 'test', plannedM: 5000, m: 5000, sec: 1752, outdoor: false, avgHr: 168 }] }); },
+      planProposal: () => JSON.stringify(proposal),
+      planProposalAnswer: json => { asked.push('answer ' + json); const o = JSON.parse(json);
+        if (o.apply) state.pace = faster;
+        proposal = null;
+        return JSON.stringify(Object.assign({ ok: true }, state)); },
+      planReport: () => JSON.stringify(finished ? { ok: true, done: 23, asked: 31, partial: 2, missed: 6, runs: 25,
+        m: 61300, sec: 27840, startDate: '2026-12-14', raceDate: null,
+        weeks: file.weeks.map((x, i) => ({ week: i + 1, share: 0.75, done: 3, asked: 4, ahead: false })),
+        benchmarks: [{ id: 'r', date: '2027-02-07', week: 8, type: 'race', plannedM: 5000, m: 5000, sec: 1712, outdoor: true, avgHr: 171 }],
+        gains: [{ key: 'easy', type: 'easy', measure: 'eff', first: pt('2026-12-15', 1, 1.02), last: pt('2027-02-02', 8, 1.10), gain: 0.0784 },
+                { key: 'benchmark:5000m', type: 'race', measure: 'time', first: pt('2026-12-20', 1, 1752), last: pt('2027-02-07', 8, 1712), gain: 0.0228 },
+                { key: 'walk', type: 'walk', measure: 'eff', first: pt('2026-12-20', 1, 1.3), last: pt('2027-02-01', 7, 1.28), gain: -0.015 }] }
+        : { ok: false, error: 'the plan is still running' })
+    };
+    w.Stride = new Proxy({}, { get: (t, k) => {
+      if (plan[k]) return plan[k];
+      if (k === 'settingsJson') return () => '{"units":"km"}';
+      if (k === 'routes') return () => '[]';
+      return real[k];
+    }});
+    const $ = id => w.document.getElementById(id);
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    w.render({ mode: 'welcome' });
+    w.pickWalker('Sam');
+    click($('btnPlan'));
+    const btn = t => [...$('tpBody').querySelectorAll('button')].filter(b => b.textContent === t)[0];
+    check('plans: home offers PROGRESS, and no REPORT while the plan runs', () =>
+      btn('PROGRESS ›') && !btn('REPORT ›') ? 'progress only' : '!' + $('tpBody').querySelector('.tphgo').textContent);
+    check('plans: a test waiting for an answer takes the hint\'s place', () => {
+      const b = $('tpBody').querySelector('.tpprop');
+      return b && /^Your test on Sun 20 Dec: 5\.0 km in 29:12\. It suggests new paces\. REVIEW ›$/.test(b.textContent) &&
+             !$('tpBody').querySelector('.tphint') ? b.textContent : '!' + (b && b.textContent);
+    });
+    click($('tpBody').querySelector('.tpprop'));
+    check('plans: the proposal sets each pace now against the one suggested', () => {
+      const rows = [...$('tpBody').querySelectorAll('.tpptab tr')].map(r => r.textContent);
+      return rows.length === 7 && rows[1] === 'Easy7:42 /km7:30 /km12 s faster' && rows[6] === 'Walk12:00 /km12:00 /kmsame' &&
+             $('tpNext').textContent === 'USE THESE' && $('tpBody').querySelector('.tpkeep').textContent === 'KEEP MINE'
+        ? rows[1] + ' | ' + rows[6] : '!' + rows.join(' | ');
+    });
+    click($('tpBack'));
+    click($('tpBody').querySelector('.tpprop'));
+    click($('tpNext'));
+    check('plans: USE THESE answers by the session\'s id and applies them', () =>
+      asked.indexOf('answer {"id":"s9","apply":true}') >= 0 && !$('tpBody').querySelector('.tpprop') &&
+      $('tpBody').querySelector('.tptile .v').textContent === '7:30 /km'
+        ? 'easy now ' + $('tpBody').querySelector('.tptile .v').textContent : '!' + asked.join(';'));
+    asked.length = 0;
+    click(btn('PROGRESS ›'));
+    check('plans: progress draws a bar a week and a chart a kind of run', () => {
+      const charts = [...$('tpBody').querySelectorAll('.tpchart')];
+      const geo = $('tpBody').querySelector('canvas.tpweeks')._geo;
+      return asked[0] === 'progress false' && geo.length === 8 && charts.length === 2 &&
+             /^Easy and long runs metres per heartbeat · up is better$/.test(charts[0].querySelector('.t').textContent) &&
+             /^5\.0 km tests and races time · up is better$/.test(charts[1].querySelector('.t').textContent) &&
+             charts[0].querySelector('.c').textContent === 'Thu 17 Dec · week 1 · 1.05 m · partial'
+        ? charts.map(c => c.querySelector('.t').firstChild.textContent).join(', ') : '!' + asked.join(';') + ' ' + charts.length;
+    });
+    check('plans: up is better on every chart, time included', () => {
+      const pts = $('tpBody').querySelectorAll('.tpchart canvas')[0]._pts;
+      return pts.length === 2 && pts[1].y < pts[0].y ? 'the better run is higher' : '!' + pts.map(q => q.y).join(',');
+    });
+    click($('tpBody').querySelector('.tpout'));
+    check('plans: OUTDOOR RUNS asks again with them, drawn hollow', () => {
+      const pts = $('tpBody').querySelectorAll('.tpchart canvas')[0]._pts;
+      return asked[1] === 'progress true' && pts.length === 3 && pts[2].p.outdoor &&
+             $('tpBody').querySelector('.tpout').textContent === 'OUTDOOR RUNS: SHOWN'
+        ? 'three easy runs, one outdoors' : '!' + asked.join(';');
+    });
+    click($('tpBack'));
+    finished = true;
+    click($('tpBack')); click($('btnPlan'));
+    check('plans: once the plan is over, REPORT', () => btn('REPORT ›') ? 'shown' : '!');
+    click(btn('REPORT ›'));
+    check('plans: the report: days done, runs, distance, tests, and only real gains', () => {
+      const t = [...$('tpBody').querySelectorAll('.tprtile')].map(x => x.textContent).join(' | ');
+      const cols = [...$('tpBody').querySelectorAll('.tprcol')].map(x => x.textContent);
+      return t === 'Days done74%23 of 31 | Partial2 | Missed6 | Runs25 | Distance61.3km | Time running7:44:00' &&
+             /Week 8 race · 5\.0 km in 28:32 · 5:42 \/km · outdoors/.test(cols[0]) &&
+             /Easy and long runs: 1\.02 m → 1\.10 m 7\.8% better/.test(cols[1]) &&
+             /5\.0 km tests and races: 29:12 → 28:32 2\.3% better/.test(cols[1]) && !/Walks/.test(cols[1])
+        ? t : '!' + t + ' || ' + cols.join(' || ');
+    });
+    click($('tpBack'));
+    click($('tpBack'));
+    w.Stride = real;
+  }
+
   /* ---- a past walk, opened from History (history-detail, 14 Dec 2026) -----
      A walk with a stored summary (an id) opens it: the summary's own two
      views and carousel, drawn from what History kept — including the zones

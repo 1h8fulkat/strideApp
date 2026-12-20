@@ -16,6 +16,9 @@
      swap      one of the walker's own HIIT workouts, run in a day's place
      move      a run day put on another date, today or later
      outdoor   a run done away from the treadmill, typed in
+     progress  the plan so far: each week kept, and each kind of run over time
+     proposal  new paces from the latest whole test or race, to take or leave
+     report    the plan from end to end, once it is over
 
    The week strip on home is the plan's calendar: each day's status from
    Kotlin (TrainingPlan.dayStatus), the week's share done, and ‹ › to page
@@ -88,6 +91,9 @@
   var weekShown = 0;   // the week the strip is on; 0 until home picks one
   var dayAt = null;    // { week, weekday } of the day view
   var built = null;    // planDay for dayAt: { workout, warmupSec, plannedM }
+  var prog = null;     // planProgress, for the progress view
+  var withOutdoor = false;
+  var prop = null;     // planProposal: { from, current, proposed }, or null
 
   // --- calendar: epoch days, as TrainingPlan.kt counts them -----------------------
 
@@ -158,6 +164,9 @@
     else if (view === 'swap') renderSwap(body);
     else if (view === 'move') renderMove(body);
     else if (view === 'outdoor') renderOutdoor(body);
+    else if (view === 'progress') renderProgress(body);
+    else if (view === 'proposal') renderProposal(body);
+    else if (view === 'report') renderReport(body);
     else renderPaces(body);
   }
 
@@ -196,6 +205,19 @@
     card.appendChild(el('div', 'f', S.esc('Week 1 began ' + dateLabel(start, true) +
       (e.raceDate ? ' · race day ' + dateLabel(dayOf(e.raceDate), true) : ''))));
     if (!st.clock) card.appendChild(el('div', 'f', 'The console\'s clock is not set, so today is not known yet.'));
+    /* The plan so far, and once it is over, its report. Kotlin says when
+       it is over (PlanProgress.finished): the race run whole is enough. */
+    var go = el('div', 'tphgo');
+    var pb = el('button', 'tphbtn', 'PROGRESS ›');
+    S.tap(pb, function () { openProgress(); });
+    go.appendChild(pb);
+    var over = call('planProgress', false);
+    if (over && over.finished) {
+      var rb = el('button', 'tphbtn on', 'REPORT ›');
+      S.tap(rb, function () { show('report'); });
+      go.appendChild(rb);
+    }
+    card.appendChild(go);
     body.appendChild(card);
 
     /* This week; week 1 before the plan starts, the last once it is over.
@@ -216,7 +238,16 @@
       tiles.appendChild(t);
     });
     body.appendChild(tiles);
-    body.appendChild(el('div', 'tphint', 'Tap a pace to change them.'));
+    prop = call('planProposal');
+    if (prop && prop.from) {
+      var f = prop.from;
+      var pr = el('button', 'tpprop', S.esc('Your ' + benchName(f) + ' on ' + dateLabel(dayOf(f.date)) + ': ' +
+        bare(f.m) + ' in ' + S.mmss(f.sec) + '. It suggests new paces.') + ' <b>REVIEW ›</b>');
+      S.tap(pr, function () { show('proposal'); });
+      body.appendChild(pr);
+    } else {
+      body.appendChild(el('div', 'tphint', 'Tap a pace to change them.'));
+    }
 
     var alt = $('tpAlt');
     alt.style.display = 'block';
@@ -863,12 +894,293 @@
     $('tpNext').style.display = pace ? 'block' : 'none';
   }
 
+  // --- progress -------------------------------------------------------------------
+  /* Each week's share done, then one chart per kind of run (PlanProgress in
+     Kotlin decides what is on them). Every chart reads the same way: up is
+     the better run, so pace and time are drawn with faster at the top. One
+     series a chart, so no legend: the title names it. Outdoor runs are
+     hollow, so they never depend on colour alone; a test or race is a
+     labelled tick on the other charts. */
+
+  function benchName(b) { return (b.type === 'race' ? 'race' : 'test'); }
+  function keyTitle(key) {
+    var m;
+    if ((m = /^interval:(\d+)m$/.exec(key))) return bare(+m[1]) + ' reps';
+    if ((m = /^interval:(\d+)s$/.exec(key))) return S.mmss(+m[1]) + ' reps';
+    if ((m = /^benchmark:(\d+)m$/.exec(key))) return bare(+m[1]) + ' tests and races';
+    return { easy: 'Easy and long runs', tempo: 'Tempo runs', fast: 'Fast runs', walk: 'Walks' }[key] || key;
+  }
+  var MEASURE = { eff: 'metres per heartbeat', pace: 'pace', time: 'time' };
+  function valueText(measure, v) {
+    if (measure === 'eff') return v.toFixed(2) + ' m';
+    if (measure === 'time') return S.mmss(v);
+    return paceLabel(v);
+  }
+  /* Up is better: a larger value for metres a beat and pace (km/h), a
+     smaller one for time. */
+  function upValue(measure, v) { return measure === 'time' ? -v : v; }
+
+  function pal() {
+    /* hud.html's canvas palette (PAL), with the inks charts need; a page
+       without it (a bare test rig) gets the Dark values. */
+    var P = typeof PAL !== 'undefined' ? PAL : {};
+    return { accent: P.accent || '#39e0ff', ink: P.ink || '#eaf0ff', dim: P.inkDim || '#7f92c4',
+             faint: P.inkFaint || '#44548a', grid: P.grid || '#1e3068', surface: P.surface || '#0a1230' };
+  }
+  function canvas(w, h) {
+    var cv = document.createElement('canvas');
+    var r = global.devicePixelRatio || 1;
+    cv.width = Math.round(w * r); cv.height = Math.round(h * r);
+    cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    var c = cv.getContext && cv.getContext('2d');
+    if (c && c.setTransform) c.setTransform(r, 0, 0, r, 0, 0);
+    cv._w = w; cv._h = h;
+    return cv;
+  }
+  /* A bar with a 4 px rounded top on the baseline. */
+  function bar(c, x, y, w, h) {
+    var r = Math.min(4, w / 2, h);
+    c.beginPath();
+    c.moveTo(x, y + h); c.lineTo(x, y + r);
+    c.quadraticCurveTo(x, y, x + r, y); c.lineTo(x + w - r, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + r); c.lineTo(x + w, y + h);
+    c.closePath();
+  }
+
+  /* The weeks: a bar each, as tall as the share done. Weeks not begun are an
+     outline; the week the walker is in is named. Tests and races sit over
+     their week's bar. Returns the geometry, for tools/uitest. */
+  function drawWeeks(cv, weeks, benches, nowWeek) {
+    var c = cv.getContext && cv.getContext('2d'), P = pal();
+    // A row for test and race labels, then one for each week's share, then the bars.
+    var W = cv._w, H = cv._h, top = 50, base = H - 28, n = weeks.length;
+    var slot = W / Math.max(n, 1), bw = Math.min(70, slot - 2);
+    var out = [];
+    weeks.forEach(function (wk, i) {
+      var x = i * slot + (slot - bw) / 2, h = wk.share == null ? 0 : Math.max(2, wk.share * (base - top));
+      out.push({ week: wk.week, x: x, h: h });
+      if (!c) return;
+      if (wk.ahead) {
+        c.strokeStyle = P.grid; c.lineWidth = 2;
+        bar(c, x + 1, top + 1, bw - 2, base - top - 1); c.stroke();
+      } else {
+        c.fillStyle = P.grid;
+        bar(c, x, top, bw, base - top); c.fill();
+        if (h > 0) { c.fillStyle = P.accent; bar(c, x, base - h, bw, h); c.fill(); }
+        c.fillStyle = P.dim; c.font = '15px sans-serif'; c.textAlign = 'center';
+        c.fillText(wk.share == null ? '—' : Math.round(wk.share * 100) + '%', x + bw / 2, top - 8);
+      }
+      c.fillStyle = wk.week === nowWeek ? P.ink : P.faint;
+      c.font = (wk.week === nowWeek ? '600 ' : '') + '14px sans-serif'; c.textAlign = 'center';
+      c.fillText((wk.week === nowWeek ? 'Week ' : '') + wk.week, x + bw / 2, H - 8);
+    });
+    benches.forEach(function (b) {
+      var o = out[b.week - 1];
+      if (!o || !c) return;
+      c.fillStyle = P.ink; c.font = '13px sans-serif'; c.textAlign = 'center';
+      c.fillText((b.type === 'race' ? 'RACE ' : 'TEST ') + S.mmss(b.sec), o.x + bw / 2, 14);
+    });
+    return out;
+  }
+
+  /* One kind of run against the plan's days, start to finish, so where a
+     point sits says when in the plan it was. Returns the points' positions,
+     which a tap is matched against. */
+  function drawSeries(cv, ser, benches, span) {
+    var c = cv.getContext && cv.getContext('2d'), P = pal();
+    // R leaves room for the last value's label to the right of its point.
+    var W = cv._w, H = cv._h, L = 92, R = 78, T = 16, B = H - 26;
+    var ups = ser.points.map(function (p) { return upValue(ser.measure, p.v); });
+    var lo = Math.min.apply(null, ups), hi = Math.max.apply(null, ups);
+    // A flat or single line sits in the middle, not on an edge.
+    var pad = (hi - lo) * 0.15 || Math.abs(hi) * 0.05 || 1;
+    lo -= pad; hi += pad;
+    var X = function (iso) { return L + (W - L - R) * (dayOf(iso) - span.from) / Math.max(1, span.to - span.from); };
+    var Y = function (u) { return B - (B - T) * (u - lo) / (hi - lo); };
+    var pts = ser.points.map(function (p, i) { return { x: X(p.date), y: Y(ups[i]), p: p }; });
+    if (!c) return pts;
+    // Recessive frame: the baseline and the two extremes' values on the left.
+    c.strokeStyle = P.grid; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(L, B + .5); c.lineTo(W - R, B + .5); c.stroke();
+    c.fillStyle = P.faint; c.font = '13px sans-serif'; c.textAlign = 'left';
+    for (var w = 1; w <= span.weeks; w++) {
+      var wx = L + (W - L - R) * ((w - 1) * 7) / Math.max(1, span.to - span.from);
+      c.fillText(w === 1 ? 'Wk 1' : String(w), wx, H - 6);
+    }
+    benches.forEach(function (b) {
+      if (/^benchmark:/.test(ser.key)) return;
+      var bx = Math.round(X(b.date)) + .5;
+      c.strokeStyle = P.faint; c.setLineDash && c.setLineDash([3, 4]);
+      c.beginPath(); c.moveTo(bx, T); c.lineTo(bx, B); c.stroke();
+      c.setLineDash && c.setLineDash([]);
+      c.fillStyle = P.faint; c.textAlign = 'center';
+      c.fillText(b.type === 'race' ? 'Race' : 'Test', bx, T - 3 < 10 ? 11 : T - 3);
+    });
+    c.strokeStyle = P.accent; c.lineWidth = 2;
+    c.beginPath();
+    pts.forEach(function (q, i) { if (i) c.lineTo(q.x, q.y); else c.moveTo(q.x, q.y); });
+    if (pts.length > 1) c.stroke();
+    pts.forEach(function (q) {
+      c.beginPath(); c.arc(q.x, q.y, 5, 0, Math.PI * 2);
+      // A 2 px ring of the surface, so a point reads over the line.
+      c.lineWidth = 2; c.strokeStyle = P.surface; c.stroke();
+      if (q.p.outdoor) { c.fillStyle = P.surface; c.fill(); c.lineWidth = 2; c.strokeStyle = P.accent;
+        c.beginPath(); c.arc(q.x, q.y, 4, 0, Math.PI * 2); c.stroke(); }
+      else { c.fillStyle = P.accent; c.fill(); }
+    });
+    // Direct labels on the first and last only; the rest on a tap.
+    c.fillStyle = P.ink; c.font = '15px sans-serif'; c.textAlign = 'right';
+    var first = pts[0], last = pts[pts.length - 1];
+    c.fillText(valueText(ser.measure, first.p.v), L - 10, first.y + 5);
+    if (pts.length > 1) {
+      c.textAlign = 'left';
+      c.fillText(valueText(ser.measure, last.p.v), last.x + 10, last.y + 5);
+    }
+    return pts;
+  }
+
+  function pointLine(ser, p) {
+    var bits = [DOW[weekday(dayOf(p.date))] + ' ' + dateLabel(dayOf(p.date)).slice(4), 'week ' + p.week,
+                valueText(ser.measure, p.v)];
+    if (p.outdoor) bits.push('outdoors');
+    if (p.partial) bits.push('partial');
+    if (p.edited) bits.push('edited');
+    return bits.join(' · ');
+  }
+
+  function openProgress() {
+    prog = call('planProgress', withOutdoor);
+    show('progress');
+  }
+
+  function renderProgress(body) {
+    $('tpNext').style.display = 'none';
+    if (!prog || !prog.ok) { body.appendChild(el('div', 'tpnone', 'Nothing to show yet.')); return; }
+    var start = dayOf(st.enrollment.startDate), n = prog.weeks.length;
+    var span = { from: start, to: start + n * 7 - 1, weeks: n };
+    var head = el('div', 'tpghead');
+    head.appendChild(el('div', 't', 'Each week, the days done'));
+    var tg = el('button', 'tpchip wide tpout' + (withOutdoor ? ' on' : ''),
+                withOutdoor ? 'OUTDOOR RUNS: SHOWN' : 'OUTDOOR RUNS: HIDDEN');
+    S.tap(tg, function () { withOutdoor = !withOutdoor; openProgress(); });
+    head.appendChild(tg);
+    body.appendChild(head);
+    var wcv = canvas(1200, 146);
+    wcv.className = 'tpweeks';
+    body.appendChild(wcv);
+    var geo = drawWeeks(wcv, prog.weeks, prog.benchmarks, st.day ? st.day.week : 0);
+    wcv._geo = geo;
+
+    var grid = el('div', 'tpgrid');
+    if (!prog.series.length) {
+      grid.appendChild(el('div', 'tpnone', 'No runs to chart yet. Each kind of run gets its own chart ' +
+        'from its first flat run on: hills and swapped workouts are left out.'));
+    }
+    prog.series.forEach(function (ser) {
+      var box = el('div', 'tpchart');
+      box.appendChild(el('div', 't', S.esc(keyTitle(ser.key)) + ' <span>' + MEASURE[ser.measure] +
+        ' · up is better</span>'));
+      var cv = canvas(585, 170);
+      box.appendChild(cv);
+      var cap = el('div', 'c', S.esc(pointLine(ser, ser.points[ser.points.length - 1])));
+      box.appendChild(cap);
+      var pts = drawSeries(cv, ser, prog.benchmarks, span);
+      cv._pts = pts;
+      /* A tap reads the nearest run out under the chart: the hit target is
+         the whole width, so a finger need not find a 10 px dot. */
+      S.tap(cv, function (e) {
+        var t = e.touches ? e.touches[0] : e, r = cv.getBoundingClientRect();
+        var x = t.clientX - r.left, best = null;
+        pts.forEach(function (q) { if (!best || Math.abs(q.x - x) < Math.abs(best.x - x)) best = q; });
+        if (best) cap.textContent = pointLine(ser, best.p);
+      });
+      grid.appendChild(box);
+    });
+    body.appendChild(grid);
+  }
+
+  // --- new paces from a test or race -----------------------------------------------
+
+  function renderProposal(body) {
+    if (!prop || !prop.from) { show('home'); return; }
+    var f = prop.from;
+    body.appendChild(el('div', 'tpnote', S.esc('Your ' + benchName(f) + ' on ' + dateLabel(dayOf(f.date), true) +
+      ', week ' + f.week + ': ' + bare(f.m) + ' in ' + S.mmss(f.sec) + (f.outdoor ? ', outdoors' : '') + '.') +
+      '<br>These are the paces it suggests. Nothing changes unless you take them.'));
+    var t = '<table class="tpptab"><tr><th></th><th>Now</th><th>Suggested</th><th></th></tr>';
+    PACES.forEach(function (d) {
+      var a = prop.current[d.k], b = prop.proposed[d.k];
+      var diff = Math.round(Math.abs(3600 / speedIn(b) - 3600 / speedIn(a)));
+      var ch = Math.abs(a - b) < 0.05 ? 'same' : (b > a ? diff + ' s faster' : diff + ' s slower');
+      t += '<tr><td class="k">' + d.name + '</td><td>' + paceLabel(a) + '</td><td><b>' + paceLabel(b) +
+           '</b></td><td class="d">' + ch + '</td></tr>';
+    });
+    body.appendChild(el('div', 'tppwrap', t + '</table>'));
+    var keep = el('button', 'tpkeep', 'KEEP MINE');
+    S.tap(keep, function () { answerProposal(false); });
+    body.appendChild(keep);
+    $('tpNext').textContent = 'USE THESE';
+  }
+
+  function answerProposal(apply) {
+    var r = call('planProposalAnswer', JSON.stringify({ id: prop.from.id, apply: apply }));
+    if (!r || !r.ok) { $('tpMsg').textContent = (r && r.error) || 'not saved'; return; }
+    st = r;
+    prop = null;
+    show('home');
+  }
+
+  // --- the report ------------------------------------------------------------------
+
+  function renderReport(body) {
+    $('tpNext').style.display = 'none';
+    var r = call('planReport');
+    if (!r || !r.ok) { body.appendChild(el('div', 'tpnone', S.esc((r && r.error) || 'No report yet.'))); return; }
+    var p = st.plan, start = dayOf(st.enrollment.startDate);
+    body.appendChild(el('div', 'tprhead', S.esc(planName(p)) + ' <span>' + S.esc(dateLabel(start, true) +
+      ' to ' + dateLabel(start + p.weeks * 7 - 1, true)) + '</span>'));
+    var tiles = el('div', 'tprtiles');
+    function tile(k, v, u) { tiles.appendChild(el('div', 'tprtile', '<div class="k">' + k + '</div><div class="v">' +
+      v + (u ? '<small>' + u + '</small>' : '') + '</div>')); }
+    tile('Days done', r.asked ? Math.round(r.done / r.asked * 100) + '%' : '—', r.done + ' of ' + r.asked);
+    tile('Partial', String(r.partial));
+    tile('Missed', String(r.missed));
+    tile('Runs', String(r.runs));
+    var dm = bare(r.m), sp = dm.lastIndexOf(' ');
+    tile('Distance', dm.slice(0, sp), dm.slice(sp + 1));
+    tile('Time running', S.mmss(r.sec));
+    body.appendChild(tiles);
+    var wcv = canvas(1200, 130);
+    wcv.className = 'tpweeks';
+    body.appendChild(wcv);
+    drawWeeks(wcv, r.weeks, r.benchmarks, 0);
+
+    var cols = el('div', 'tprcols');
+    var bl = '<div class="k">Tests and races</div>';
+    if (!r.benchmarks.length) bl += '<div class="x">None run whole.</div>';
+    r.benchmarks.forEach(function (b) {
+      bl += '<div class="r">' + S.esc('Week ' + b.week + ' ' + benchName(b) + ' · ' + bare(b.m) + ' in ' +
+        S.mmss(b.sec) + ' · ' + paceLabel(b.m / b.sec * 3.6) + (b.outdoor ? ' · outdoors' : '')) + '</div>';
+    });
+    cols.appendChild(el('div', 'tprcol', bl));
+    var gl = '<div class="k">Biggest gains, first run to last</div>';
+    var up = r.gains.filter(function (g) { return g.gain > 0.0005; }).slice(0, 3);
+    if (!up.length) gl += '<div class="x">Nothing to set against: a gain needs two flat runs of a kind.</div>';
+    up.forEach(function (g) {
+      gl += '<div class="r">' + S.esc(keyTitle(g.key) + ': ' + valueText(g.measure, g.first.v) + ' → ' +
+        valueText(g.measure, g.last.v)) + ' <b>' + (g.gain * 100).toFixed(1) + '% better</b></div>';
+    });
+    cols.appendChild(el('div', 'tprcol', gl));
+    body.appendChild(cols);
+  }
+
   // --- actions --------------------------------------------------------------------
 
   function next() {
     if (view === 'day') { if (built && built.workout) runDay(null, false); return; }
     if (view === 'move') { saveMove(); return; }
     if (view === 'outdoor') { saveOutdoor(); return; }
+    if (view === 'proposal') { answerProposal(true); return; }
     if (view === 'home') {
       paceOnly = false;
       pick = null;
@@ -899,7 +1211,7 @@
   }
 
   function back() {
-    if (view === 'day') { show('home'); return; }
+    if (view === 'day' || view === 'progress' || view === 'proposal' || view === 'report') { show('home'); return; }
     if (view === 'swap' || view === 'move' || view === 'outdoor') { show('day'); return; }
     if (view === 'home' || (view === 'distance' && !(st.enrollment && st.plan))) { close(); return; }
     if (paceOnly && view === 'paces') { paceOnly = false; show('home'); return; }
