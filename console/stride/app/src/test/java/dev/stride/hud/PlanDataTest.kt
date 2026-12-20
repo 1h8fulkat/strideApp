@@ -67,6 +67,26 @@ class PlanDataTest {
         }
     }
 
+    /** Owner, 20 Dec 2026: every hill in a plan targets a 5% grade, and nothing else climbs. */
+    @Test fun everyHillIsFivePercentAndOnlyHillsClimb() {
+        var hills = 0
+        for (e in repo.index()) for (w in repo.plan(e.id)!!.weeks) for (d in w.days) {
+            val i = d.entry as? PlanData.Entry.Interval ?: continue
+            if (i.workGrade > 0) { hills++; assertEquals(e.id, 5.0, i.workGrade, 0.0) }
+        }
+        assertEquals(15, hills)   // half advanced 3, each advanced marathon 6
+    }
+
+    @Test fun anIntervalsRepGradeIsOptionalAndBounded() {
+        fun iv(extra: String) = """{"type":"interval","reps":6,"work_m":400,"recover_m":400$extra}"""
+        assertEquals(0.0, ((PlanData.parsePlan(plan(*six(iv("")))) as PlanData.Result.Ok)
+            .value.weeks[0].days[0].entry as PlanData.Entry.Interval).workGrade, 0.0)
+        assertEquals(5.0, ((PlanData.parsePlan(plan(*six(iv(",\"work_grade\":5")))) as PlanData.Result.Ok)
+            .value.weeks[0].days[0].entry as PlanData.Entry.Interval).workGrade, 0.0)
+        assertNotNull(why(plan(*six(iv(",\"work_grade\":-1")))))
+        assertNotNull(why(plan(*six(iv(",\"work_grade\":16")))))
+    }
+
     @Test fun beginner5kIsTheScheduleAsTranscribed() {
         val p = repo.plan("5k-beginner")!!
         assertEquals(8, p.weeks.size)

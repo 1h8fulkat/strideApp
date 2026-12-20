@@ -49,8 +49,8 @@ object PlanWorkout {
         val e = day.entry
         fun steady(label: String, m: Double?, s: Int?, kph: Double) =
             Hiit.Item.Single(Hiit.Phase(label, s ?: 0, kph, 0.0, meters = m))
-        fun part(label: String, a: PlanData.Amount, kph: Double) =
-            Hiit.Phase(label, a.sec ?: 0, kph, 0.0, meters = a.meters)
+        fun part(label: String, a: PlanData.Amount, kph: Double, grade: Double = 0.0) =
+            Hiit.Phase(label, a.sec ?: 0, kph, grade, meters = a.meters)
         val items: List<Hiit.Item> = when (e) {
             is PlanData.Entry.Steady -> listOf(when (e.type) {
                 "fast" -> steady("Fast run", e.meters, e.sec, pace.fast)
@@ -59,7 +59,8 @@ object PlanWorkout {
             })
             is PlanData.Entry.Walk -> listOf(steady("Walk", null, e.sec, pace.walk))
             is PlanData.Entry.Interval -> listOf(Hiit.Item.Grouped(Hiit.Group("Intervals", e.reps, listOf(
-                part("Rep", e.work, pace.interval),
+                // A hill rep climbs; its recovery is flat, as walking back down would be.
+                part("Rep", e.work, pace.interval, e.workGrade),
                 part("Recover", e.recover, pace.recovery),
             ))))
             // The easy opening is the warm-up (see warmupSec); the tempo

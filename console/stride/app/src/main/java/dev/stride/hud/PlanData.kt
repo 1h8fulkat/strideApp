@@ -44,6 +44,8 @@ object PlanData {
     /** The longest a rep or its recovery can be and still be a rep. */
     const val MAX_REP_M = 5_000.0
     const val MAX_REP_S = 30 * 60
+    /** Steeper than any hill rep a plan asks for; the board's own range still clamps it. */
+    const val MAX_REP_GRADE = 15.0
 
     // --- model ----------------------------------------------------------------
 
@@ -64,7 +66,13 @@ object PlanData {
          * and folding them into `easy` would set the belt to a run pace.
          */
         data class Walk(val sec: Int) : Entry() { override val type = "walk" }
-        data class Interval(val reps: Int, val work: Amount, val recover: Amount) : Entry() {
+        /**
+         * [workGrade] is the incline of each rep, in percent; 0 is flat. Not
+         * in the spec's list: hill reps (owner, 20 Dec 2026) climb at 5% and
+         * recover flat, so only the rep carries a grade.
+         */
+        data class Interval(val reps: Int, val work: Amount, val recover: Amount,
+                            val workGrade: Double = 0.0) : Entry() {
             override val type = "interval"
         }
         data class Tempo(val easySec: Int, val fastSec: Int, val coolSec: Int) : Entry() {
@@ -183,7 +191,10 @@ object PlanData {
             "interval" -> {
                 val reps = j.optInt("reps", 0)
                 if (reps !in 1..MAX_REPS) refuse("reps must be 1 to $MAX_REPS")
-                Entry.Interval(reps, amount(j, "work"), amount(j, "recover"))
+                // Absent is flat, so every interval written before hills had a grade reads as it did.
+                val grade = j.optDouble("work_grade", 0.0)
+                if (grade.isNaN() || grade < 0 || grade > MAX_REP_GRADE) refuse("work_grade must be 0 to $MAX_REP_GRADE")
+                Entry.Interval(reps, amount(j, "work"), amount(j, "recover"), grade)
             }
             "tempo" -> Entry.Tempo(
                 optSec(j, "easy_s", MAX_S) ?: refuse("tempo needs easy_s"),

@@ -70,6 +70,14 @@ class PlanBuilderTest {
         assertFalse(PlanWorkout.onTreadmill(PlanData.Entry.Off("strength")))
     }
 
+    @Test fun aHillRepClimbsAndItsRecoveryIsFlat() {
+        val b = build(PlanData.Entry.Interval(6, PlanData.Amount(400.0, null), PlanData.Amount(400.0, null), 5.0))
+        val g = (b.workout.items.single() as Hiit.Item.Grouped).group
+        assertEquals(listOf(5.0, 0.0), g.phases.map { it.grade })
+        val steps = Hiit.expand(b.workout, 1.6, 19.0, -3.0, 12.0)
+        assertEquals(6, steps.count { it.grade == 5.0 })
+    }
+
     @Test fun everyShippedTreadmillDayBuildsAndExpands() {
         val repo = PlanRepository { name -> java.io.File("src/main/assets/plans", name).takeIf { it.isFile }?.readText() }
         for (e in repo.index()) {

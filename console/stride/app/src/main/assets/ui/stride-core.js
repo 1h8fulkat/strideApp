@@ -2310,16 +2310,16 @@ function stub() {
     var f = stubPlanFile(), wk = f && f.weeks[w - 1], d = wk && wk.days[i];
     if (!d) return JSON.stringify({ ok: false, error: 'no such plan day' });
     var pace = stubPlans[stubWalker].pace;
-    var one = function (name, m, sec, kph) {
-      return m != null ? { type: 'phase', name: name, m: m, kph: kph, grade: 0 }
-                       : { type: 'phase', name: name, sec: sec, kph: kph, grade: 0 };
+    var one = function (name, m, sec, kph, grade) {
+      return m != null ? { type: 'phase', name: name, m: m, kph: kph, grade: grade || 0 }
+                       : { type: 'phase', name: name, sec: sec, kph: kph, grade: grade || 0 };
     };
     var items, warm = 0, planned = 0;
     if (d.type === 'easy' || d.type === 'long') items = [one(d.type === 'long' ? 'Long run' : 'Easy run', d.distance_m, d.duration_s, pace.easy)];
     else if (d.type === 'fast') items = [one('Fast run', d.distance_m, d.duration_s, pace.fast)];
     else if (d.type === 'walk') items = [one('Walk', null, d.duration_s, pace.walk)];
     else if (d.type === 'interval') items = [{ type: 'group', name: 'Intervals', rounds: d.reps, phases: [
-      one('Rep', d.work_m, d.work_s, pace.interval), one('Recover', d.recover_m, d.recover_s, pace.recovery)] }];
+      one('Rep', d.work_m, d.work_s, pace.interval, d.work_grade), one('Recover', d.recover_m, d.recover_s, pace.recovery)] }];
     else if (d.type === 'tempo') { items = [one('Tempo', null, d.fast_s, pace.tempo), one('Ease off', null, d.cool_s, pace.easy)]; warm = d.easy_s; }
     else if (d.type === 'test' || d.type === 'race') items = [one(d.type === 'race' ? 'Race' : 'Test', d.distance_m, null, pace.fast)];
     else return JSON.stringify({ ok: true, workout: null });

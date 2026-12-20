@@ -58,6 +58,26 @@ class PlanMetricsTest {
         assertNull(m.eff)
     }
 
+    /**
+     * Hill reps (owner, 20 Dec 2026: 5%) are their own key, so they never
+     * meet flat 400s, and "on the planned incline" means the reps climb and
+     * the recoveries do not.
+     */
+    @Test fun hillRepsAreTheirOwnKeyAndCountWhenTheyHoldTheHill() {
+        val hill = PlanData.Entry.Interval(6, PlanData.Amount(400.0, null), PlanData.Amount(400.0, null), 5.0)
+        assertEquals("interval:400m@5%", pm.keyFor(hill))
+        assertEquals(5.0, pm.workGrade("interval:400m@5%"), 0.0)
+        assertEquals(0.0, pm.workGrade("interval:400m"), 0.0)
+        val segs = reps(listOf(100.0, 96.0, 98.0, 104.0))
+        val onReps = { s: Double -> if (segs.any { it.label == "Rep" && s >= it.startSec && s < it.endSec }) 5.0 else 0.0 }
+        assertEquals(true, pm.ofTreadmill("interval:400m@5%", "interval", segs, trace(1200, { 170 }, onReps)).flat)
+        // Run flat, a hill day is off its plan; climbed, a flat day is.
+        assertEquals(false, pm.ofTreadmill("interval:400m@5%", "interval", segs, trace(1200, { 170 })).flat)
+        assertEquals(false, pm.ofTreadmill("interval:400m", "interval", segs, trace(1200, { 170 }, onReps)).flat)
+        // A recovery left on the hill is off the plan too.
+        assertEquals(false, pm.ofTreadmill("interval:400m@5%", "interval", segs, trace(1200, { 170 }, { 5.0 })).flat)
+    }
+
     @Test fun aMissingPulseIsMissingNotZero() {
         val segs = listOf(seg("Easy run", 300.0, 1500.0, 800.0, 3200.0))
         val m = pm.ofTreadmill("easy", "easy", segs, trace(1600, { 0 }))

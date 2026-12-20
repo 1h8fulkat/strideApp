@@ -275,7 +275,8 @@
   function describe(d) {
     var k = KIND[d.type] || d.type;
     if (d.type === 'interval') {
-      return k + ' · ' + d.reps + ' × ' + amount(d, 'work') + ', ' + amount(d, 'recover') + ' recovery';
+      return k + ' · ' + d.reps + ' × ' + amount(d, 'work') + (d.work_grade > 0 ? ' at ' + d.work_grade + '% incline' : '') +
+        ', ' + amount(d, 'recover') + ' recovery';
     }
     if (d.type === 'tempo') {
       return k + ' · ' + S.mmss(d.easy_s) + ' easy, ' + S.mmss(d.fast_s) + ' tempo, ' + S.mmss(d.cool_s) + ' easy';
@@ -905,8 +906,10 @@
   function benchName(b) { return (b.type === 'race' ? 'race' : 'test'); }
   function keyTitle(key) {
     var m;
-    if ((m = /^interval:(\d+)m$/.exec(key))) return bare(+m[1]) + ' reps';
-    if ((m = /^interval:(\d+)s$/.exec(key))) return S.mmss(+m[1]) + ' reps';
+    // A hill rep's key ends in its grade ("interval:400m@5%"): its own series.
+    var reps = /@[0-9.]+%$/.test(key) ? ' hill reps' : ' reps';
+    if ((m = /^interval:(\d+)m(@[0-9.]+%)?$/.exec(key))) return bare(+m[1]) + reps;
+    if ((m = /^interval:(\d+)s(@[0-9.]+%)?$/.exec(key))) return S.mmss(+m[1]) + reps;
     if ((m = /^benchmark:(\d+)m$/.exec(key))) return bare(+m[1]) + ' tests and races';
     return { easy: 'Easy and long runs', tempo: 'Tempo runs', fast: 'Fast runs', walk: 'Walks' }[key] || key;
   }

@@ -18,7 +18,8 @@
      "reps": 6,
      "work_m": 400,
      "recover_m": 400,
-     "note": "Hill reps: add incline to each rep in the editor, recover flat."
+     "work_grade": 5,
+     "note": "Hill reps: each rep climbs at 5%; the jog between is flat."
     },
     {
      "type": "easy",
@@ -95,7 +96,8 @@
      "type": "interval",
      "reps": 7,
      "work_m": 400,
-     "recover_m": 400
+     "recover_m": 400,
+     "work_grade": 5
     },
     {
      "type": "easy",
@@ -168,7 +170,8 @@
      "type": "interval",
      "reps": 8,
      "work_m": 400,
-     "recover_m": 400
+     "recover_m": 400,
+     "work_grade": 5
     },
     {
      "type": "easy",

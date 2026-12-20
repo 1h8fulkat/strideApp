@@ -69,7 +69,8 @@ object PlanTalk {
     fun describe(e: PlanData.Entry, mi: Boolean): String {
         val k = KIND[e.type] ?: e.type
         return when (e) {
-            is PlanData.Entry.Interval -> "$k · ${e.reps} × ${amount(e.work, mi)}, ${amount(e.recover, mi)} recovery"
+            is PlanData.Entry.Interval -> "$k · ${e.reps} × ${amount(e.work, mi)}" + hill(e.workGrade) +
+                ", ${amount(e.recover, mi)} recovery"
             is PlanData.Entry.Tempo -> "$k · ${clock(e.easySec.toDouble())} easy, ${clock(e.fastSec.toDouble())} tempo, " +
                 "${clock(e.coolSec.toDouble())} easy"
             is PlanData.Entry.Steady -> e.meters?.let { "$k · ${distance(it, mi)}" }
@@ -86,10 +87,14 @@ object PlanTalk {
      */
     val KEY_TYPES = setOf("interval", "tempo", "long", "fast", "test", "race")
 
-    /** A kind of run by its comparison key, as a coach would say it: "400 m reps", "easy run". */
+    /** " at 5% incline" for a hill rep, nothing on the flat. */
+    private fun hill(g: Double) = if (g <= 0.0) "" else " at ${if (g == Math.floor(g)) g.toLong().toString() else g.toString()}% incline"
+
+    /** A kind of run by its comparison key, as a coach would say it: "400 m reps", "400 m hill reps", "easy run". */
     fun kindOf(key: String, mi: Boolean): String {
-        Regex("^interval:(\\d+)m$").find(key)?.let { return "${distance(it.groupValues[1].toDouble(), mi)} reps" }
-        Regex("^interval:(\\d+)s$").find(key)?.let { return "${clock(it.groupValues[1].toDouble())} reps" }
+        val reps = if (PlanMetrics.workGrade(key) > 0) "hill reps" else "reps"
+        Regex("^interval:(\\d+)m(@[0-9.]+%)?$").find(key)?.let { return "${distance(it.groupValues[1].toDouble(), mi)} $reps" }
+        Regex("^interval:(\\d+)s(@[0-9.]+%)?$").find(key)?.let { return "${clock(it.groupValues[1].toDouble())} $reps" }
         Regex("^benchmark:(\\d+)m$").find(key)?.let { return "${distance(it.groupValues[1].toDouble(), mi)} test" }
         return mapOf("easy" to "easy run", "tempo" to "tempo run", "fast" to "fast run", "walk" to "walk")[key] ?: "run"
     }

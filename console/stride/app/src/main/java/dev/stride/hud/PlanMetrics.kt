@@ -21,8 +21,9 @@ import org.json.JSONObject
  *  - easy, long and walking days by efficiency, metres per heartbeat, which
  *    holds still as the pace moves a little
  *  - tests and races by their distance
- * A session that climbed is left out, since hill and flat are not the same
- * run (v1: flat only). A swapped session is left out too: it ran the walker's
+ * A session off its planned incline is left out, since hill and flat are not
+ * the same run: flat days must stay flat, and a hill day's reps must hold
+ * the hill (its key carries the grade, so hills meet only hills). A swapped session is left out too: it ran the walker's
  * own workout, so its phases are not the plan's. A missing pulse is missing,
  * never 0, and leaves out only the figures that need it.
  *
@@ -30,7 +31,7 @@ import org.json.JSONObject
  */
 object PlanMetrics {
 
-    /** A segment is level enough to compare when its mean grade is within this. */
+    /** A segment is on its planned incline when its mean grade is within this of it. */
     const val FLAT_GRADE = 0.5
 
     /** Recovery is read over the first minute of a rest... */
@@ -48,8 +49,10 @@ object PlanMetrics {
      * @param reps     each work rep's seconds, in order
      * @param spread   slowest rep less fastest, seconds
      * @param recovery mean pulse drop over the first minute of each rest
-     * @param flat     every segment within [FLAT_GRADE]; null outdoors,
-     *                 where the console cannot know
+     * @param flat     every segment within [FLAT_GRADE] of its planned grade
+     *                 (the reps' for a hill day, 0 for the rest); null
+     *                 outdoors, where the console cannot know. Named for
+     *                 v1, when every plan day was flat, and stored so.
      */
     data class Metrics(
         val key: String, val type: String, val source: String,
@@ -67,11 +70,19 @@ object PlanMetrics {
         is PlanData.Entry.Steady -> if (e.type == "fast") "fast" else "easy"
         is PlanData.Entry.Walk -> "walk"
         is PlanData.Entry.Interval -> "interval:" +
-            (e.work.meters?.let { "${Math.round(it)}m" } ?: "${e.work.sec}s")
+            (e.work.meters?.let { "${Math.round(it)}m" } ?: "${e.work.sec}s") + gradeTag(e.workGrade)
         is PlanData.Entry.Tempo -> "tempo"
         is PlanData.Entry.Benchmark -> "benchmark:${Math.round(e.meters)}m"
         is PlanData.Entry.Off -> ""
     }
+
+    /** "@5%" for a hill rep, "" on the flat: the key keeps hill and flat reps apart. */
+    private fun gradeTag(g: Double): String =
+        if (g <= 0.0) "" else "@" + (if (g == Math.floor(g)) g.toLong().toString() else g.toString()) + "%"
+
+    /** The reps' planned grade from a key, 0 when it has none. */
+    fun workGrade(key: String): Double =
+        Regex("@([0-9.]+)%$").find(key)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
 
     /** What a phase is for, from the name PlanWorkout gives it. A phase renamed on the editor counts as steady running. */
     fun role(label: String): String = when (label) {
@@ -103,13 +114,14 @@ object PlanMetrics {
         return Math.round(read.sumOf { it.bpm }.toDouble() / read.size).toInt() to read.maxOf { it.bpm }
     }
 
-    private fun flatOf(segs: List<TrainingPlan.Segment>, trace: List<HrTrace.Sample>): Boolean? {
+    private fun flatOf(segs: List<TrainingPlan.Segment>, trace: List<HrTrace.Sample>, repGrade: Double): Boolean? {
         var any = false
         for (s in segs) {
             val g = within(trace, s.startSec, s.endSec)
             if (g.isEmpty()) continue
             any = true
-            if (Math.abs(g.sumOf { it.grade } / g.size) > FLAT_GRADE) return false
+            val want = if (role(s.label) == "work") repGrade else 0.0
+            if (Math.abs(g.sumOf { it.grade } / g.size - want) > FLAT_GRADE) return false
         }
         return if (any) true else null
     }
@@ -127,7 +139,7 @@ object PlanMetrics {
                     trace: List<HrTrace.Sample>): Metrics {
         val sec = segments.sumOf { it.endSec - it.startSec }
         val m = segments.sumOf { it.endM - it.startM }
-        val flat = flatOf(segments, trace)
+        val flat = flatOf(segments, trace, workGrade(key))
         fun over(segs: List<TrainingPlan.Segment>) = segs.flatMap { within(trace, it.startSec, it.endSec) }
         return when {
             key.startsWith("interval:") -> {
