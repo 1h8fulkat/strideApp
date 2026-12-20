@@ -37,6 +37,36 @@ class PlanDataTest {
         assertNull(repo.problem)
     }
 
+    /**
+     * The spec's catalogue: 21 plans. Half and marathon offer two plans at
+     * some levels, told apart by focus. A file lost from the folder would
+     * only shrink the pick screen, which nobody would notice, so the list is
+     * pinned here.
+     */
+    @Test fun theCatalogueIsAll21Plans() {
+        val want = listOf(
+            "5k-beginner", "5k-intermediate", "5k-advanced",
+            "10k-beginner", "10k-intermediate", "10k-advanced",
+            "15k-10mi-beginner", "15k-10mi-intermediate", "15k-10mi-advanced",
+            "half-beginner-endurance", "half-beginner-speed", "half-intermediate-endurance",
+            "half-intermediate-speed", "half-advanced",
+            "marathon-beginner-endurance", "marathon-beginner-speed", "marathon-intermediate-endurance",
+            "marathon-intermediate-speed", "marathon-advanced-endurance", "marathon-advanced-speed",
+        )
+        assertEquals(want.sorted(), repo.index().map { it.id }.sorted())
+    }
+
+    /** Every plan ends on its own race, on the Sunday of its last week. */
+    @Test fun everyPlanEndsOnItsRace() {
+        val race = mapOf("5k" to 5000.0, "10k" to 10000.0, "15k-10mi" to 15000.0, "half" to 21097.5, "marathon" to 42195.0)
+        for (e in repo.index()) {
+            val last = repo.plan(e.id)!!.weeks.last().days[6].entry as? PlanData.Entry.Benchmark
+            assertNotNull(e.id, last)
+            assertEquals(e.id, "race", last!!.type)
+            assertEquals(e.id, race[e.distance]!!, last.meters, 0.0)
+        }
+    }
+
     @Test fun beginner5kIsTheScheduleAsTranscribed() {
         val p = repo.plan("5k-beginner")!!
         assertEquals(8, p.weeks.size)

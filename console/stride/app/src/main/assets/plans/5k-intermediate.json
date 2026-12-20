@@ -1,0 +1,278 @@
+{
+ "id": "5k-intermediate",
+ "version": 1,
+ "distance": "5k",
+ "level": "intermediate",
+ "focus": null,
+ "weeks": [
+  {
+   "week": 1,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032,
+     "note": "Easy pace: you should be able to talk in full sentences."
+    },
+    {
+     "type": "interval",
+     "reps": 5,
+     "work_m": 400,
+     "recover_m": 400,
+     "note": "Hard reps, quicker than 5k effort, with an easy jog between."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "long",
+     "distance_m": 8046.72,
+     "note": "The week's long run. Keep it easy; the distance is the work."
+    }
+   ]
+  },
+  {
+   "week": 2,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 450,
+     "fast_s": 900,
+     "cool_s": 450,
+     "note": "Ease in, build to a strong steady effort in the middle, ease off."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 4828.032,
+     "note": "Quicker than easy, hard enough that talking gets difficult."
+    },
+    {
+     "type": "long",
+     "distance_m": 8046.72
+    }
+   ]
+  },
+  {
+   "week": 3,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "interval",
+     "reps": 6,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "long",
+     "distance_m": 9656.064
+    }
+   ]
+  },
+  {
+   "week": 4,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 525,
+     "fast_s": 1050,
+     "cool_s": 525
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "test",
+     "distance_m": 5000,
+     "note": "A time trial at full effort. It sets your paces for the next weeks."
+    }
+   ]
+  },
+  {
+   "week": 5,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "interval",
+     "reps": 7,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "long",
+     "distance_m": 9656.064
+    }
+   ]
+  },
+  {
+   "week": 6,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 600,
+     "fast_s": 1200,
+     "cool_s": 600
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "long",
+     "distance_m": 11265.408
+    }
+   ]
+  },
+  {
+   "week": 7,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "interval",
+     "reps": 8,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "long",
+     "distance_m": 11265.408
+    }
+   ]
+  },
+  {
+   "week": 8,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 450,
+     "fast_s": 900,
+     "cool_s": 450
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "race",
+     "distance_m": 5000,
+     "note": "Race day. Start easy and finish strong."
+    }
+   ]
+  }
+ ]
+}

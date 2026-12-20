@@ -1,0 +1,649 @@
+{
+ "id": "marathon-advanced-speed",
+ "version": 1,
+ "distance": "marathon",
+ "level": "advanced",
+ "focus": "speed",
+ "weeks": [
+  {
+   "week": 1,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032,
+     "note": "Easy pace: you should be able to talk in full sentences."
+    },
+    {
+     "type": "interval",
+     "reps": 3,
+     "work_m": 400,
+     "recover_m": 400,
+     "note": "Hill reps: add incline to each rep in the editor, recover flat."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 450,
+     "fast_s": 900,
+     "cool_s": 450,
+     "note": "Ease in, build to a strong steady effort in the middle, ease off."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 8046.72,
+     "note": "Run this at the pace you mean to hold on race day."
+    },
+    {
+     "type": "long",
+     "distance_m": 16093.44,
+     "note": "The week's long run. Keep it easy; the distance is the work."
+    }
+   ]
+  },
+  {
+   "week": 2,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 450,
+     "fast_s": 900,
+     "cool_s": 450
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "fast",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "long",
+     "distance_m": 17702.784
+    }
+   ]
+  },
+  {
+   "week": 3,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "interval",
+     "reps": 4,
+     "work_m": 800,
+     "recover_m": 400,
+     "note": "Reps quicker than marathon pace, with an easy jog between."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 450,
+     "fast_s": 900,
+     "cool_s": 450
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "long",
+     "distance_m": 12874.752
+    }
+   ]
+  },
+  {
+   "week": 4,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "interval",
+     "reps": 4,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 525,
+     "fast_s": 1050,
+     "cool_s": 525
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "long",
+     "distance_m": 20921.472
+    }
+   ]
+  },
+  {
+   "week": 5,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 525,
+     "fast_s": 1050,
+     "cool_s": 525
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "fast",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 11265.408
+    },
+    {
+     "type": "long",
+     "distance_m": 22530.816
+    }
+   ]
+  },
+  {
+   "week": 6,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "interval",
+     "reps": 5,
+     "work_m": 800,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 525,
+     "fast_s": 1050,
+     "cool_s": 525
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 11265.408
+    },
+    {
+     "type": "long",
+     "distance_m": 16093.44
+    }
+   ]
+  },
+  {
+   "week": 7,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "interval",
+     "reps": 5,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "tempo",
+     "easy_s": 600,
+     "fast_s": 1200,
+     "cool_s": 600
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 12874.752
+    },
+    {
+     "type": "long",
+     "distance_m": 25749.504
+    }
+   ]
+  },
+  {
+   "week": 8,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 600,
+     "fast_s": 1200,
+     "cool_s": 600
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "fast",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 12874.752
+    },
+    {
+     "type": "long",
+     "distance_m": 27358.848
+    }
+   ]
+  },
+  {
+   "week": 9,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "interval",
+     "reps": 6,
+     "work_m": 800,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "tempo",
+     "easy_s": 600,
+     "fast_s": 1200,
+     "cool_s": 600
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "race",
+     "distance_m": 21097.5,
+     "note": "A tune-up race: a check on your fitness partway through."
+    }
+   ]
+  },
+  {
+   "week": 10,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "interval",
+     "reps": 6,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "tempo",
+     "easy_s": 675,
+     "fast_s": 1350,
+     "cool_s": 675
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 14484.096
+    },
+    {
+     "type": "long",
+     "distance_m": 30577.536
+    }
+   ]
+  },
+  {
+   "week": 11,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "tempo",
+     "easy_s": 675,
+     "fast_s": 1350,
+     "cool_s": 675
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "fast",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 16093.44
+    },
+    {
+     "type": "long",
+     "distance_m": 32186.88
+    }
+   ]
+  },
+  {
+   "week": 12,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "interval",
+     "reps": 7,
+     "work_m": 800,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "tempo",
+     "easy_s": 675,
+     "fast_s": 1350,
+     "cool_s": 675
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "long",
+     "distance_m": 19312.128
+    }
+   ]
+  },
+  {
+   "week": 13,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "interval",
+     "reps": 7,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "tempo",
+     "easy_s": 750,
+     "fast_s": 1500,
+     "cool_s": 750
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 16093.44
+    },
+    {
+     "type": "long",
+     "distance_m": 32186.88
+    }
+   ]
+  },
+  {
+   "week": 14,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "tempo",
+     "easy_s": 675,
+     "fast_s": 1350,
+     "cool_s": 675
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "fast",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "long",
+     "distance_m": 19312.128
+    }
+   ]
+  },
+  {
+   "week": 15,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "interval",
+     "reps": 8,
+     "work_m": 800,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "tempo",
+     "easy_s": 600,
+     "fast_s": 1200,
+     "cool_s": 600
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 16093.44
+    },
+    {
+     "type": "long",
+     "distance_m": 32186.88
+    }
+   ]
+  },
+  {
+   "week": 16,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "interval",
+     "reps": 6,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "tempo",
+     "easy_s": 450,
+     "fast_s": 900,
+     "cool_s": 450
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "long",
+     "distance_m": 19312.128
+    }
+   ]
+  },
+  {
+   "week": 17,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "tempo",
+     "easy_s": 450,
+     "fast_s": 900,
+     "cool_s": 450
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "fast",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "long",
+     "distance_m": 12874.752
+    }
+   ]
+  },
+  {
+   "week": 18,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "interval",
+     "reps": 4,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "race",
+     "distance_m": 42195,
+     "note": "Race day. Start easy and finish strong."
+    }
+   ]
+  }
+ ]
+}

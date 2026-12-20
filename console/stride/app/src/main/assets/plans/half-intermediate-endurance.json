@@ -1,0 +1,393 @@
+{
+ "id": "half-intermediate-endurance",
+ "version": 1,
+ "distance": "half",
+ "level": "intermediate",
+ "focus": "endurance",
+ "weeks": [
+  {
+   "week": 1,
+   "days": [
+    {
+     "type": "crosstrain",
+     "note": "About 30 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032,
+     "note": "Easy pace: you should be able to talk in full sentences."
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    }
+   ]
+  },
+  {
+   "week": 2,
+   "days": [
+    {
+     "type": "crosstrain",
+     "note": "About 30 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "fast",
+     "distance_m": 6437.376,
+     "note": "Run this at the pace you mean to hold on race day."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "long",
+     "distance_m": 8046.72,
+     "note": "The week's long run. Keep it easy; the distance is the work."
+    }
+   ]
+  },
+  {
+   "week": 3,
+   "days": [
+    {
+     "type": "crosstrain",
+     "note": "About 40 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 5632.704
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "easy",
+     "distance_m": 5632.704
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 9656.064
+    }
+   ]
+  },
+  {
+   "week": 4,
+   "days": [
+    {
+     "type": "crosstrain",
+     "note": "About 40 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 5632.704
+    },
+    {
+     "type": "fast",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "easy",
+     "distance_m": 5632.704
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "long",
+     "distance_m": 11265.408
+    }
+   ]
+  },
+  {
+   "week": 5,
+   "days": [
+    {
+     "type": "crosstrain",
+     "note": "About 40 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "easy",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "long",
+     "distance_m": 12874.752
+    }
+   ]
+  },
+  {
+   "week": 6,
+   "days": [
+    {
+     "type": "crosstrain",
+     "note": "About 50 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "fast",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "race",
+     "distance_m": 5000,
+     "note": "A tune-up race: a check on your fitness partway through."
+    }
+   ]
+  },
+  {
+   "week": 7,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 7242.048
+    },
+    {
+     "type": "easy",
+     "distance_m": 11265.408
+    },
+    {
+     "type": "easy",
+     "distance_m": 7242.048
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "long",
+     "distance_m": 14484.096
+    }
+   ]
+  },
+  {
+   "week": 8,
+   "days": [
+    {
+     "type": "crosstrain",
+     "note": "About 50 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 7242.048
+    },
+    {
+     "type": "fast",
+     "distance_m": 11265.408
+    },
+    {
+     "type": "easy",
+     "distance_m": 7242.048
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "long",
+     "distance_m": 16093.44
+    }
+   ]
+  },
+  {
+   "week": 9,
+   "days": [
+    {
+     "type": "crosstrain",
+     "note": "About 60 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "easy",
+     "distance_m": 12874.752
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "race",
+     "distance_m": 10000
+    }
+   ]
+  },
+  {
+   "week": 10,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "fast",
+     "distance_m": 12874.752
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "long",
+     "distance_m": 17702.784
+    }
+   ]
+  },
+  {
+   "week": 11,
+   "days": [
+    {
+     "type": "crosstrain",
+     "note": "About 60 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "easy",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "fast",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "long",
+     "distance_m": 19312.128
+    }
+   ]
+  },
+  {
+   "week": 12,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "fast",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "race",
+     "distance_m": 21097.5,
+     "note": "Race day. Start easy and finish strong."
+    }
+   ]
+  }
+ ]
+}

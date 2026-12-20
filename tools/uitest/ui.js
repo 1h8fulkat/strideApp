@@ -2115,11 +2115,29 @@ JSDOM.fromFile(path, {
     const cards = () => [...$('tpBody').querySelectorAll('.tpcard')];
     check('plans: nobody on a plan opens on the distances', () =>
       on() && cards().length === 5 && /DISTANCE/i.test($('tpSteps').innerHTML) ? 'five distances' : '!' + cards().length);
-    check('plans: a distance with no plans yet cannot be picked', () =>
-      cards().filter(c => c.classList.contains('off')).length === 4 && !cards()[0].classList.contains('off')
-        ? '5K only' : '!' + cards().map(c => c.className).join(','));
+    // The whole catalogue (step 8): every distance can be picked, and says how many plans it holds.
+    check('plans: every distance has plans, each card counts them', () => {
+      const t = cards().map(c => c.querySelector('.h').textContent).join(',');
+      return !cards().some(c => c.classList.contains('off')) && t === '3 plans,3 plans,3 plans,5 plans,6 plans'
+        ? t : '!' + t;
+    });
+    // Half, beginner: two plans at one level, so the focus is the walker's choice, not ours.
+    click(cards()[3]);
+    const chip = name => [...$('tpBody').querySelectorAll('.tpchip')].filter(c => c.textContent === name)[0];
+    check('plans: a distance with three levels asks for one', () =>
+      /Pick a level/.test($('tpBody').textContent) && $('tpNext').style.display === 'none' ? 'asked' : '!' + $('tpBody').textContent);
+    click(chip('Beginner'));
+    check('plans: two plans at a level are offered by focus, neither chosen', () => {
+      const p = [...$('tpBody').querySelectorAll('.tpplan')];
+      const n = p.map(c => c.querySelector('.n').textContent).join(' / ');
+      return p.length === 2 && !p.some(c => c.classList.contains('on')) && /\(Endurance\)/.test(n) && /\(Speed\)/.test(n) &&
+        $('tpNext').style.display === 'none' ? n : '!' + n;
+    });
+    click($('tpBack'));
+    check('plans: ‹ goes back to the distances', () => cards().length === 5 ? 'distances' : '!' + $('tpBody').textContent);
     click(cards()[0]);
-    check('plans: one level with one plan is chosen for you', () => {
+    click(chip('Beginner'));
+    check('plans: one plan at a level is chosen for you', () => {
       const p = $('tpBody').querySelectorAll('.tpplan');
       return p.length === 1 && p[0].classList.contains('on') && /8 weeks · 3 runs a week · longest 4\.8 km/.test(p[0].textContent) &&
         $('tpNext').style.display === 'block' ? p[0].querySelector('.f').textContent : '!' + (p[0] && p[0].textContent);

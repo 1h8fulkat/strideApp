@@ -1,0 +1,333 @@
+{
+ "id": "15k-10mi-beginner",
+ "version": 1,
+ "distance": "15k-10mi",
+ "level": "beginner",
+ "focus": null,
+ "weeks": [
+  {
+   "week": 1,
+   "days": [
+    {
+     "type": "strength",
+     "note": "Stretching and light strength work."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688,
+     "note": "Easy pace: you should be able to talk in full sentences."
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 30 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688,
+     "note": "Add some light strength work after the run."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 30 minutes of easy exercise that is not running."
+    }
+   ]
+  },
+  {
+   "week": 2,
+   "days": [
+    {
+     "type": "strength"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 30 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688,
+     "note": "Add some light strength work after the run."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 30 minutes of easy exercise that is not running."
+    }
+   ]
+  },
+  {
+   "week": 3,
+   "days": [
+    {
+     "type": "strength"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 35 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688,
+     "note": "Add some light strength work after the run."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 6437.376,
+     "note": "The week's long run. Keep it easy; the distance is the work."
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 30 minutes of easy exercise that is not running."
+    }
+   ]
+  },
+  {
+   "week": 4,
+   "days": [
+    {
+     "type": "strength"
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 35 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688,
+     "note": "Add some light strength work after the run."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 40 minutes of easy exercise that is not running."
+    }
+   ]
+  },
+  {
+   "week": 5,
+   "days": [
+    {
+     "type": "strength"
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 40 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032,
+     "note": "Add some light strength work after the run."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 40 minutes of easy exercise that is not running."
+    }
+   ]
+  },
+  {
+   "week": 6,
+   "days": [
+    {
+     "type": "strength"
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 40 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032,
+     "note": "Add some light strength work after the run."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 50 minutes of easy exercise that is not running."
+    }
+   ]
+  },
+  {
+   "week": 7,
+   "days": [
+    {
+     "type": "strength"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 45 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032,
+     "note": "Add some light strength work after the run."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 50 minutes of easy exercise that is not running."
+    }
+   ]
+  },
+  {
+   "week": 8,
+   "days": [
+    {
+     "type": "strength"
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 45 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032,
+     "note": "Add some light strength work after the run."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 11265.408
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 60 minutes of easy exercise that is not running."
+    }
+   ]
+  },
+  {
+   "week": 9,
+   "days": [
+    {
+     "type": "strength"
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 45 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032,
+     "note": "Add some light strength work after the run."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 12874.752
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 60 minutes of easy exercise that is not running."
+    }
+   ]
+  },
+  {
+   "week": 10,
+   "days": [
+    {
+     "type": "strength"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "crosstrain",
+     "note": "About 30 minutes of easy exercise that is not running."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688,
+     "note": "Add some light strength work after the run."
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "race",
+     "distance_m": 15000,
+     "note": "Race day: a 15k, or 10 miles if that is the race you entered."
+    }
+   ]
+  }
+ ]
+}

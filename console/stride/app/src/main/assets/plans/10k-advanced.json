@@ -1,0 +1,314 @@
+{
+ "id": "10k-advanced",
+ "version": 1,
+ "distance": "10k",
+ "level": "advanced",
+ "focus": null,
+ "weeks": [
+  {
+   "week": 1,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032,
+     "note": "Easy pace: you should be able to talk in full sentences."
+    },
+    {
+     "type": "tempo",
+     "easy_s": 450,
+     "fast_s": 900,
+     "cool_s": 450,
+     "note": "Ease in, build to a strong steady effort in the middle, ease off."
+    },
+    {
+     "type": "interval",
+     "reps": 6,
+     "work_m": 400,
+     "recover_m": 400,
+     "note": "Reps at about your best mile pace, with an easy jog between."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "fast",
+     "distance_m": 3218.688,
+     "note": "Part of a longer run: add easy running before and after."
+    },
+    {
+     "type": "long",
+     "distance_m": 9656.064,
+     "note": "The week's long run. Keep it easy; the distance is the work."
+    }
+   ]
+  },
+  {
+   "week": 2,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 600,
+     "fast_s": 1200,
+     "cool_s": 600
+    },
+    {
+     "type": "interval",
+     "reps": 7,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "fast",
+     "distance_m": 3218.688,
+     "note": "Part of a longer run: add easy running before and after."
+    },
+    {
+     "type": "long",
+     "distance_m": 11265.408
+    }
+   ]
+  },
+  {
+   "week": 3,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 750,
+     "fast_s": 1500,
+     "cool_s": 750
+    },
+    {
+     "type": "interval",
+     "reps": 8,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "fast",
+     "distance_m": 4828.032,
+     "note": "Part of a longer run: add easy running before and after."
+    },
+    {
+     "type": "long",
+     "distance_m": 12874.752,
+     "note": "Last quarter a little quicker than easy, still short of race pace."
+    }
+   ]
+  },
+  {
+   "week": 4,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 450,
+     "fast_s": 900,
+     "cool_s": 450
+    },
+    {
+     "type": "interval",
+     "reps": 9,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "race",
+     "distance_m": 5000,
+     "note": "A tune-up race: a check on your fitness partway through."
+    }
+   ]
+  },
+  {
+   "week": 5,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 750,
+     "fast_s": 1500,
+     "cool_s": 750
+    },
+    {
+     "type": "interval",
+     "reps": 10,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "fast",
+     "distance_m": 4828.032,
+     "note": "Part of a longer run: add easy running before and after."
+    },
+    {
+     "type": "long",
+     "distance_m": 12874.752
+    }
+   ]
+  },
+  {
+   "week": 6,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 450,
+     "fast_s": 900,
+     "cool_s": 450
+    },
+    {
+     "type": "interval",
+     "reps": 11,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "race",
+     "distance_m": 8000
+    }
+   ]
+  },
+  {
+   "week": 7,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 900,
+     "fast_s": 1800,
+     "cool_s": 900
+    },
+    {
+     "type": "interval",
+     "reps": 12,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "fast",
+     "distance_m": 4828.032,
+     "note": "Part of a longer run: add easy running before and after."
+    },
+    {
+     "type": "long",
+     "distance_m": 16093.44
+    }
+   ]
+  },
+  {
+   "week": 8,
+   "days": [
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "tempo",
+     "easy_s": 450,
+     "fast_s": 900,
+     "cool_s": 450
+    },
+    {
+     "type": "interval",
+     "reps": 6,
+     "work_m": 400,
+     "recover_m": 400
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "race",
+     "distance_m": 10000,
+     "note": "Race day. Start easy and finish strong."
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,554 @@
+{
+ "id": "marathon-beginner-endurance",
+ "version": 1,
+ "distance": "marathon",
+ "level": "beginner",
+ "focus": "endurance",
+ "weeks": [
+  {
+   "week": 1,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032,
+     "note": "Easy pace: you should be able to talk in full sentences."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 9656.064,
+     "note": "The week's long run. Keep it easy; the distance is the work."
+    },
+    {
+     "type": "crosstrain",
+     "note": "Easy exercise that is not running: bike, swim or walk."
+    }
+   ]
+  },
+  {
+   "week": 2,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 11265.408
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 3,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 4,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 14484.096
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 5,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 16093.44
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 6,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 11265.408
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 7,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 19312.128
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 8,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "race",
+     "distance_m": 21097.5,
+     "note": "A tune-up race: a check on your fitness partway through."
+    }
+   ]
+  },
+  {
+   "week": 9,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 11265.408
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 16093.44
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 10,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 11265.408
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 24140.16
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 11,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "easy",
+     "distance_m": 12874.752
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 25749.504
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 12,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "easy",
+     "distance_m": 12874.752
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 19312.128
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 13,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "easy",
+     "distance_m": 14484.096
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 28968.192
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 14,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "easy",
+     "distance_m": 14484.096
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 22530.816
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 15,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "easy",
+     "distance_m": 16093.44
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 32186.88
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 16,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 8046.72
+    },
+    {
+     "type": "easy",
+     "distance_m": 12874.752
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 19312.128
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 17,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "easy",
+     "distance_m": 9656.064
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 12874.752
+    },
+    {
+     "type": "crosstrain"
+    }
+   ]
+  },
+  {
+   "week": 18,
+   "days": [
+    {
+     "type": "rest"
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "easy",
+     "distance_m": 6437.376
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "race",
+     "distance_m": 42195,
+     "note": "Race day. Start easy and finish strong."
+    }
+   ]
+  }
+ ]
+}
