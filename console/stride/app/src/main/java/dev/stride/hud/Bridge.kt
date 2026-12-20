@@ -704,6 +704,23 @@ class Bridge(private val a: MainActivity) {
         }
     }
 
+    /**
+     * What the coach is told about a plan day: the day, and the last flat
+     * run like it with its age. Null when the plan file cannot be read, which
+     * leaves the coach as it is on any HIIT run.
+     */
+    private fun planCoachContext(run: TrainingPlan.Run): PlanTalk.Context? = try {
+        val entry = a.plans.plan(run.planId, run.planVersion)?.weeks?.getOrNull(run.week - 1)
+            ?.days?.getOrNull(run.weekday)?.entry
+        entry?.let {
+            PlanTalk.context(run.week, run.weekday, it, run.key, a.planStore.sessions(run.personId),
+                a.planToday(), a.cfg.units() == "mi")
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "plan: no coach context: ${e.message}")
+        null
+    }
+
     /** Would [hiitSave] or [chooseHiitJson] take this? Changes nothing. */
     @JavascriptInterface fun hiitCheck(json: String): String {
         val r = try { Hiit.parse(JSONObject(json)) } catch (e: Exception) {
@@ -730,6 +747,7 @@ class Bridge(private val a: MainActivity) {
         if (steps.isEmpty()) return false
         a.clearPlan()
         a.planRun = run
+        if (run != null) a.coach.plan = planCoachContext(run)
         a.hiitSteps = steps
         a.hiitSpeedDue = false
         a.planSteps = a.hiitPlanSteps(steps)

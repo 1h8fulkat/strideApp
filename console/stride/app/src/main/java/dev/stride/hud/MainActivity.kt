@@ -155,6 +155,10 @@ class MainActivity : Activity() {
          *  refusal surfaces while the person is still looking at the button. */
         const val WRITE_TRIES = 15
         const val MQTT_EVERY_MS = 1000L
+        /** How often the plan sensors are looked at; sent only when they change (see publishPlans). */
+        const val PLAN_MQTT_EVERY_MS = 60_000L
+        /** ...or after this long, so a broker that lost its retained copy gets one back. */
+        const val PLAN_MQTT_REFRESH_MS = 15 * 60_000L
 
         /**
          * How long the board may say nothing before it counts as not answering.
@@ -1743,6 +1747,7 @@ class MainActivity : Activity() {
         hiitPhaseM = 0.0
         planRun = null
         lastPlanCompare = null
+        coach.plan = null
         planEdges.clear()
         planWorkEndSec = Double.NaN
         planWorkEndM = Double.NaN
@@ -2643,6 +2648,41 @@ class MainActivity : Activity() {
      * publishing switched on, never a guest. Written after History so the
      * figures are exactly the ones saved on the console.
      */
+    /** What each walker's plan sensors were last sent, and when (poll thread only). */
+    private val planSent = HashMap<String, Pair<String, Long>>()
+
+    /**
+     * Each publishing walker's plan, for their Home Assistant device
+     * (PlanTalk.status). Looked at once a minute and sent when it changes:
+     * a run logged, a day checked off, a new week, a new day's workout at
+     * midnight. Anyone who has never had a plan is left out, so nobody gets
+     * plan sensors for a feature they do not use; one who stopped theirs
+     * reads "None". Guests have no Person and never reach here.
+     */
+    private fun publishPlans() {
+        if (!mqtt.connected) { planSent.clear(); return }   // sent afresh on reconnect
+        val now = SystemClock.elapsedRealtime()
+        for (p in cfg.people().filter { it.publish }) {
+            try {
+                val st = planStore.state(p.id)
+                val e = st.enrollment
+                if (e == null && st.past.isEmpty()) continue
+                val entry = e?.let { en -> plans.index().firstOrNull { it.id == en.planId } }
+                val plan = e?.let { plans.plan(it.planId, it.planVersion) }
+                val json = PlanTalk.status(entry, plan, e, if (e != null) planStore.sessions(p.id, e) else emptyList(),
+                    planToday(), cfg.units() == "mi").toString()
+                val last = planSent[p.id]
+                if (last != null && last.first == json && now - last.second < PLAN_MQTT_REFRESH_MS) continue
+                if (mqtt.publishPlan(p, json)) {
+                    planSent[p.id] = json to now
+                    if (last?.first != json) Log.i(TAG, "mqtt: plan published for ${p.name}")
+                }
+            } catch (ex: Exception) {
+                Log.w(TAG, "mqtt: plan for ${p.name} not published: ${ex.message}")
+            }
+        }
+    }
+
     private fun publishLastRun(run: RunTotals, whole: RunTotals) {
         val person = cfg.person(walker)?.takeIf { it.publish } ?: return
         // A walk wholly inside the boot-before-NTP window has no true end time,
@@ -2965,6 +3005,7 @@ class MainActivity : Activity() {
         mqtt.publishUi(chosenUi())
 
         var sinceMqtt = 0L
+        var sincePlanMqtt = PLAN_MQTT_EVERY_MS - 5_000L   // a first look soon after start
         var rejects = 0
         while (running) {
             checkLongPause()
@@ -3209,6 +3250,8 @@ class MainActivity : Activity() {
                         ?.let { mqtt.publishPerson(it, snap) }
                 }
             }
+            sincePlanMqtt += POLL_MS
+            if (sincePlanMqtt >= PLAN_MQTT_EVERY_MS) { sincePlanMqtt = 0; publishPlans() }
             Thread.sleep(POLL_MS)
         }
     }

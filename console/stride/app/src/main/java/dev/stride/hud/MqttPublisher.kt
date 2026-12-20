@@ -580,6 +580,7 @@ class MqttPublisher(
                        "{${parts.joinToString(",")}}", retained = true)
         }
         publishLastRunDiscovery(person, device, deviceId)
+        publishPlanDiscovery(person, device, deviceId)
         Log.i(TAG, "mqtt discovery published for $who")
     }
 
@@ -617,6 +618,55 @@ class MqttPublisher(
         if (announced.add(id)) publishPersonDiscovery(person)
         publishRaw("$personTopic/$id/vo2max",
             "{\"vo2max\":${"%.1f".format(java.util.Locale.US, vo2max)}}", retained = true)
+    }
+
+    /**
+     * The walker's training plan as it stands (PlanTalk.status), retained on
+     * `<prefix>/person/<id>/plan`. Returns false when not connected, so the
+     * caller knows to send it again rather than think it went.
+     */
+    fun publishPlan(person: Settings.Person, json: String): Boolean {
+        if (!connected) return false
+        val id = person.id
+        if (id.isEmpty()) return false
+        if (announced.add(id)) publishPersonDiscovery(person)
+        publishRaw("$personTopic/$id/plan", json, retained = true)
+        return true
+    }
+
+    /**
+     * The plan's sensors (spec §10): plan name, week, today's workout, the
+     * week's share done, the next key workout, the last test or race, and
+     * the easy-run efficiency and its change since the plan began. Figures
+     * that do not apply arrive as null and read as unknown, never as 0. The
+     * plan sensor carries the whole payload as attributes, dates included,
+     * so a card or an automation can say how old the last test is.
+     */
+    private fun publishPlanDiscovery(person: Settings.Person, device: String, deviceId: String) {
+        val topic = "$personTopic/${person.id}/plan"
+        fun orNone(k: String) = "{{ value_json.$k if value_json.$k is not none else none }}"
+        val name = ArrayList<String>()
+        name += "\"name\":\"Training Plan\""
+        name += "\"unique_id\":\"${deviceId}_plan_name\""
+        name += "\"state_topic\":\"$topic\""
+        name += "\"value_template\":\"{{ value_json.plan }}\""
+        name += "\"json_attributes_topic\":\"$topic\""
+        name += "\"icon\":\"mdi:calendar-check\""
+        name += device
+        publishRaw("homeassistant/sensor/$deviceId/plan_name/config", "{${name.joinToString(",")}}", retained = true)
+        val metrics = listOf(
+            Metric("plan_week", "Plan Week", orNone("week"), null, null, "mdi:calendar-week"),
+            Metric("plan_today", "Today's Workout", orNone("today"), null, null, "mdi:run-fast", stateClass = null),
+            Metric("plan_week_adherence", "Plan Week Done", orNone("week_adherence"), "%", null, "mdi:check-circle-outline"),
+            Metric("plan_next_key", "Next Key Workout", orNone("next_key"), null, null, "mdi:calendar-star", stateClass = null),
+            Metric("plan_last_benchmark", "Last Test or Race", orNone("last_benchmark"), null, null, "mdi:flag-checkered", stateClass = null),
+            Metric("plan_easy_efficiency", "Easy Run Efficiency", orNone("easy_efficiency"), "m/beat", null, "mdi:heart-cog"),
+            Metric("plan_easy_efficiency_change", "Easy Run Efficiency Change", orNone("easy_efficiency_change"), "%", null, "mdi:trending-up"),
+        )
+        for (m in metrics) {
+            publishRaw("homeassistant/sensor/$deviceId/${m.key}/config",
+                metricConfig(m, topic, deviceId, device, false), retained = true)
+        }
     }
 
     private fun publishLastRunDiscovery(person: Settings.Person, device: String,

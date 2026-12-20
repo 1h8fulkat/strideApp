@@ -231,6 +231,17 @@ THE SESSION SO FAR
 - Heart rate: not measured in this session. Say nothing about it.
 {% endif %}
 
+{% set plan = trigger.payload_json.plan_day %}{% if plan %}
+THE TRAINING PLAN
+- Today is week {{ plan.week }}, {{ plan.day }} of his training plan: {{ plan.workout }}.
+{% if plan.last_like_it %}- The last run like it was {{ plan.last_like_it }}{% if plan.last_figures %}
+  ({{ plan.last_figures }}){% endif %}. Any number from that run must carry its
+  age, as written here ("7 days ago"); never quote it as if it were today's, and
+  do not compare it with today's figures before the run is over.
+{% else %}- This is the first of its kind on the plan. There is nothing earlier to
+  compare it with, so do not invent one.
+{% endif %}
+{% endif %}
 HOW THIS COMPARES
 - Treadmill distance today, including this session so far:
   {{ states('sensor.treadmill_distance_daily') | float(0) | round(0) | int }} m

@@ -231,6 +231,14 @@ class Coach {
      *  rounding step on a route. See SEGMENT_MIN_CHANGE. */
     private var spokenIncline = 0.0
 
+    /**
+     * The plan day being run, with the last run like it and its age
+     * (Training Plans step 7), or null on any other walk. Set by the bridge
+     * when a plan day starts and cleared with the plan; a fresh workout's
+     * reset() leaves it, since it is set before the warm-up that resets.
+     */
+    @Volatile var plan: PlanTalk.Context? = null
+
     /** The briefing is offered once per walk, at the top. */
     private var openingSent = false
 
@@ -429,6 +437,15 @@ class Coach {
             }
             if (s.planPeakIncline >= 4) {
                 shape.append(", steepest around ${"%.0f".format(s.planPeakIncline)}%")
+            }
+            // A plan day: which day, and the last run like it with its age,
+            // so the line can say "last week" and mean it.
+            plan?.let { p ->
+                shape.append(". It is week ${p.week} of a training plan: ${p.day}")
+                p.thenPhrase()?.let { t ->
+                    shape.append(". The last run like it was $t" + (p.thenFigures()?.let { f -> " ($f)" } ?: "") +
+                        "; if you mention it, say how long ago it was")
+                }
             }
             return Moment("opening",
                 "$shape. He is at the very start, just up to the warm-up pace. " +
@@ -879,8 +896,9 @@ class Coach {
                                     "Settle into a pace that feels easy."
                 else fallback(kind)
             "cooldown" -> "Easing down from ${s.paceNum(s.avgSpeed)} average. Good work."
-            "summary" -> "${s.far(s.distance)}, " +
-                         "${Math.round(s.elapsed / 60)} minutes. That is another one done."
+            "summary" -> "${s.far(s.distance)}, ${Math.round(s.elapsed / 60)} minutes. " +
+                         (plan?.let { PlanTalk.closing(it) } ?: "That is another one done.")
+            "opening" -> plan?.let { PlanTalk.opening(it) } ?: fallback(kind)
             else -> fallback(kind)
         }
     }
@@ -914,6 +932,8 @@ class Coach {
             .put("segment", s.segment)
             .put("segments", s.segments)
             .put("suggest_pace", s.suggestPace)
+            // The plan day and the last run like it, ages included; null off a plan.
+            .put("plan_day", plan?.json() ?: JSONObject.NULL)
             .put("said", history)
             .toString()
     }

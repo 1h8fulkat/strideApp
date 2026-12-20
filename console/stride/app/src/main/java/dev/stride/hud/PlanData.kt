@@ -110,10 +110,13 @@ object PlanData {
      * A plan day's name in History and on the HUD, week first so the part
      * that changes survives being cut short: "Wk 3 Tue · 5K Beginner".
      */
-    fun dayName(p: Plan, week: Int, weekday: Int): String {
+    fun dayName(p: Plan, week: Int, weekday: Int): String =
+        "Wk $week ${DOW.getOrElse(weekday) { "" }} · ${title(p.distance, p.level, p.focus)}".take(Hiit.MAX_NAME)
+
+    /** "5K Beginner", "Marathon Beginner Speed": a plan's name, short. */
+    fun title(distance: String, level: String, focus: String?): String {
         fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
-        val plan = listOfNotNull(SHORT[p.distance] ?: p.distance, cap(p.level), p.focus?.let(::cap)).joinToString(" ")
-        return "Wk $week ${DOW.getOrElse(weekday) { "" }} · $plan".take(Hiit.MAX_NAME)
+        return listOfNotNull(SHORT[distance] ?: distance, cap(level), focus?.let(::cap)).joinToString(" ")
     }
 
     /** The id the catalogue gives a plan: `5k-beginner`, `half-advanced`, `marathon-beginner-speed`. */
