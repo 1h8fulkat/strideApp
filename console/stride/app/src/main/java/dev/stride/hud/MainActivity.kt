@@ -865,7 +865,14 @@ class MainActivity : Activity() {
      * empty when it kept none). Nothing is logged for a day ended before its
      * work began: a warm-up alone is not a run of the day.
      */
-    private fun recordPlanSession(walkId: String, avgPulse: Int) {
+    /**
+     * The just-logged plan day against the last one like it (PlanMetrics),
+     * for the summary's "vs last" panel; null when there is nothing to
+     * compare it with. Cleared when the next workout starts.
+     */
+    @Volatile internal var lastPlanCompare: org.json.JSONObject? = null
+
+    private fun recordPlanSession(walkId: String, avgPulse: Int, trace: List<HrTrace.Sample>) {
         val r = planRun ?: return
         val edges = synchronized(planEdges) { planEdges.toList() }
         if (edges.isEmpty()) {
@@ -896,9 +903,11 @@ class MainActivity : Activity() {
             actualM = actualM, actualSec = actualSec, edited = r.edited, swapped = r.swapped,
             walkRecordId = walkId.ifEmpty { null }, workout = r.workout, segments = segs,
             avgHr = avgPulse.takeIf { it > 0 }, at = System.currentTimeMillis(),
+            metrics = if (r.key.isEmpty()) null else PlanMetrics.ofTreadmill(r.key, r.type, segs, trace),
         )
         try {
             planStore.addSession(r.personId, s)
+            lastPlanCompare = PlanMetrics.compareJson(s, planStore.sessions(r.personId), today)
             Log.i(TAG, "plan: logged week ${r.week} day ${r.weekday + 1} as $status — " +
                 "${"%.0f".format(actualM)} m in ${"%.0f".format(actualSec)} s against " +
                 (if (r.planned.byDistance) "${"%.0f".format(r.planned.m)} m" else "${"%.0f".format(r.planned.sec)} s") +
@@ -1661,7 +1670,7 @@ class MainActivity : Activity() {
            trace = traceNow().filter { it.at <= run.elapsed + 0.5 },
            bucketSec = walkTrace.bucketSec,
            kept = keptNow())
-        recordPlanSession(history.lastId, run.avgPulse)
+        recordPlanSession(history.lastId, run.avgPulse, traceNow().filter { it.at <= run.elapsed + 0.5 })
         publishLastRun(run, whole)
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
         // Park the deck and the fan, then put the stop in front of them.
@@ -1733,6 +1742,7 @@ class MainActivity : Activity() {
         hiitBaseM = 0.0
         hiitPhaseM = 0.0
         planRun = null
+        lastPlanCompare = null
         planEdges.clear()
         planWorkEndSec = Double.NaN
         planWorkEndM = Double.NaN

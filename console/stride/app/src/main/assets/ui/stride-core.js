@@ -2199,6 +2199,26 @@ function stub() {
       edited: false, swapped: false });
     return JSON.stringify({ ok: true, status: status });
   };
+  /* PlanMetrics.compareJson's shape, canned: an easy run against last
+     week's ("" is the run just finished; a walk id is one from History).
+     ?compare=reps gives an interval day instead, ?compare=none nothing. */
+  s.planCompare = function (walkId) {
+    var m = /(^|[?&])compare=(\w+)/.exec(global.location.search), kind = m ? m[2] : 'easy';
+    if (kind === 'none') return 'null';
+    if (kind === 'reps') return JSON.stringify({ key: 'interval:400m', type: 'interval',
+      then: { date: '2026-12-10', source: 'treadmill', daysAgo: 7 },
+      rows: [{ k: 'pace', label: 'Rep pace', now: 12.4, then: 12.1 },
+             { k: 'spread', label: 'Slowest rep less fastest', now: 4, then: 7 },
+             { k: 'hr', label: 'Heart rate on the reps', now: 168, then: 171 },
+             { k: 'recovery', label: 'Drop in the first minute of rest', now: 27, then: 31 }],
+      reps: { now: [118, 116, 117, 115, 119, 116], then: [121, 119, 123, 117, 120, 118] } });
+    return JSON.stringify({ key: 'easy', type: 'easy',
+      then: { date: '2026-12-10', source: walkId ? 'outdoor_manual' : 'treadmill', daysAgo: 7 },
+      rows: [{ k: 'pace', label: 'Pace', now: 9.6, then: 9.3 },
+             { k: 'hr', label: 'Average heart rate', now: 141, then: 146 },
+             { k: 'eff', label: 'Metres per heartbeat', now: 1.13, then: 1.06 }],
+      reps: { now: [], then: [] } });
+  };
   /* PlanWorkout.build, copied for the desk: the console builds its own. */
   s.planDay = function (w, i) {
     var f = stubPlanFile(), wk = f && f.weeks[w - 1], d = wk && wk.days[i];

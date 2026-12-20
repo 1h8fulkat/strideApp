@@ -785,6 +785,14 @@ html.light .hvbar i{color:var(--ink)}
 .spmini tr.best td.pace{color:var(--good)}
 .spmini tr.part td{opacity:.6}
 .spmini tr.more td{text-align:center;font-size:14px;color:var(--ink-dim)}
+/* The comparison: better in the good colour, worse in the warm one, the
+   same left plain. Which way is better is the figure's own (paintCompare). */
+.spmini td.up, .sptable td.up{color:var(--good)}
+.spmini td.down, .sptable td.down{color:var(--accent-warm)}
+.spmini td.k, .sptable td.k{text-align:left;font-size:17px;color:var(--ink-dim);white-space:normal}
+.sptable td.k{font-size:20px;width:34%}
+.sptable tr.sub td{height:40px;font-size:19px}
+.sptable tr.head td{height:52px;font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-dim);text-align:left}
 
 /* The full-screen layer: today's Heart, Splits and Recovery pages under a
    bar of their own. Inside the summary's root, so sumCopy copies it into a
@@ -1939,6 +1947,16 @@ html.light .sftabs button{box-shadow:none}
       <div class="spmini" id="psTable"></div>
       <button class="sumtap" data-open="2" aria-label="Open splits full screen"></button>
     </div>
+    <!-- A plan day against the last one like it (training plans step 5). On
+         a plan day it takes the Splits panel's place (owner, D-5, 20 Dec
+         2026); Splits stays one tap away in the full-screen tabs. -->
+    <div class="sumpan ps pc" id="sumPanCompare">
+      <div class="pnh"><div class="pt" id="pcTitle">Vs last</div>
+        <div class="pf" id="pcWhen"></div>
+        <div class="pexp" aria-hidden="true"><svg viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5h4.5V6M13.5 1.5 8.5 6.5M6 13.5H1.5V9M1.5 13.5l5-5"/></svg></div></div>
+      <div class="spmini" id="pcTable"></div>
+      <button class="sumtap" data-open="4" aria-label="Open the comparison full screen"></button>
+    </div>
     <div class="sumpan pr" id="sumPanRecovery">
       <div class="pnh"><div class="pt">Recovery</div>
         <div class="pf">1 min<b class="good" id="pr1">—</b><small id="pr1u"></small></div>
@@ -1955,7 +1973,7 @@ html.light .sftabs button{box-shadow:none}
   <div class="sumfull" id="sumFull">
     <div class="sfbar">
       <button class="sumdone sfback">‹ SUMMARY</button>
-      <div class="sftabs"><button data-tab="1">Heart</button><button data-tab="2">Splits</button><button data-tab="3">Recovery</button></div>
+      <div class="sftabs"><button data-tab="1">Heart</button><button data-tab="2">Splits</button><button data-tab="3">Recovery</button><button data-tab="4">Vs last</button></div>
       <div class="sfhint">Swipe down to close</div>
     </div>
     <div class="sfbody">
@@ -2010,6 +2028,19 @@ html.light .sftabs button{box-shadow:none}
       </div>
       <div class="hvplot" style="margin-top:28px"><canvas id="rcCanvas" data-x="56" width="1034" height="290"></canvas><div id="rcLabels"></div></div>
       <div class="rcnote">Your pulse through the cool-down, from the moment the run ended. Nothing else on this summary counts the cool-down.</div>
+    </div>
+  </div>
+  <!-- This plan day against the last like it, warm-up and cool-down left
+       out. Filled by paintCompare. -->
+  <div class="sumpage sumextra" id="sumPageCompare">
+    <div class="heart">
+      <div class="hvtop">
+        <div class="hvtitle" id="cpTitle">Vs last</div>
+        <div class="hvstats">
+          <div class="hvstat"><div class="k">Last time</div><div class="v"><span id="cpWhen">—</span></div></div>
+        </div>
+      </div>
+      <div class="sptable" id="cpTable"></div>
     </div>
   </div>
     </div>
@@ -3465,6 +3496,10 @@ function openRun(w){
   try { t = JSON.parse(Stride.historyTrace(walker, w.id) || '{}'); } catch (e) {}
   const out = paintHeart(root, histRun, w, t.samples || [], w.zoneFloors || [], 0, true);
   paintDetail(root, histRun, w, t, w.zoneFloors);
+  // A plan run opened from History compares as it did on its own summary.
+  let cmp = null;
+  if (w.planRef && w.id && Stride.planCompare) { try { cmp = JSON.parse(Stride.planCompare(w.id)); } catch (e) {} }
+  paintCompare(root, histRun, cmp);
   return out;
 }
 function closeRun(){ histRun.stop(); $('histRun').classList.remove('on'); unpan(); }
@@ -5081,6 +5116,17 @@ function renderSummary(s){
   if (key !== sumKey){
     sumKey = key;
     renderHeart(r);
+    sumCmpTries = 0;
+  }
+  /* A plan day's comparison, worked out in Kotlin when the run was logged.
+     The state can reach the page a frame before the session is written
+     (the poll thread posts it), so a plan day asks again for a few seconds
+     until there is an answer; any other run asks once and hides the panel. */
+  if (sumCmpTries >= 0 && sumCmpTries < 15){
+    let cmp = null;
+    if (s.planDay && Stride.planCompare) { try { cmp = JSON.parse(Stride.planCompare('')); } catch (e) {} }
+    paintCompare($('screenSummary'), sumLive, cmp);
+    sumCmpTries = cmp || !s.planDay ? -1 : sumCmpTries + 1;
   }
 }
 
@@ -5171,41 +5217,48 @@ function paceText(kph){
    One of these per copy of the summary: the live one, and a past walk opened
    from History, which behaves exactly the same. */
 let sumKey = '';
+let sumCmpTries = 0;
 
 function sumScreen(root){
   // The panels' area under the tiles (spec v3): Heart 734 wide, the column 470.
   const SUM_AREA = { x: 32, y: 248, w: 1216, h: 532, col: 470, main: 734, gap: 12 };
   const tiles = root.querySelector('.sumtiles');
-  const pans = [null, root.querySelector('.sumpan.ph'), root.querySelector('.sumpan.ps'), root.querySelector('.sumpan.pr')];
+  const pans = [null, root.querySelector('.sumpan.ph'), root.querySelector('.sumpan.ps:not(.pc)'),
+                root.querySelector('.sumpan.pr'), root.querySelector('.sumpan.pc')];
   const full = root.querySelector('.sumfull');
   const pg = full.querySelectorAll('.sumpage'), tb = full.querySelectorAll('.sftabs button');
-  const pages = [null, pg[0], pg[1], pg[2]], tabs = [null, tb[0], tb[1], tb[2]];
+  // 4 is the plan comparison (step 5): after Recovery in the tabs' order.
+  const N = 4;
+  const pages = [null, pg[0], pg[1], pg[2], pg[3]], tabs = [null, tb[0], tb[1], tb[2], tb[3]];
   /* `idx` is the view open full screen, 0 for none. `heart` is "there is a
      panel at all". `timer` stays 0: kept so a check that nothing is left
      running on the summary has something to read. */
-  const c = { idx: 0, timer: 0, hide: 0, heart: false, avail: [true, false, false, false], draw: [], box: [] };
+  const c = { idx: 0, timer: 0, hide: 0, heart: false, avail: [true, false, false, false, false], draw: [], box: [] };
 
   /* The boxes for what the run has (spec: "Layout when data is missing").
      The header and the tiles never move, except to the middle of the screen
      when there is no panel at all. */
   c.layout = () => {
-    const A = SUM_AREA, h = c.avail[1], s = c.avail[2], r = c.avail[3];
-    const xr = A.x + A.main + A.gap, box = [null, null, null, null];
+    /* A plan comparison takes the Splits slot (owner, D-5): the layout below
+       is the same either way, with `si` saying which panel fills it. */
+    const si = c.avail[4] ? 4 : 2;
+    const A = SUM_AREA, h = c.avail[1], s = c.avail[si], r = c.avail[3];
+    const xr = A.x + A.main + A.gap, box = [null, null, null, null, null];
     if (h){
       box[1] = [A.x, A.y, s || r ? A.main : A.w, A.h];
       if (s && r){
         const top = 314;
-        box[2] = [xr, A.y, A.col, top];
+        box[si] = [xr, A.y, A.col, top];
         box[3] = [xr, A.y + top + A.gap, A.col, A.h - top - A.gap];
-      } else if (s) box[2] = [xr, A.y, A.col, A.h];
+      } else if (s) box[si] = [xr, A.y, A.col, A.h];
       else if (r) box[3] = [xr, A.y, A.col, A.h];
     } else if (s && r){
       // Not met in practice (no strap, no recovery), but never an overlap.
-      box[2] = [A.x, A.y, A.main, A.h];
+      box[si] = [A.x, A.y, A.main, A.h];
       box[3] = [xr, A.y, A.col, A.h];
-    } else if (s) box[2] = [A.x, A.y, A.w, A.h];
+    } else if (s) box[si] = [A.x, A.y, A.w, A.h];
     else if (r) box[3] = [A.x, A.y, A.w, A.h];
-    for (let i = 1; i < 4; i++){
+    for (let i = 1; i <= N; i++){
       const p = pans[i], b = box[i];
       if (!p) continue;
       p.classList.toggle('on', !!b);
@@ -5216,10 +5269,10 @@ function sumScreen(root){
       tabs[i].style.display = c.avail[i] ? '' : 'none';
     }
     c.box = box;
-    c.heart = !!(h || s || r);
+    c.heart = !!(h || s || r || c.avail[2]);
     if (tiles) tiles.classList.toggle('alone', !c.heart);
     if (c.idx && !c.avail[c.idx]) c.close();
-    for (let i = 1; i < 4; i++) if (box[i] && c.draw[i]) c.draw[i](box[i]);
+    for (let i = 1; i <= N; i++) if (box[i] && c.draw[i]) c.draw[i](box[i]);
   };
 
   const place = (el, x, animate) => {
@@ -5228,14 +5281,14 @@ function sumScreen(root){
   };
   const show = i => {
     clearTimeout(c.hide);
-    for (let k = 1; k < 4; k++){
+    for (let k = 1; k <= N; k++){
       pages[k].style.visibility = k === i ? 'visible' : 'hidden';
       place(pages[k], 0, false);
       tabs[k].classList.toggle('on', k === i);
     }
   };
   c.open = i => {
-    if (!(i >= 1 && i <= 3) || !c.avail[i]) return;
+    if (!(i >= 1 && i <= N) || !c.avail[i]) return;
     c.idx = i;
     show(i);
     full.classList.add('on');
@@ -5254,11 +5307,11 @@ function sumScreen(root){
   c.go = dir => {
     if (!c.idx) return;
     let n = c.idx + dir;
-    while (n >= 1 && n <= 3 && !c.avail[n]) n += dir;
-    if (n < 1 || n > 3) return;
+    while (n >= 1 && n <= N && !c.avail[n]) n += dir;
+    if (n < 1 || n > N) return;
     const from = pages[c.idx], to = pages[n];
     c.idx = n;
-    for (let k = 1; k < 4; k++) tabs[k].classList.toggle('on', k === n);
+    for (let k = 1; k <= N; k++) tabs[k].classList.toggle('on', k === n);
     place(to, dir > 0 ? 1280 : -1280, false);
     to.style.visibility = 'visible';
     // Read a layout property so the start position is committed before the
@@ -5270,7 +5323,7 @@ function sumScreen(root){
     // moment, so two quick swipes cannot hide the page that ended up in front.
     clearTimeout(c.hide);
     c.hide = setTimeout(() => {
-      for (let k = 1; k < 4; k++) if (k !== c.idx) pages[k].style.visibility = 'hidden';
+      for (let k = 1; k <= N; k++) if (k !== c.idx) pages[k].style.visibility = 'hidden';
     }, 700);
   };
   c.stop = () => c.close();
@@ -5278,13 +5331,13 @@ function sumScreen(root){
      painters have said what this run has. */
   c.reset = () => {
     c.close();
-    for (let i = 1; i < 4; i++){ c.avail[i] = false; c.draw[i] = null; }
+    for (let i = 1; i <= N; i++){ c.avail[i] = false; c.draw[i] = null; }
     c.layout();
   };
   c.setPage = (i, on) => { c.avail[i] = !!on; c.layout(); };
   c.setHeart = on => c.setPage(1, on);
 
-  for (let i = 1; i < 4; i++){
+  for (let i = 1; i <= N; i++){
     const b = pans[i] && pans[i].querySelector('.sumtap');
     // On touchend, and only if the finger did not travel: a drag that starts
     // on a panel is not a tap on it.
@@ -5352,6 +5405,98 @@ function niceStep(range, n){
 }
 
 /* The live summary's heart view: this walk's trace and zones, from Kotlin. */
+/* ---- a plan day against the last like it (training plans step 5) ---------
+   `cmp` is PlanMetrics.compareJson: raw figures, put here in the walker's
+   units. Each figure knows which way is better: a faster pace, a lower
+   pulse for the work, more metres a beat, tighter reps, a bigger drop in
+   the first minute of rest, a shorter time. Null hides the panel and leaves
+   Splits in its place. */
+const CMP_BETTER = { pace: 1, hr: -1, eff: 1, spread: -1, recovery: 1, time: -1 };
+function cmpTitle(c){
+  const u = IMPERIAL ? 'mi' : 'km', k = c.key || '';
+  let m;
+  if ((m = /^interval:(\d+)m$/.exec(k))) return 'Vs last ' + STRIDE.formatDistance(+m[1], u).replace(/ \(.*\)$/, '') + ' reps';
+  if ((m = /^interval:(\d+)s$/.exec(k))) return 'Vs last ' + mmss(+m[1]) + ' reps';
+  if ((m = /^benchmark:(\d+)m$/.exec(k))) return 'Vs last ' + STRIDE.formatDistance(+m[1], u) + ' ' + (c.type === 'race' ? 'race' : 'test');
+  return 'Vs last ' + ({ easy: 'easy run', tempo: 'tempo run', fast: 'fast run', walk: 'walk' }[k] || 'run');
+}
+function cmpWhen(t){
+  const d = t && t.daysAgo;
+  const when = d == null ? '' : d <= 0 ? 'earlier today' : d === 1 ? 'yesterday' : d + ' days ago';
+  return when + (t && t.source && t.source.indexOf('outdoor') === 0 ? (when ? ' · ' : '') + 'outdoors' : '');
+}
+/* A figure and its change, as text. Pace's change is in seconds per unit,
+   the way a runner says it (−0:08 is faster). */
+function cmpCell(row){
+  const k = row.k, u = IMPERIAL ? '/mi' : '/km';
+  const secPer = kph => 3600 / (IMPERIAL ? kph / 1.609344 : kph);
+  const sign = (v, f) => (v > 0 ? '+' : v < 0 ? '−' : '±') + f(Math.abs(v));
+  let now, then, ch, delta;
+  if (k === 'pace'){
+    now = paceText(row.now) + u; then = paceText(row.then) + u;
+    delta = secPer(row.now) - secPer(row.then);
+    ch = sign(Math.round(delta), v => mmss(v));
+  } else if (k === 'time'){
+    now = mmss(row.now); then = mmss(row.then); delta = row.now - row.then;
+    ch = sign(Math.round(delta), v => mmss(v));
+  } else if (k === 'eff'){
+    now = row.now.toFixed(2) + ' m'; then = row.then.toFixed(2) + ' m'; delta = row.now - row.then;
+    ch = sign(Math.round(delta * 100) / 100, v => v.toFixed(2));
+  } else if (k === 'spread'){
+    now = Math.round(row.now) + ' s'; then = Math.round(row.then) + ' s'; delta = row.now - row.then;
+    ch = sign(Math.round(delta), v => v + ' s');
+  } else {
+    now = Math.round(row.now) + ' bpm'; then = Math.round(row.then) + ' bpm'; delta = row.now - row.then;
+    ch = sign(Math.round(delta), v => String(v));
+  }
+  // Pace's delta is in seconds per unit, so fewer is the faster one.
+  const good = k === 'pace' ? -delta : CMP_BETTER[k] * delta;
+  const same = k === 'eff' ? Math.abs(delta) < 0.005 : Math.abs(delta) < 0.5;
+  return { now: now, then: then, ch: ch, cls: same ? '' : good > 0 ? 'up' : 'down' };
+}
+function paintCompare(root, car, cmp){
+  if (car) car.draw[4] = null;
+  const on = !!(cmp && cmp.rows && cmp.rows.length);
+  if (on){
+    const put = (name, text) => { const el = sf(root, name); if (el) el.textContent = text; };
+    put('pcTitle', cmpTitle(cmp));
+    put('pcWhen', cmpWhen(cmp.then));
+    put('cpTitle', cmpTitle(cmp));
+    put('cpWhen', cmp.then && cmp.then.date ? histDateIso(cmp.then.date) + (cmpWhen(cmp.then) ? ' · ' + cmpWhen(cmp.then) : '') : '—');
+    let mini = '<table><tr><th></th><th>Now</th><th>Then</th><th></th></tr>';
+    let full = '<table><tr><th></th><th>This run</th><th>Last time</th><th>Change</th></tr>';
+    cmp.rows.forEach(row => {
+      const c = cmpCell(row);
+      mini += '<tr><td class="k">' + hEsc(row.label) + '</td><td>' + c.now + '</td><td>' + c.then +
+              '</td><td class="' + c.cls + '">' + c.ch + '</td></tr>';
+      full += '<tr><td class="k">' + hEsc(row.label) + '</td><td>' + c.now + '</td><td>' + c.then +
+              '</td><td class="' + c.cls + '">' + c.ch + '</td></tr>';
+    });
+    // Rep by rep, where both runs had reps: the full view only.
+    const rn = (cmp.reps && cmp.reps.now) || [], rt = (cmp.reps && cmp.reps.then) || [];
+    if (rn.length && rt.length){
+      full += '<tr class="head"><td colspan="4">Rep by rep</td></tr>';
+      for (let i = 0; i < Math.max(rn.length, rt.length); i++){
+        const d = rn[i] != null && rt[i] != null ? rn[i] - rt[i] : null;
+        full += '<tr class="sub"><td class="k">Rep ' + (i + 1) + '</td><td>' + (rn[i] != null ? mmss(rn[i]) : '—') +
+          '</td><td>' + (rt[i] != null ? mmss(rt[i]) : '—') + '</td><td class="' +
+          (d == null || Math.abs(d) < 0.5 ? '' : d < 0 ? 'up' : 'down') + '">' +
+          (d == null ? '' : (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.round(Math.abs(d)) + ' s') + '</td></tr>';
+      }
+    }
+    const m = sf(root, 'pcTable'), f = sf(root, 'cpTable');
+    if (m) m.innerHTML = mini + '</table>';
+    if (f){ f.innerHTML = full + '</table>'; f.scrollTop = 0; }
+  }
+  if (car) car.setPage(4, on);
+  return { on: on };
+}
+/* "2026-12-15" as the History list writes a day, for the comparison's date. */
+function histDateIso(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? histDate(new Date(+m[1], +m[2] - 1, +m[3]).getTime()) : iso;
+}
+
 function renderHeart(r){
   let t = {}, hz = {};
   try { t = JSON.parse(Stride.hrTrace() || '{}'); } catch (e) {}

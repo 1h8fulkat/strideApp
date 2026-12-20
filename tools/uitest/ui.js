@@ -1745,7 +1745,7 @@ JSDOM.fromFile(path, {
       $('sumFull').classList.contains('on') && w.eval('sumLive.idx') === 1 &&
       $('sumPageHeart').style.visibility === 'visible' &&
       $('sumFull').querySelector('.sftabs button.on').textContent === 'Heart' &&
-      $('sumFull').querySelectorAll('.sftabs button[style*="none"]').length === 2
+      $('sumFull').querySelectorAll('.sftabs button[style*="none"]').length === 3
         ? 'heart, one tab' : '!' + w.eval('sumLive.idx'));
     check('Android back closes the layer, not the summary', () =>
       w.strideBack() === true && !$('sumFull').classList.contains('on') &&
@@ -1789,7 +1789,9 @@ JSDOM.fromFile(path, {
       const rec = [];
       for (let t = 0; t <= 300; t++) rec.push([t, Math.round(176 - 50 * (1 - Math.exp(-t / 70)))]);
       let kept = { splitsMi: splitsMi, splitsKm: splitsKm, recovery: rec };
+      let cmpAns = () => 'null';
       w.Stride = new Proxy({}, { get: (t, k) => {
+        if (k === 'planCompare') return id => cmpAns(id);
         if (k === 'hrZones') return () => JSON.stringify({ floors: [60,120,132,144,156,168], resting: 60 });
         if (k === 'hrTrace') return () => JSON.stringify(Object.assign({ bucket: 10, samples: trG }, kept));
         return real && real[k];
@@ -1813,7 +1815,7 @@ JSDOM.fromFile(path, {
       check('all three panels, splits in miles with the part mile last', () => {
         const rows = $('spTable').querySelectorAll('tr');
         const last = rows[rows.length - 1].textContent;
-        return w.eval('sumLive.avail').join() === 'true,true,true,true' && rows.length === 5 &&
+        return w.eval('sumLive.avail').join() === 'true,true,true,true,false' && rows.length === 5 &&
                box($('sumPanHeart')) === '32px 248px 734px 532px' && box($('sumPanSplits')) === '778px 248px 470px 314px' &&
                box($('sumPanRecovery')) === '778px 574px 470px 206px' &&
                /^0\.120:58/.test(last) && $('spTitle').textContent === 'Splits · per mile' &&
@@ -1848,9 +1850,10 @@ JSDOM.fromFile(path, {
         !$('pr2w').classList.contains('off') && $('pr1').className === 'good'
           ? '1 min ' + $('pr1').textContent + ', 2 min ' + $('pr2').textContent : '!' + $('pr1').textContent + ' ' + $('pr2').textContent);
       click($('sumPanSplits').querySelector('.sumtap'));
-      check('tapping splits opens splits, with all three tabs', () =>
+      // Vs last is a plan day's alone, so it is the one tab hidden here.
+      check('tapping splits opens splits, with all three of its tabs', () =>
         w.eval('sumLive.idx') === 2 && $('sumPageSplits').style.visibility === 'visible' &&
-        $('sumFull').querySelectorAll('.sftabs button[style*="none"]').length === 0
+        $('sumFull').querySelectorAll('.sftabs button[style*="none"]').length === 1
           ? 'on splits' : '!' + w.eval('sumLive.idx'));
       w.sumGo(1);
       check('a sideways swipe slides the next view in', () =>
@@ -1883,7 +1886,7 @@ JSDOM.fromFile(path, {
       w.render({ mode:'welcome' });
       w.render(Object.assign(sum(mi), { units: 'km' }));
       check('under a minute of cool-down: no recovery panel; splits take the column; km', () =>
-        w.eval('sumLive.avail').join() === 'true,true,true,false' && !$('sumPanRecovery').classList.contains('on') &&
+        w.eval('sumLive.avail').join() === 'true,true,true,false,false' && !$('sumPanRecovery').classList.contains('on') &&
         box($('sumPanSplits')) === '778px 248px 470px 532px' && $('psTable').classList.contains('tall') &&
         $('spTitle').textContent === 'Splits · per km' && $('spTable').querySelectorAll('tr').length === 3 &&
         /0m$/.test($('psTable').querySelectorAll('tr')[1].textContent)
@@ -1904,7 +1907,7 @@ JSDOM.fromFile(path, {
       w.render({ mode:'welcome' });
       w.render(sum(run));
       check('a run with nothing kept (every run before this) has figures and heart only', () =>
-        w.eval('sumLive.avail').join() === 'true,true,false,false' && box($('sumPanHeart')) === '32px 248px 1216px 532px' &&
+        w.eval('sumLive.avail').join() === 'true,true,false,false,false' && box($('sumPanHeart')) === '32px 248px 1216px 532px' &&
         !$('sumPanSplits').classList.contains('on') ? 'heart, full width' : '!' + w.eval('sumLive.avail').join());
       /* A strapless run that kept splits: Splits alone, the whole area, no HR
          column. */
@@ -1916,6 +1919,78 @@ JSDOM.fromFile(path, {
         return box($('sumPanSplits')) === '32px 248px 1216px 532px' && head === 'km Time Pace km/h Climb' &&
                $('sumHrTile').classList.contains('off') ? head : '!' + box($('sumPanSplits')) + ' ' + head;
       });
+
+      /* A plan day against the last like it (training plans step 5). On a
+         plan day the comparison takes the Splits panel's place (owner, D-5,
+         20 Dec 2026) and Splits stays in the full-screen tabs. */
+      const easyCmp = { key: 'easy', type: 'easy', then: { date: '2026-12-10', source: 'outdoor_manual', daysAgo: 7 },
+        rows: [{ k: 'pace', label: 'Pace', now: 10.0, then: 9.6 },
+               { k: 'hr', label: 'Average heart rate', now: 141, then: 146 },
+               { k: 'eff', label: 'Metres per heartbeat', now: 1.13, then: 1.13 }],
+        reps: { now: [], then: [] } };
+      kept = { splitsMi: splitsMi, splitsKm: splitsKm, recovery: rec };
+      let asked = [];
+      cmpAns = id => { asked.push(id); return JSON.stringify(easyCmp); };
+      w.render({ mode:'welcome' });
+      w.render(Object.assign(sum(run), { planDay: true }));
+      check('a plan day: the comparison takes the splits panel\'s place, splits stay in the tabs', () => {
+        const tab = n => w.document.querySelector('#screenSummary .sftabs button[data-tab="' + n + '"]');
+        return w.eval('sumLive.avail').join() === 'true,true,true,true,true' &&
+               box($('sumPanCompare')) === '778px 248px 470px 314px' && !$('sumPanSplits').classList.contains('on') &&
+               tab(2).style.display === '' && tab(4).style.display === '' && asked[0] === '' &&
+               $('pcTitle').textContent === 'Vs last easy run' && $('pcWhen').textContent === '7 days ago · outdoors'
+          ? $('pcTitle').textContent + ', ' + $('pcWhen').textContent
+          : '!' + w.eval('sumLive.avail').join() + ' ' + box($('sumPanCompare')) + ' ' + $('pcTitle').textContent;
+      });
+      check('each row: this run, last time, the change coloured by which way is better', () => {
+        const rows = $('pcTable').querySelectorAll('tr');
+        const cells = r => Array.prototype.map.call(rows[r].children, c => c.textContent + (c.className ? '[' + c.className + ']' : '')).join(' ');
+        // 10.0 km/h is 6:00/km, 9.6 is 6:15/km: 15 s a km quicker.
+        const want = ['Pace[k] 6:00/km 6:15/km −0:15[up]', 'Average heart rate[k] 141 bpm 146 bpm −5[up]',
+                      'Metres per heartbeat[k] 1.13 m 1.13 m ±0.00'];
+        const got = [1, 2, 3].map(cells);
+        return got.join('|') === want.join('|') ? got.join(' | ') : '!' + got.join(' | ');
+      });
+      check('the full view opens from the panel, after Recovery in the tabs', () => {
+        w.eval('sumLive.open(4)');
+        const ok = w.eval('sumLive.idx') === 4 && $('sumPageCompare').style.visibility === 'visible' &&
+                   $('cpTable').querySelectorAll('tr').length === 4 && /2026|Dec/.test($('cpWhen').textContent);
+        w.eval('sumLive.close()');
+        return ok ? $('cpWhen').textContent : '!' + w.eval('sumLive.idx') + ' ' + $('cpWhen').textContent;
+      });
+      check('the same run, not a plan day: no comparison, splits back in their place', () => {
+        asked = [];
+        w.render({ mode:'welcome' });
+        w.render(sum(run));
+        return w.eval('sumLive.avail')[4] === false && box($('sumPanSplits')) === '778px 248px 470px 314px' &&
+               !$('sumPanCompare').classList.contains('on') && asked.length === 0
+          ? 'splits' : '!' + w.eval('sumLive.avail').join() + ' asked ' + asked.length;
+      });
+      check('a plan day logged a frame late still gets its comparison', () => {
+        let n = 0;
+        cmpAns = () => (++n < 3 ? 'null' : JSON.stringify(easyCmp));
+        w.render({ mode:'welcome' });
+        const f = Object.assign(sum(run), { planDay: true });
+        w.render(f);
+        const before = $('sumPanCompare').classList.contains('on');
+        w.render(f); w.render(f); w.render(f);
+        return !before && $('sumPanCompare').classList.contains('on') && n === 3
+          ? 'shown on the 3rd ask, then asked no more' : '!before=' + before + ' asks=' + n;
+      });
+      check('an interval day lists rep by rep in the full view only', () => {
+        cmpAns = () => JSON.stringify({ key: 'interval:400m', type: 'interval', then: { date: '2026-12-13', source: 'treadmill', daysAgo: 1 },
+          rows: [{ k: 'spread', label: 'Slowest rep less fastest', now: 4, then: 7 },
+                 { k: 'recovery', label: 'Drop in the first minute of rest', now: 27, then: 31 }],
+          reps: { now: [118, 116], then: [121, 115] } });
+        w.render({ mode:'welcome' });
+        w.render(Object.assign(sum(run), { planDay: true }));
+        const full = $('cpTable').textContent, mini = $('pcTable').textContent;
+        const cls = Array.prototype.map.call($('pcTable').querySelectorAll('tr td:last-child'), c => c.className).join();
+        return $('pcTitle').textContent === 'Vs last 400 m reps' && $('pcWhen').textContent === 'yesterday' &&
+               /Rep by rep/.test(full) && /Rep 21:56/.test(full) && !/Rep by rep/.test(mini) && cls === 'up,down'
+          ? $('pcTitle').textContent : '!' + $('pcTitle').textContent + ' ' + cls + ' ' + full;
+      });
+      cmpAns = () => 'null';
       w.Stride = real;
     }
     w.render({ mode:'welcome' });
@@ -2333,10 +2408,10 @@ JSDOM.fromFile(path, {
     check('a walk with nothing stored does not open', () =>
       !run.classList.contains('on') && traced.length === 0 ? 'stays on the list' : '!opened');
     check('the copy has no ids of its own', () =>
-      run.querySelectorAll('[id]').length === 1 && run.querySelectorAll('.sumpage').length === 3 &&
-      run.querySelectorAll('.sumpan').length === 3 && $('histRunBack').textContent === 'BACK' &&
+      run.querySelectorAll('[id]').length === 1 && run.querySelectorAll('.sumpage').length === 4 &&
+      run.querySelectorAll('.sumpan').length === 4 && $('histRunBack').textContent === 'BACK' &&
       $('histRunBack').closest('.sumhdr')
-        ? 'three panels, three views, only BACK has an id' : '!' + run.querySelectorAll('[id]').length + ' ids');
+        ? 'four panels, four views, only BACK has an id' : '!' + run.querySelectorAll('[id]').length + ' ids');
 
     click(rows()[0]);
     check('tapping it opens its summary, figures first', () =>
@@ -2388,6 +2463,24 @@ JSDOM.fromFile(path, {
     check('both summaries clip their parked view and keep sideways drags', () => {
       const css = w.document.documentElement.innerHTML;
       return /#screenSummary, \.histrun\{overflow:hidden;touch-action:pan-y\}/.test(css) ? 'clipped' : '!no rule';
+    });
+    /* A plan run opened from History compares as its own summary did: the
+       bridge is asked by the walk's id, not for the run just finished. */
+    check('a plan run from History shows its comparison, asked by its id', () => {
+      const asked = [], prev = w.Stride;
+      w.Stride = new Proxy({}, { get: (t, k) => k === 'planCompare'
+        ? id => { asked.push(id); return JSON.stringify({ key: 'tempo', type: 'tempo',
+            then: { date: '2026-12-01', source: 'treadmill', daysAgo: 12 },
+            rows: [{ k: 'pace', label: 'Tempo pace', now: 12.0, then: 12.0 }], reps: { now: [], then: [] } }); }
+        : prev[k] });
+      w.openRun(Object.assign({}, walks[0], { planRef: { planId: 'p', planVersion: 1, week: 2, day: 3 } }));
+      const on = f('sumPanCompare').classList.contains('on') && !f('sumPanSplits').classList.contains('on') &&
+                 f('pcTitle').textContent === 'Vs last tempo run' && f('pcWhen').textContent === '12 days ago';
+      w.openRun(walks[0]);
+      const off = !f('sumPanCompare').classList.contains('on');
+      w.Stride = prev;
+      return on && off && asked.join() === 'a1b2c3d4' ? 'tempo, asked for a1b2c3d4 only'
+        : '!on=' + on + ' off=' + off + ' asked=' + asked.join();
     });
     click($('histRunBack'));
     check('BACK returns to the list and stops the timer', () =>

@@ -340,6 +340,28 @@ class Bridge(private val a: MainActivity) {
             .put("days", days).toString()
     }
 
+    private fun entryType(e: PlanData.Entry): String = when (e) {
+        is PlanData.Entry.Steady -> e.type
+        is PlanData.Entry.Walk -> "walk"
+        is PlanData.Entry.Interval -> "interval"
+        is PlanData.Entry.Tempo -> "tempo"
+        is PlanData.Entry.Benchmark -> e.type
+        is PlanData.Entry.Off -> e.type
+    }
+
+    /**
+     * A plan run against the last one like it (PlanMetrics.compareJson), or
+     * "null". [walkId] empty asks for the run just finished, for the live
+     * summary; a History walk's id for that walk's own session.
+     */
+    @JavascriptInterface fun planCompare(walkId: String): String {
+        if (walkId.isEmpty()) return a.lastPlanCompare?.toString() ?: "null"
+        val p = planPerson() ?: return "null"
+        val all = a.planStore.sessions(p.id)
+        val s = all.firstOrNull { it.walkRecordId == walkId } ?: return "null"
+        return PlanMetrics.compareJson(s, all, planToday())?.toString() ?: "null"
+    }
+
     /** A strength or cross-training day ticked off by hand: `{week, weekday, notes?}`. */
     @JavascriptInterface fun planCheckOff(json: String): String {
         val out = JSONObject().put("ok", false)
@@ -408,6 +430,8 @@ class Bridge(private val a: MainActivity) {
         if (date < TrainingPlan.epochDay(c.e.startDate)!!) return out.put("error", "that is before the plan began").toString()
         val planned = TrainingPlan.planned(built)
         val status = TrainingPlan.runStatus(planned, distanceM, sec)
+        val entry = c.plan.weeks[week - 1].days[weekday].entry
+        val metrics = PlanMetrics.ofOutdoor(PlanMetrics.keyFor(entry), entryType(entry), distanceM!!, sec!!, avgHr, reps)
         a.planStore.addSession(c.person.id, TrainingPlan.Session(
             id = java.util.UUID.randomUUID().toString().take(8),
             planId = c.e.planId, planVersion = c.e.planVersion, planStart = c.e.startDate,
@@ -415,7 +439,7 @@ class Bridge(private val a: MainActivity) {
             source = "outdoor_manual", status = status, planned = planned,
             actualM = distanceM, actualSec = sec, avgHr = avgHr, repSecs = reps, tempoSec = tempo,
             effort = effort, notes = o.optString("notes", "").trim().take(TrainingPlan.MAX_NOTES).ifBlank { null },
-            at = System.currentTimeMillis()))
+            at = System.currentTimeMillis(), metrics = metrics))
         Log.i(TAG, "plan: ${c.person.id} logged an outdoor run for week $week day ${weekday + 1} as $status")
         return out.put("ok", true).put("status", status).toString()
     }
@@ -466,6 +490,8 @@ class Bridge(private val a: MainActivity) {
             edited = edited, swapped = swapped, teaches = built.teaches && !edited && !swapped,
             planStart = st.enrollment!!.startDate, planned = TrainingPlan.planned(built),
             workout = Hiit.toJson(w),
+            type = entryType(plan.weeks[week - 1].days[weekday].entry),
+            key = PlanMetrics.keyFor(plan.weeks[week - 1].days[weekday].entry),
         )
         val warm = maxOf(a.cfg.warmupMs(), if (swapped) 0L else built.warmupSec * 1000L)
         Log.i(TAG, "plan: ${run.personId} runs ${plan.id} week $week day ${weekday + 1}" +

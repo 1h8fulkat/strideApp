@@ -179,6 +179,8 @@ object TrainingPlan {
         val edited: Boolean, val swapped: Boolean, val teaches: Boolean,
         val planStart: String = "", val planned: Planned = Planned(0.0, 0.0, false),
         val workout: JSONObject? = null,
+        /** The day's type and its comparison key (PlanMetrics.keyFor). */
+        val type: String = "", val key: String = "",
     )
 
     // --- sessions and adherence -----------------------------------------------------
@@ -255,6 +257,8 @@ object TrainingPlan {
         val effort: Int? = null,
         val notes: String? = null,
         val at: Long = 0L,
+        /** What it measured (step 5); null for a check-off or a move. */
+        val metrics: PlanMetrics.Metrics? = null,
     )
 
     /** The run's share of what the day asked, by the day's own measure. Null when nothing can be said. */
@@ -343,6 +347,7 @@ object TrainingPlan {
             .put("repSecs", JSONArray(s.repSecs.map { opt(it) }))
             .put("tempoSec", opt(s.tempoSec)).put("effort", opt(s.effort)).put("notes", opt(s.notes))
             .put("at", s.at)
+            .put("metrics", s.metrics?.let { PlanMetrics.json(it) } ?: JSONObject.NULL)
     }
 
     fun parseSession(o: JSONObject?): Session? {
@@ -379,6 +384,7 @@ object TrainingPlan {
             tempoSec = d(o, "tempoSec"), effort = i("effort"),
             notes = if (o.isNull("notes")) null else o.optString("notes", "").ifBlank { null },
             at = o.optLong("at", 0L),
+            metrics = PlanMetrics.parse(o.optJSONObject("metrics")),
         )
         return s.takeIf { it.id.isNotEmpty() && it.planId.isNotEmpty() && it.week > 0 && it.weekday in 0..6 &&
             epochDay(it.date) != null && it.status in listOf("done", "partial", "moved") }
