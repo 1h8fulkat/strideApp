@@ -897,7 +897,7 @@ class MainActivity : Activity() {
         val status = TrainingPlan.runStatus(r.planned, actualM, actualSec)
         val s = TrainingPlan.Session(
             id = java.util.UUID.randomUUID().toString().take(8),
-            planId = r.planId, planVersion = r.planVersion, planStart = r.planStart,
+            planId = r.planId, planVersion = r.planVersion, planStart = r.planStart, enrollmentId = r.enrollmentId,
             week = r.week, weekday = r.weekday, date = TrainingPlan.iso(today),
             source = "treadmill", status = status, planned = r.planned,
             actualM = actualM, actualSec = actualSec, edited = r.edited, swapped = r.swapped,

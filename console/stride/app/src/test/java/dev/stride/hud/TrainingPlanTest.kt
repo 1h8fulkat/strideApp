@@ -131,16 +131,19 @@ class TrainingPlanTest {
         val pace = seed(5000.0, 1800.0)
         val a = TrainingPlan.Enrollment("5k-beginner", 1, "2026-12-21", null, "active")
         s.enroll("alex", a, pace)
-        assertEquals(a, s.state("alex").enrollment)
+        // The store gives each enrolment its own id; the rest is as given.
+        val aId = s.state("alex").enrollment!!.id
+        assertEquals(a.copy(id = aId), s.state("alex").enrollment)
         assertEquals(pace, s.state("alex").pace)
         assertNull(s.state("sam").enrollment)                   // per person
 
         val b = a.copy(startDate = "2027-01-04")
         s.enroll("alex", b, pace.copy(easy = 8.0))
         val st = TrainingPlan.Store(dir).state("alex")          // re-read from disk
-        assertEquals(b, st.enrollment)
+        assertEquals(b.copy(id = st.enrollment!!.id), st.enrollment)
+        assertTrue(st.enrollment!!.id != aId)
         assertEquals(8.0, st.pace!!.easy, 0.0)
-        assertEquals(listOf(a.copy(status = "stopped")), st.past)
+        assertEquals(listOf(a.copy(status = "stopped", id = aId)), st.past)
 
         s.stop("alex")
         assertNull(s.state("alex").enrollment)
@@ -251,6 +254,42 @@ class TrainingPlanTest {
         assertEquals(2, TrainingPlan.Store(dir).sessions("alex").size)
         assertEquals(listOf("done"), st.sessions("alex", e).map { it.status })
         assertTrue(st.sessions("sam").isEmpty())
+        dir.deleteRecursively()
+    }
+
+    /**
+     * Stopping a plan and starting the same one again the same week made the
+     * new enrolment inherit every run of the old (owner, 20 Dec 2026): plan,
+     * version and week 1 Monday were all the same. Each enrolment now has an
+     * id, and a session belongs to the enrolment it was logged under.
+     */
+    @Test fun theSamePlanStartedAgainStartsWithNoRuns() {
+        val dir = Files.createTempDirectory("plans").toFile()
+        val st = TrainingPlan.Store(dir)
+        val e = TrainingPlan.Enrollment("5k-beginner", 1, "2026-12-14", null, "active")
+        st.enroll("alex", e, seed(5000.0, 1800.0))
+        val first = st.state("alex").enrollment!!
+        assertEquals(8, first.id.length)
+        st.addSession("alex", sess("done", 3200.0).copy(enrollmentId = first.id))
+        assertEquals(1, st.sessions("alex", first).size)
+        st.stop("alex")
+        st.enroll("alex", e, seed(5000.0, 1800.0))
+        val again = TrainingPlan.Store(dir).state("alex").enrollment!!
+        assertTrue(again.id.isNotEmpty() && again.id != first.id)
+        assertTrue(st.sessions("alex", again).isEmpty())
+        assertEquals(1, st.sessions("alex").size)                 // the old run is kept, not deleted
+        assertEquals(first.id, st.state("alex").past.single().id)
+        dir.deleteRecursively()
+    }
+
+    /** An enrolment and its sessions from before ids keep matching as they did. */
+    @Test fun anEnrolmentFromBeforeIdsKeepsItsRuns() {
+        val dir = Files.createTempDirectory("plans").toFile()
+        val st = TrainingPlan.Store(dir)
+        val old = TrainingPlan.Enrollment("5k-beginner", 1, "2026-12-14", null, "active")   // no id
+        st.addSession("alex", sess("done", 3200.0))                                         // no id either
+        st.addSession("alex", sess("done", 100.0).copy(enrollmentId = "abcd1234"))           // a newer enrolment's
+        assertEquals(listOf(3200.0), st.sessions("alex", old).map { it.actualM })
         dir.deleteRecursively()
     }
 

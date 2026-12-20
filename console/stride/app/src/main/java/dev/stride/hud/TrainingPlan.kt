@@ -49,6 +49,15 @@ object TrainingPlan {
         val startDate: String,
         val raceDate: String?,
         val status: String,
+        /**
+         * This enrolment and no other, given by [Store.enroll]. Sessions
+         * carry it, because plan, version and week 1 Monday do not tell two
+         * enrolments apart: stopping a plan and starting the same one again
+         * the same week gave the new one all the old one's runs (owner, 20
+         * Dec 2026). Empty for an enrolment made before ids, which keeps the
+         * old matching for its own sessions.
+         */
+        val id: String = "",
     )
 
     /**
@@ -178,6 +187,8 @@ object TrainingPlan {
         val week: Int, val weekday: Int,
         val edited: Boolean, val swapped: Boolean, val teaches: Boolean,
         val planStart: String = "", val planned: Planned = Planned(0.0, 0.0, false),
+        /** The enrolment the run is logged to ([Enrollment.id]). */
+        val enrollmentId: String = "",
         val workout: JSONObject? = null,
         /** The day's type and its comparison key (PlanMetrics.keyFor). */
         val type: String = "", val key: String = "",
@@ -259,6 +270,8 @@ object TrainingPlan {
         val at: Long = 0L,
         /** What it measured (step 5); null for a check-off or a move. */
         val metrics: PlanMetrics.Metrics? = null,
+        /** [Enrollment.id] of the enrolment it belongs to; empty from before ids. */
+        val enrollmentId: String = "",
     )
 
     /** The run's share of what the day asked, by the day's own measure. Null when nothing can be said. */
@@ -332,6 +345,7 @@ object TrainingPlan {
         fun opt(v: Any?) = v ?: JSONObject.NULL
         return JSONObject()
             .put("id", s.id).put("planId", s.planId).put("planVersion", s.planVersion).put("planStart", s.planStart)
+            .put("enrollmentId", s.enrollmentId)
             .put("week", s.week).put("weekday", s.weekday).put("date", s.date)
             .put("source", s.source).put("status", s.status)
             .put("planned", json(s.planned))
@@ -363,6 +377,7 @@ object TrainingPlan {
             id = o.optString("id", ""),
             planId = o.optString("planId", ""), planVersion = o.optInt("planVersion", 0),
             planStart = o.optString("planStart", ""),
+            enrollmentId = o.optString("enrollmentId", ""),
             week = o.optInt("week", 0), weekday = o.optInt("weekday", -1),
             date = o.optString("date", ""),
             source = o.optString("source", ""), status = o.optString("status", ""),
@@ -492,7 +507,7 @@ object TrainingPlan {
     fun json(e: Enrollment): JSONObject = JSONObject()
         .put("planId", e.planId).put("planVersion", e.planVersion)
         .put("startDate", e.startDate).put("raceDate", e.raceDate ?: JSONObject.NULL)
-        .put("status", e.status)
+        .put("status", e.status).put("id", e.id)
 
     fun json(p: PaceProfile): JSONObject = JSONObject()
         .put("easy", p.easy).put("fast", p.fast).put("tempo", p.tempo)
@@ -504,6 +519,7 @@ object TrainingPlan {
             o.optString("planId", ""), o.optInt("planVersion", 0), o.optString("startDate", ""),
             if (o.isNull("raceDate")) null else o.optString("raceDate", "").ifBlank { null },
             o.optString("status", ""),
+            o.optString("id", ""),
         )
         return e.takeIf { it.planId.isNotBlank() && it.planVersion > 0 && epochDay(it.startDate) != null }
     }
@@ -550,7 +566,10 @@ object TrainingPlan {
                 past.put(json(old.copy(status = if (old.status == "active") "stopped" else old.status)))
                 o.put("past", past)
             }
-            o.put("enrollment", json(e)).put("pace", json(pace))
+            // A fresh id every time, even for the same plan the same week: a
+            // new enrolment starts with no runs of its own.
+            val fresh = if (e.id.isEmpty()) e.copy(id = java.util.UUID.randomUUID().toString().take(8)) else e
+            o.put("enrollment", json(fresh)).put("pace", json(pace))
             write(personId, o)
         }
 
@@ -564,9 +583,18 @@ object TrainingPlan {
             return (0 until a.length()).mapNotNull { parseSession(a.optJSONObject(it)) }
         }
 
-        /** The sessions of the plan [e] is: same plan, same version, same start. */
+        /**
+         * The sessions of enrolment [e]: those logged with its id. An
+         * enrolment from before ids keeps the old rule (same plan, version
+         * and start) over sessions that have no id either, so a walker
+         * mid-plan when this shipped keeps their runs.
+         */
         @Synchronized fun sessions(personId: String, e: Enrollment): List<Session> =
-            sessions(personId).filter { it.planId == e.planId && it.planVersion == e.planVersion && it.planStart == e.startDate }
+            sessions(personId).filter {
+                if (e.id.isNotEmpty()) it.enrollmentId == e.id
+                else it.enrollmentId.isEmpty() && it.planId == e.planId && it.planVersion == e.planVersion &&
+                    it.planStart == e.startDate
+            }
 
         /** Keep [s]. Sessions are only added: a later run of a day sits beside the earlier one. */
         @Synchronized fun addSession(personId: String, s: Session) {

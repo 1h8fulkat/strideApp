@@ -440,7 +440,7 @@ class Bridge(private val a: MainActivity) {
         val notes = o.optString("notes", "").trim().take(TrainingPlan.MAX_NOTES).ifBlank { null }
         a.planStore.addSession(c.person.id, TrainingPlan.Session(
             id = java.util.UUID.randomUUID().toString().take(8),
-            planId = c.e.planId, planVersion = c.e.planVersion, planStart = c.e.startDate,
+            planId = c.e.planId, planVersion = c.e.planVersion, planStart = c.e.startDate, enrollmentId = c.e.id,
             week = week, weekday = weekday, date = TrainingPlan.iso(today),
             source = "check_off", status = "done", planned = TrainingPlan.Planned(0.0, 0.0, false),
             actualM = null, actualSec = null, notes = notes, at = System.currentTimeMillis()))
@@ -462,7 +462,7 @@ class Bridge(private val a: MainActivity) {
         TrainingPlan.checkMove(c.e, c.plan.weeks.size, today, to)?.let { return out.put("error", it).toString() }
         a.planStore.addSession(c.person.id, TrainingPlan.Session(
             id = java.util.UUID.randomUUID().toString().take(8),
-            planId = c.e.planId, planVersion = c.e.planVersion, planStart = c.e.startDate,
+            planId = c.e.planId, planVersion = c.e.planVersion, planStart = c.e.startDate, enrollmentId = c.e.id,
             week = week, weekday = weekday, date = to, source = "move", status = "moved",
             planned = TrainingPlan.Planned(0.0, 0.0, false), actualM = null, actualSec = null,
             at = System.currentTimeMillis()))
@@ -498,7 +498,7 @@ class Bridge(private val a: MainActivity) {
         val metrics = PlanMetrics.ofOutdoor(PlanMetrics.keyFor(entry), entryType(entry), distanceM!!, sec!!, avgHr, reps)
         a.planStore.addSession(c.person.id, TrainingPlan.Session(
             id = java.util.UUID.randomUUID().toString().take(8),
-            planId = c.e.planId, planVersion = c.e.planVersion, planStart = c.e.startDate,
+            planId = c.e.planId, planVersion = c.e.planVersion, planStart = c.e.startDate, enrollmentId = c.e.id,
             week = week, weekday = weekday, date = TrainingPlan.iso(date),
             source = "outdoor_manual", status = status, planned = planned,
             actualM = distanceM, actualSec = sec, avgHr = avgHr, repSecs = reps, tempoSec = tempo,
@@ -552,7 +552,7 @@ class Bridge(private val a: MainActivity) {
         val run = TrainingPlan.Run(
             planPerson()!!.id, plan.id, plan.version, week, weekday,
             edited = edited, swapped = swapped, teaches = built.teaches && !edited && !swapped,
-            planStart = st.enrollment!!.startDate, planned = TrainingPlan.planned(built),
+            planStart = st.enrollment!!.startDate, enrollmentId = st.enrollment.id, planned = TrainingPlan.planned(built),
             workout = Hiit.toJson(w),
             type = entryType(plan.weeks[week - 1].days[weekday].entry),
             key = PlanMetrics.keyFor(plan.weeks[week - 1].days[weekday].entry),
