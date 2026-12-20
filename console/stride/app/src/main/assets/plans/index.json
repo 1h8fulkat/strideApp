@@ -1,0 +1,13 @@
+[
+ {
+  "id": "5k-beginner",
+  "distance": "5k",
+  "level": "beginner",
+  "focus": null,
+  "weeks": 8,
+  "runsPerWeek": 3,
+  "longest": 4828.032,
+  "version": 1,
+  "summary": "Eight weeks from walking to a 5k: three short runs a week and one long walk."
+ }
+]

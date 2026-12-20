@@ -46,6 +46,13 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
+      # The names to refuse are a secret because they must not be in the repo
+      # either; without the secret the script says so and passes.
+      - name: No third-party names
+        env:
+          NAME_CHECK_PATTERN: ${{ secrets.NAME_CHECK_PATTERN }}
+        run: tools/name-check.sh
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

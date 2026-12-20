@@ -69,3 +69,6 @@ claudeDesign/
 
 # Photographs of the live console taken by tools/hud_drive.py.
 hud-shots/
+
+# The names tools/name-check.sh refuses; never committed, by definition.
+.namecheck

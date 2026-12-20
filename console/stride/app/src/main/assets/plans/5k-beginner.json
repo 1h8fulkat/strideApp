@@ -1,0 +1,274 @@
+{
+ "id": "5k-beginner",
+ "version": 1,
+ "distance": "5k",
+ "level": "beginner",
+ "focus": null,
+ "weeks": [
+  {
+   "week": 1,
+   "days": [
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 2414.016,
+     "note": "Run at a pace you could talk at. Walk breaks are fine."
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 2414.016
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 2414.016
+    },
+    {
+     "type": "walk",
+     "duration_s": 1800,
+     "note": "An easy walk. Time on your feet, not pace."
+    }
+   ]
+  },
+  {
+   "week": 2,
+   "days": [
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 2816.352
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 2414.016
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 2816.352
+    },
+    {
+     "type": "walk",
+     "duration_s": 2100,
+     "note": "An easy walk. Time on your feet, not pace."
+    }
+   ]
+  },
+  {
+   "week": 3,
+   "days": [
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 2414.016
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "walk",
+     "duration_s": 2400,
+     "note": "An easy walk. Time on your feet, not pace."
+    }
+   ]
+  },
+  {
+   "week": 4,
+   "days": [
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3621.024
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 2414.016
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 3621.024
+    },
+    {
+     "type": "walk",
+     "duration_s": 2700,
+     "note": "An easy walk. Time on your feet, not pace."
+    }
+   ]
+  },
+  {
+   "week": 5,
+   "days": [
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4023.36
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 4023.36
+    },
+    {
+     "type": "walk",
+     "duration_s": 3000,
+     "note": "An easy walk. Time on your feet, not pace."
+    }
+   ]
+  },
+  {
+   "week": 6,
+   "days": [
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4425.696
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 4425.696
+    },
+    {
+     "type": "walk",
+     "duration_s": 3300,
+     "note": "An easy walk. Time on your feet, not pace."
+    }
+   ]
+  },
+  {
+   "week": 7,
+   "days": [
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "long",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "walk",
+     "duration_s": 3600,
+     "note": "An easy walk. Time on your feet, not pace."
+    }
+   ]
+  },
+  {
+   "week": 8,
+   "days": [
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 4828.032
+    },
+    {
+     "type": "rest",
+     "note": "Rest, or an easy run/walk if you feel fresh."
+    },
+    {
+     "type": "easy",
+     "distance_m": 3218.688
+    },
+    {
+     "type": "rest"
+    },
+    {
+     "type": "rest",
+     "note": "Rest before tomorrow."
+    },
+    {
+     "type": "race",
+     "distance_m": 5000,
+     "note": "Race day. Start easy and finish strong."
+    }
+   ]
+  }
+ ]
+}

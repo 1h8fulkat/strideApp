@@ -7,6 +7,7 @@
 #   tools/ui-test.sh es         the language-ceiling audit only
 #   tools/ui-test.sh zones      the heart-rate arithmetic only
 #   tools/ui-test.sh laps       the oval's lap counter against the banner only
+#   tools/ui-test.sh names      no third-party names (tools/name-check.sh), host-side
 #
 # What each one is for is written at the top of the file it runs. The short
 # version: `es` stops a `?.` reaching a machine that cannot run it, `engine`
@@ -62,14 +63,17 @@ case "$WHICH" in
   laps)   one laps ;;
   es)     one es ;;
   zones)  one zones ;;
+  names)  "$HERE/name-check.sh" || fail=1 ;;
   all)
+    echo "=== names ==========================================="
+    "$HERE/name-check.sh" || fail=1
     one es
     one zones
     one engine
     one laps
     for m in path map console light; do one ui "$m"; done
     ;;
-  *) echo "usage: $0 [all|ui|engine|es|zones|laps]" >&2; exit 2 ;;
+  *) echo "usage: $0 [all|ui|engine|es|zones|laps|names]" >&2; exit 2 ;;
 esac
 
 echo

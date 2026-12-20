@@ -1,0 +1,118 @@
+package dev.stride.hud
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class PlanDataTest {
+
+    /** Gradle runs unit tests from the module directory, so this is the real folder. */
+    private val dir = File("src/main/assets/plans")
+    private val repo = PlanRepository { name -> File(dir, name).takeIf { it.isFile }?.readText() }
+
+    // --- the shipped files --------------------------------------------------------
+
+    @Test fun everyShippedPlanParsesAndAgreesWithTheIndex() {
+        assertTrue("no plans folder at ${dir.absolutePath}", dir.isDirectory)
+        val index = (PlanData.parseIndex(JSONArray(File(dir, "index.json").readText())) as PlanData.Result.Ok).value
+        assertTrue(index.isNotEmpty())
+        val files = dir.listFiles { f -> f.name.endsWith(".json") && f.name != "index.json" }!!.sortedBy { it.name }
+        val plans = files.map { f ->
+            when (val r = PlanData.parsePlan(JSONObject(f.readText()))) {
+                is PlanData.Result.Ok -> {
+                    assertEquals("${f.name} holds another plan's id", f.name.removeSuffix(".json"), r.value.id)
+                    r.value
+                }
+                is PlanData.Result.Bad -> throw AssertionError("${f.name}: ${r.why}")
+            }
+        }
+        assertEquals(emptyList<String>(), PlanData.validate(index, plans))
+        // And the repository serves every one of them.
+        for (e in index) assertNotNull(e.id, repo.plan(e.id))
+        assertNull(repo.problem)
+    }
+
+    @Test fun beginner5kIsTheScheduleAsTranscribed() {
+        val p = repo.plan("5k-beginner")!!
+        assertEquals(8, p.weeks.size)
+        // Saturday's long run climbs a quarter mile a week to 3 mi; the miles
+        // were converted once, to the millimetre.
+        val sat = p.weeks.take(7).map { (it.days[5].entry as PlanData.Entry.Steady).meters!! }
+        assertEquals(listOf(2414.016, 2816.352, 3218.688, 3621.024, 4023.36, 4425.696, 4828.032), sat)
+        // Sunday's walk adds five minutes a week.
+        assertEquals((6..12).map { it * 300 }, p.weeks.take(7).map { (it.days[6].entry as PlanData.Entry.Walk).sec })
+        val race = p.weeks[7].days[6].entry as PlanData.Entry.Benchmark
+        assertEquals("race", race.type)
+        assertEquals(5000.0, race.meters, 0.0)
+        assertEquals("rest", p.weeks[7].days[5].entry.type)
+    }
+
+    // --- refusals -------------------------------------------------------------------
+
+    private fun plan(vararg days: String, weeks: Int = 1) = JSONObject(
+        """{"id":"5k-beginner","version":1,"distance":"5k","level":"beginner","focus":null,
+           "weeks":[${(1..weeks).joinToString(",") { """{"week":$it,"days":[${days.joinToString(",")}]}""" }}]}"""
+    )
+    private val rest = """{"type":"rest"}"""
+    private fun six(day: String) = arrayOf(day, rest, rest, rest, rest, rest, rest)
+    private fun why(o: JSONObject) = (PlanData.parsePlan(o) as? PlanData.Result.Bad)?.why
+
+    @Test fun aWeekMustHaveSevenDays() {
+        assertNotNull(why(plan(rest, rest, rest, rest, rest, rest)))
+        assertNull(why(plan(*six(rest))))
+    }
+
+    @Test fun unknownTypesAndBadNumbersAreRefused() {
+        assertNotNull(why(plan(*six("""{"type":"jog","distance_m":3000}"""))))
+        assertNotNull(why(plan(*six("""{"type":"easy","distance_m":-1}"""))))
+        assertNotNull(why(plan(*six("""{"type":"easy","distance_m":90000}"""))))
+        assertNotNull(why(plan(*six("""{"type":"easy"}"""))))
+        assertNotNull(why(plan(*six("""{"type":"easy","distance_m":3000,"duration_s":900}"""))))
+        assertNotNull(why(plan(*six("""{"type":"walk","duration_s":90.5}"""))))
+        assertNotNull(why(plan(*six("""{"type":"race"}"""))))
+        assertNotNull(why(plan(*six("""{"type":"rest","note":"${"x".repeat(81)}"}"""))))
+    }
+
+    @Test fun intervalRepsAreOneToThirty() {
+        fun reps(n: Int) = """{"type":"interval","reps":$n,"work_m":400,"recover_m":400}"""
+        assertNull(why(plan(*six(reps(1)))))
+        assertNull(why(plan(*six(reps(30)))))
+        assertNotNull(why(plan(*six(reps(0)))))
+        assertNotNull(why(plan(*six(reps(31)))))
+        assertNotNull(why(plan(*six("""{"type":"interval","reps":8,"work_m":400}"""))))
+        assertNotNull(why(plan(*six("""{"type":"interval","reps":8,"work_m":400,"recover_m":400,"recover_s":90}"""))))
+        assertNull(why(plan(*six("""{"type":"interval","reps":8,"work_s":60,"recover_s":90}"""))))
+    }
+
+    @Test fun weeksAreNumberedInOrder() {
+        val o = plan(*six(rest), weeks = 2)
+        o.getJSONArray("weeks").getJSONObject(1).put("week", 3)
+        assertNotNull(why(o))
+    }
+
+    @Test fun theIdMustSayWhatTheFieldsSay() {
+        assertNotNull(why(plan(*six(rest)).put("id", "5k-advanced")))
+        assertNotNull(why(plan(*six(rest)).put("level", "novice")))
+        assertEquals("half-beginner-speed", PlanData.idFor("half", "beginner", "speed"))
+    }
+
+    @Test fun validateCatchesAnIndexThatDisagrees() {
+        val p = (PlanData.parsePlan(plan(*six("""{"type":"easy","distance_m":3000}"""), weeks = 8)) as PlanData.Result.Ok).value
+        val good = PlanData.IndexEntry("5k-beginner", "5k", "beginner", null, 8, 1, 3000.0, 1, "x")
+        assertEquals(emptyList<String>(), PlanData.validate(listOf(good), listOf(p)))
+        assertTrue(PlanData.validate(listOf(good.copy(weeks = 7)), listOf(p)).any { "file has 8" in it })
+        assertTrue(PlanData.validate(listOf(good.copy(version = 2)), listOf(p)).isNotEmpty())
+        assertTrue(PlanData.validate(listOf(good.copy(runsPerWeek = 3)), listOf(p)).isNotEmpty())
+        assertTrue(PlanData.validate(listOf(good.copy(longestM = 4000.0)), listOf(p)).isNotEmpty())
+        assertTrue(PlanData.validate(listOf(good), emptyList()).isNotEmpty())
+        assertTrue(PlanData.validate(emptyList(), listOf(p)).isNotEmpty())
+        // A 5k plan is eight weeks, whatever the index and file agree on.
+        val short = (PlanData.parsePlan(plan(*six("""{"type":"easy","distance_m":3000}"""), weeks = 6)) as PlanData.Result.Ok).value
+        assertTrue(PlanData.validate(listOf(good.copy(weeks = 6)), listOf(short)).any { "runs 8 weeks" in it })
+    }
+}
