@@ -40,6 +40,54 @@ object PlanWorkout {
         else -> false
     }
 
+    // --- the tempo run -----------------------------------------------------------
+
+    /**
+     * Owner, 20 Dec 2026: a tempo run is not a block at one pace. After 10-15
+     * minutes easy it builds smoothly, with no sudden steps, to its fastest
+     * about two-thirds of the way through (the tempo pace, near 10k race
+     * pace), holds that only briefly (1-6 minutes), then eases back down to
+     * the easy pace over 5-10 minutes. Ramped phases give the smooth build
+     * and ease, as HIIT ramps already do.
+     *
+     * The plan's easy_s, fast_s and cool_s are read as the run's length and
+     * its warm-up: the plans were written as three blocks, and their total
+     * and easy opening are what carry over to this shape.
+     */
+    const val TEMPO_PEAK_AT = 2.0 / 3.0
+    /** The hold at the peak, as a share of the run, kept to 1-6 minutes. */
+    const val TEMPO_HOLD_SHARE = 0.10
+    const val TEMPO_HOLD_MIN_SEC = 60
+    const val TEMPO_HOLD_MAX_SEC = 360
+    /** Longest build and ease; on a long tempo, the time either side is easy running. */
+    const val TEMPO_BUILD_MAX_SEC = 20 * 60
+    const val TEMPO_EASE_MAX_SEC = 10 * 60
+
+    /** One part of a tempo run after its warm-up: its length, and its speed at each end. */
+    data class TempoPart(val label: String, val sec: Int, val fromKph: Double, val toKph: Double)
+
+    /**
+     * The parts of [e] after its easy opening, at the walker's [easy] and
+     * [tempo] paces. Parts with no length are left out.
+     */
+    fun tempoParts(e: PlanData.Entry.Tempo, easy: Double, tempo: Double): List<TempoPart> {
+        val total = e.easySec + e.fastSec + e.coolSec
+        val hold = Math.round(total * TEMPO_HOLD_SHARE).toInt().coerceIn(TEMPO_HOLD_MIN_SEC, TEMPO_HOLD_MAX_SEC)
+        val holdStart = Math.max(e.easySec, Math.round(total * TEMPO_PEAK_AT - hold / 2.0).toInt())
+        val holdEnd = Math.min(total, holdStart + hold)
+        val rise = holdStart - e.easySec
+        val build = Math.min(rise, TEMPO_BUILD_MAX_SEC)
+        val fall = total - holdEnd
+        val ease = Math.min(fall, TEMPO_EASE_MAX_SEC)
+        return listOf(
+            TempoPart("Easy", rise - build, easy, easy),
+            TempoPart("Build", build, easy, tempo),
+            TempoPart("Tempo", holdEnd - holdStart, tempo, tempo),
+            TempoPart("Ease off", ease, tempo, easy),
+            TempoPart("Easy", fall - ease, easy, easy),
+        ).filter { it.sec > 0 }
+    }
+
     /**
      * Build [day] at [pace]. Null for a day with nothing to run.
      *
@@ -63,12 +111,12 @@ object PlanWorkout {
                 part("Rep", e.work, pace.interval, e.workGrade),
                 part("Recover", e.recover, pace.recovery),
             ))))
-            // The easy opening is the warm-up (see warmupSec); the tempo
-            // itself and the easy running after it are the workout.
-            is PlanData.Entry.Tempo -> listOf(
-                steady("Tempo", null, e.fastSec, pace.tempo),
-                steady("Ease off", null, e.coolSec, pace.easy),
-            )
+            // The easy opening is the warm-up (see warmupSec); the rest is
+            // one smooth rise to a short peak and back down (see tempoParts).
+            is PlanData.Entry.Tempo -> tempoParts(e, pace.easy, pace.tempo).map {
+                Hiit.Item.Single(Hiit.Phase(it.label, it.sec, it.fromKph, 0.0,
+                    endKph = if (it.toKph != it.fromKph) it.toKph else null))
+            }
             // At the fast pace: a starting point the walker can push from,
             // since a race or test is run on the day's legs, not a profile.
             is PlanData.Entry.Benchmark -> listOf(

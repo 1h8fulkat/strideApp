@@ -69,10 +69,10 @@ object PlanTalk {
     fun describe(e: PlanData.Entry, mi: Boolean): String {
         val k = KIND[e.type] ?: e.type
         return when (e) {
-            is PlanData.Entry.Interval -> "$k · ${e.reps} × ${amount(e.work, mi)}" + hill(e.workGrade) +
+            is PlanData.Entry.Interval -> "${if (e.workGrade > 0) "Hill reps" else k} · ${e.reps} × ${amount(e.work, mi)}" + hill(e.workGrade) +
                 ", ${amount(e.recover, mi)} recovery"
-            is PlanData.Entry.Tempo -> "$k · ${clock(e.easySec.toDouble())} easy, ${clock(e.fastSec.toDouble())} tempo, " +
-                "${clock(e.coolSec.toDouble())} easy"
+            is PlanData.Entry.Tempo ->
+                "$k · ${clock((e.easySec + e.fastSec + e.coolSec).toDouble())}, building to tempo pace and easing off"
             is PlanData.Entry.Steady -> e.meters?.let { "$k · ${distance(it, mi)}" }
                 ?: e.sec?.let { "$k · ${clock(it.toDouble())}" } ?: k
             is PlanData.Entry.Walk -> "$k · ${clock(e.sec.toDouble())}"

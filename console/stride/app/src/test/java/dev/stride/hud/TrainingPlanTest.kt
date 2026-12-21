@@ -93,7 +93,7 @@ class TrainingPlanTest {
         val p = seed(5000.0, 30 * 60.0)                        // 10.0 km/h
         assertEquals(7.8, p.easy, 1e-9)
         assertEquals(9.5, p.fast, 1e-9)
-        assertEquals(9.0, p.tempo, 1e-9)
+        assertEquals(9.3, p.tempo, 1e-9)                       // just under 10k pace: a tempo run's peak
         assertEquals(10.3, p.interval, 1e-9)
         assertEquals(7.0, p.recovery, 1e-9)
         assertEquals(TrainingPlan.WALK_KPH, p.walk, 0.0)

@@ -17,7 +17,8 @@ import org.json.JSONObject
  *
  * **Like with like** (spec, Training Plans §8):
  *  - intervals are compared by their work rep (400 m with 400 m, 90 s with 90 s)
- *  - tempo runs by the tempo part alone
+ *  - tempo runs by the tempo part alone: the hold at the peak, not the
+ *    build and ease either side, which run at paces set by the ramp
  *  - easy, long and walking days by efficiency, metres per heartbeat, which
  *    holds still as the pace moves a little
  *  - tests and races by their distance

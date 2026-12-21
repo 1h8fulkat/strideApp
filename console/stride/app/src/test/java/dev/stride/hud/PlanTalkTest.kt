@@ -47,10 +47,10 @@ class PlanTalkTest {
     @Test fun daysAndKindsInWords() {
         assertEquals("Intervals · 8 × 400 m, 400 m recovery", pt.describe(
             PlanData.Entry.Interval(8, PlanData.Amount(400.0, null), PlanData.Amount(400.0, null)), true))
-        assertEquals("Intervals · 6 × 400 m at 5% incline, 400 m recovery", PlanTalk.describe(
+        assertEquals("Hill reps · 6 × 400 m at 5% incline, 400 m recovery", PlanTalk.describe(
             PlanData.Entry.Interval(6, PlanData.Amount(400.0, null), PlanData.Amount(400.0, null), 5.0), false))
         assertEquals("400 m hill reps", PlanTalk.kindOf("interval:400m@5%", false))
-        assertEquals("Tempo · 10:00 easy, 20:00 tempo, 5:00 easy", pt.describe(PlanData.Entry.Tempo(600, 1200, 300), false))
+        assertEquals("Tempo · 35:00, building to tempo pace and easing off", pt.describe(PlanData.Entry.Tempo(600, 1200, 300), false))
         assertEquals("Long run · 2.8 km", pt.describe(PlanData.Entry.Steady("long", 2800.0, null), false))
         assertEquals("Rest", pt.describe(PlanData.Entry.Off("rest"), false))
         assertEquals("400 m reps", pt.kindOf("interval:400m", true))

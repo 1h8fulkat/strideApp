@@ -2076,8 +2076,10 @@ function stub() {
   };
   var stubPlans = {};
   if (/(^|[?&])plan=on/.test(global.location.search)) {
+    // &planid=<id> puts Alex on another plan, to see its days on a desk.
+    var stubPlanId = /[?&]planid=([a-z0-9-]+)/.exec(global.location.search);
     stubPlans.Alex = {
-      enrollment: { planId: '5k-beginner', planVersion: 1, startDate: isoOf(mondayOf(stubToday()) - 7),
+      enrollment: { planId: stubPlanId ? stubPlanId[1] : '5k-beginner', planVersion: 1, startDate: isoOf(mondayOf(stubToday()) - 7),
                     raceDate: null, status: 'active' },
       pace: { easy: 7.8, fast: 9.5, tempo: 9.0, interval: 10.3, recovery: 7.0, walk: 5.0 }
     };
@@ -2106,7 +2108,7 @@ function stub() {
     var v5 = 5000 / (sec * Math.pow(5000 / m, 1.06)) * 3.6;
     var r = function (f) { return Math.round(v5 * f * 10) / 10; };
     if (!(sec > 0)) return JSON.stringify({ ok: false, error: 'give the race time' });
-    return JSON.stringify({ ok: true, pace: { easy: r(0.78), fast: r(0.95), tempo: r(0.90),
+    return JSON.stringify({ ok: true, pace: { easy: r(0.78), fast: r(0.95), tempo: r(0.93),
                                               interval: r(1.03), recovery: r(0.70), walk: 5.0 } });
   };
   s.planEnroll = function (json) {
@@ -2310,9 +2312,21 @@ function stub() {
     var f = stubPlanFile(), wk = f && f.weeks[w - 1], d = wk && wk.days[i];
     if (!d) return JSON.stringify({ ok: false, error: 'no such plan day' });
     var pace = stubPlans[stubWalker].pace;
-    var one = function (name, m, sec, kph, grade) {
-      return m != null ? { type: 'phase', name: name, m: m, kph: kph, grade: grade || 0 }
-                       : { type: 'phase', name: name, sec: sec, kph: kph, grade: grade || 0 };
+    var one = function (name, m, sec, kph, grade, endKph) {
+      var p = m != null ? { type: 'phase', name: name, m: m, kph: kph, grade: grade || 0 }
+                        : { type: 'phase', name: name, sec: sec, kph: kph, grade: grade || 0 };
+      if (endKph != null && endKph !== kph) p.end_kph = endKph;
+      return p;
+    };
+    /* PlanWorkout.tempoParts: build to a short peak two-thirds in, ease off. */
+    var tempoParts = function (d) {
+      var total = d.easy_s + d.fast_s + d.cool_s;
+      var hold = Math.min(360, Math.max(60, Math.round(total * 0.10)));
+      var hs = Math.max(d.easy_s, Math.round(total * 2 / 3 - hold / 2)), he = Math.min(total, hs + hold);
+      var rise = hs - d.easy_s, build = Math.min(rise, 1200), fall = total - he, ease = Math.min(fall, 600);
+      return [one('Easy', null, rise - build, pace.easy), one('Build', null, build, pace.easy, 0, pace.tempo),
+              one('Tempo', null, he - hs, pace.tempo), one('Ease off', null, ease, pace.tempo, 0, pace.easy),
+              one('Easy', null, fall - ease, pace.easy)].filter(function (p) { return p.sec > 0; });
     };
     var items, warm = 0, planned = 0;
     if (d.type === 'easy' || d.type === 'long') items = [one(d.type === 'long' ? 'Long run' : 'Easy run', d.distance_m, d.duration_s, pace.easy)];
@@ -2320,7 +2334,7 @@ function stub() {
     else if (d.type === 'walk') items = [one('Walk', null, d.duration_s, pace.walk)];
     else if (d.type === 'interval') items = [{ type: 'group', name: 'Intervals', rounds: d.reps, phases: [
       one('Rep', d.work_m, d.work_s, pace.interval, d.work_grade), one('Recover', d.recover_m, d.recover_s, pace.recovery)] }];
-    else if (d.type === 'tempo') { items = [one('Tempo', null, d.fast_s, pace.tempo), one('Ease off', null, d.cool_s, pace.easy)]; warm = d.easy_s; }
+    else if (d.type === 'tempo') { items = tempoParts(d); warm = d.easy_s; }
     else if (d.type === 'test' || d.type === 'race') items = [one(d.type === 'race' ? 'Race' : 'Test', d.distance_m, null, pace.fast)];
     else return JSON.stringify({ ok: true, workout: null });
     var sec = 0, allM = true;

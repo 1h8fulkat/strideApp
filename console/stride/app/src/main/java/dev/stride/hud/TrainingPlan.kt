@@ -450,12 +450,13 @@ object TrainingPlan {
      * starting points, not a training method: a profile seeded from them is
      * shown to the walker before it is used, and every figure can be changed.
      * Faster than 5k pace for short reps, a little slower for the fast days,
-     * near half-marathon pace for tempo, and comfortably slower for easy and
-     * long running.
+     * just under 10k pace for tempo (the peak of a tempo run, owner 20 Dec
+     * 2026; Riegel puts 10k at 0.96 of 5k speed), and comfortably slower for
+     * easy and long running.
      */
     private const val INTERVAL_SHARE = 1.03
     private const val FAST_SHARE = 0.95
-    private const val TEMPO_SHARE = 0.90
+    private const val TEMPO_SHARE = 0.93
     private const val EASY_SHARE = 0.78
     private const val RECOVERY_SHARE = 0.70
     /** A brisk walk. Not from the race, which says nothing about walking. */

@@ -106,6 +106,11 @@ ours. Thank you, Scott.
   speed until the next phase. Easy, long, test and race days teach your
   heart-rate model; intervals, tempo and fast runs don't.
 - **Hill reps climb at 5%** and the jog between them is flat.
+- **Tempo runs rise and fall smoothly.** After the warm-up the belt builds
+  steadily to tempo pace, peaks about two-thirds of the way through, holds
+  it for 1 to 6 minutes, then eases back to easy pace. No sudden jumps in
+  speed. Tempo pace from a race time now sits just under 10K race pace.
+- Hill days read **Hills** on the week and **Hill reps** on the day.
 - **Every day has a standing:** done, partly done (less than 90% of it),
   missed, moved or still to come. Rest days count as done. Strength and
   cross-training days are ticked off with an optional note.

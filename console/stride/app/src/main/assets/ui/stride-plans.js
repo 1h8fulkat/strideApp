@@ -263,6 +263,9 @@
   /* What a day's status reads as on the strip, and on the day. */
   var STATUS = { done: 'Done', partial: 'Partial', moved: 'Moved', skipped: 'Missed', today: 'Today',
                  planned: '', rest: '' };
+  /* A hill day is intervals with a climbing rep (work_grade, owner 20 Dec
+     2026: 5%). It says so everywhere a day is named, or it reads as flat reps. */
+  function hilly(d) { return !!d && d.type === 'interval' && d.work_grade > 0; }
   function onBelt(d) { return !!d && !!d.type && ['rest', 'strength', 'crosstrain'].indexOf(d.type) < 0; }
   function checkable(d) { return !!d && (d.type === 'strength' || d.type === 'crosstrain'); }
   function dist(m) { return S.formatDistance(m, imperial ? 'mi' : 'km'); }
@@ -273,13 +276,15 @@
   /* One line for a day, from the plan's own figures: rounded here, for
      reading, and nowhere else. */
   function describe(d) {
-    var k = KIND[d.type] || d.type;
+    var k = hilly(d) ? 'Hill reps' : (KIND[d.type] || d.type);
     if (d.type === 'interval') {
       return k + ' · ' + d.reps + ' × ' + amount(d, 'work') + (d.work_grade > 0 ? ' at ' + d.work_grade + '% incline' : '') +
         ', ' + amount(d, 'recover') + ' recovery';
     }
+    // Built as a smooth rise to a short peak and back (PlanWorkout.tempoParts),
+    // so the plan's three blocks are not what is run: only the length is.
     if (d.type === 'tempo') {
-      return k + ' · ' + S.mmss(d.easy_s) + ' easy, ' + S.mmss(d.fast_s) + ' tempo, ' + S.mmss(d.cool_s) + ' easy';
+      return k + ' · ' + S.mmss(d.easy_s + d.fast_s + d.cool_s) + ', building to tempo pace and easing off';
     }
     if (d.distance_m != null) return k + ' · ' + dist(d.distance_m);
     if (d.duration_s != null) return k + ' · ' + S.mmss(d.duration_s);
@@ -288,7 +293,7 @@
   function brief(d) {
     // The strip's cell is narrow: a track rep's mile figure stays on the day.
     if (d.type === 'interval') return d.reps + ' × ' + amount(d, 'work').replace(/ \(.*\)$/, '');
-    if (d.type === 'tempo') return S.mmss(d.fast_s);
+    if (d.type === 'tempo') return S.mmss(d.easy_s + d.fast_s + d.cool_s);
     if (d.distance_m != null) return bare(d.distance_m);
     if (d.duration_s != null) return S.mmss(d.duration_s);
     return '';
@@ -323,7 +328,7 @@
                 (onBelt(d) || checkable(d) ? '' : ' off');
       var b = el('button', cls);
       b.innerHTML = '<span class="d">' + DOW[i] + ' ' + new Date(date * DAY).getUTCDate() + '</span>' +
-        '<span class="t">' + S.esc(SHORT[d.type] || KIND[d.type] || d.type) + '</span>' +
+        '<span class="t">' + S.esc(hilly(d) ? 'Hills' : (SHORT[d.type] || KIND[d.type] || d.type)) + '</span>' +
         '<span class="a">' + S.esc(brief(d)) + '</span>' +
         '<span class="s">' + S.esc(statusWord(day)) + (day.movedIn.length ? ' <i>+' + day.movedIn.length + '</i>' : '') +
         '</span>';

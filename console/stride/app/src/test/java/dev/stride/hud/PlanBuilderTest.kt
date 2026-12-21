@@ -55,10 +55,43 @@ class PlanBuilderTest {
     @Test fun aTempoDaysEasyOpeningIsItsWarmUpNotAPhase() {
         val b = build(PlanData.Entry.Tempo(easySec = 600, fastSec = 1200, coolSec = 600))
         assertEquals(600, b.warmupSec)
-        assertEquals(listOf("Tempo", "Ease off"), b.workout.phases.map { it.name })
-        assertEquals(listOf(1200, 600), b.workout.phases.map { it.sec })
-        assertEquals(9.0, b.workout.phases[0].kph, 0.0)
+        // 40 minutes: a 4-minute hold centred on minute 26:40, two-thirds in.
+        assertEquals(listOf("Build", "Tempo", "Ease off", "Easy"), b.workout.phases.map { it.name })
+        assertEquals(listOf(880, 240, 600, 80), b.workout.phases.map { it.sec })
+        val (rise, hold, ease, _) = b.workout.phases
+        assertEquals(7.8, rise.kph, 0.0); assertEquals(9.0, rise.endKph!!, 0.0)     // easy up to tempo
+        assertEquals(9.0, hold.kph, 0.0); assertNull(hold.endKph)
+        assertEquals(9.0, ease.kph, 0.0); assertEquals(7.8, ease.endKph!!, 0.0)     // and back down
         assertFalse(b.teaches)
+    }
+
+    /**
+     * Owner, 20 Dec 2026: no sudden changes of speed on a tempo run. Every
+     * shipped tempo day rises and falls without a step, peaks about
+     * two-thirds in, holds 1-6 minutes, builds over at most 20 and eases
+     * over at most 10, and runs its full length.
+     */
+    @Test fun everyShippedTempoIsSmoothAndPeaksTwoThirdsIn() {
+        val repo = PlanRepository { name -> java.io.File("src/main/assets/plans", name).takeIf { it.isFile }?.readText() }
+        var n = 0
+        for (e in repo.index()) for (w in repo.plan(e.id)!!.weeks) for (d in w.days) {
+            val t = d.entry as? PlanData.Entry.Tempo ?: continue
+            n++
+            val b = build(t)
+            val ps = b.workout.phases
+            val total = t.easySec + t.fastSec + t.coolSec
+            assertEquals(e.id, total, b.warmupSec + ps.sumOf { it.sec })
+            assertEquals(e.id, pace.easy, ps.first().kph, 0.0)
+            assertEquals(e.id, pace.easy, ps.last().endKph ?: ps.last().kph, 0.0)
+            for (i in 1 until ps.size) assertEquals(e.id, ps[i - 1].endKph ?: ps[i - 1].kph, ps[i].kph, 0.0)
+            val hold = ps.single { it.name == "Tempo" }
+            assertTrue(e.id, hold.sec in 60..360)
+            val mid = b.warmupSec + ps.takeWhile { it !== hold }.sumOf { it.sec } + hold.sec / 2.0
+            assertEquals(e.id, total * 2.0 / 3.0, mid, 1.0)
+            assertTrue(e.id, ps.single { it.name == "Build" }.sec <= 1200)
+            assertTrue(e.id, ps.single { it.name == "Ease off" }.sec <= 600)
+        }
+        assertTrue(n > 50)
     }
 
     @Test fun benchmarksAreOneDistanceAndRestDaysAreNothing() {
