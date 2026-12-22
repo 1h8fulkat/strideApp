@@ -1238,6 +1238,11 @@ html.light .sftabs button{box-shadow:none}
        font-size:14px;letter-spacing:.14em;color:var(--ink-dim);
        background-image:linear-gradient(rgba(var(--alert-rgb),.45),rgba(var(--alert-rgb),.45));
        background-repeat:no-repeat;background-size:0% 100%}
+/* button.down sets the background shorthand, which wiped the fill while the
+   finger was down: the hold showed nothing until it was over. */
+.tpalt:active,.tpalt.down{transform:none;background-color:rgba(var(--panel-rgb),.5);
+       background-image:linear-gradient(rgba(var(--alert-rgb),.55),rgba(var(--alert-rgb),.55));
+       background-repeat:no-repeat}
 .tpnone{margin:150px auto 0;width:760px;text-align:center;font-size:22px;line-height:1.5;color:var(--ink-dim)}
 .tphint{margin-top:16px;text-align:center;font-size:16px;color:var(--ink-faint)}
 .tpcards{margin-top:40px;display:flex;justify-content:center;flex-wrap:wrap}
@@ -1360,19 +1365,29 @@ canvas.tpweeks{display:block}
          font-size:16px;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Up Next on step 2, between BACK and PLAN: two rows, its text over its
    buttons, in the band under the four cards (they end at 603). */
-.tptoday{position:absolute;left:230px;bottom:32px;width:650px;height:144px;display:none;border-radius:24px;
-         border:2px solid rgba(var(--accent-rgb),.45);background:rgba(var(--panel-rgb),.5)}
-.tptoday .t{position:absolute;left:0;right:0;top:0;height:72px;padding:12px 44px 0 24px;text-align:left;
+/* Up Next across the top of step 2 (owner's mockup, 22 Dec 2026): its text on
+   the left, START and CHOOSE ANOTHER RUN on the right, placed by script from
+   the right edge. Above the four cards, which drop to make room for it. */
+.tptoday{position:absolute;left:80px;top:212px;width:1120px;height:150px;display:none;border-radius:28px;
+         border:2px solid rgba(var(--accent-rgb),.45);background:rgba(var(--panel-rgb),.5);text-align:left}
+.tptoday .t{position:absolute;left:0;right:500px;top:0;height:146px;padding:26px 20px 0 30px;text-align:left;
             box-sizing:border-box;white-space:nowrap;overflow:hidden}
-.tptoday .t small{display:block;font-size:12px;letter-spacing:.2em;color:var(--accent)}
-.tptoday .t span{display:block;margin-top:4px;font-size:19px;overflow:hidden;text-overflow:ellipsis}
-.tptoday .t em{display:block;margin-top:3px;font-size:14px;font-style:normal;color:var(--ink-dim);
+.tptoday.slim .t{right:0;height:106px}
+.tptoday .t small{display:block;font-size:14px;letter-spacing:.16em;color:var(--accent)}
+.tptoday .t span{display:block;margin-top:8px;font-size:34px;overflow:hidden;text-overflow:ellipsis}
+.tptoday .t em{display:block;margin-top:10px;font-size:17px;font-style:normal;color:var(--ink-dim);
                overflow:hidden;text-overflow:ellipsis}
-.tptoday .t i{position:absolute;right:18px;top:20px;font-size:28px;font-style:normal;color:var(--ink-faint)}
-.tptoday button{position:absolute;top:78px;width:150px;height:54px;max-width:none;margin:0;border-radius:18px;
-                font-size:14px;letter-spacing:.12em}
-.tptoday #tpTodayRun{border-color:var(--accent);color:var(--accent)}
-.tptoday.slim{height:76px}
+.tptoday .t i{display:none}
+.tptoday button{position:absolute;top:43px;width:150px;height:60px;max-width:none;margin:0;border-radius:18px;
+                font-size:15px;letter-spacing:.12em}
+.tptoday #tpTodayRun{border-color:var(--accent);background:var(--accent);color:var(--bg-0)}
+.tptoday #tpTodayRun:active,.tptoday #tpTodayRun.down{background:rgba(var(--accent-rgb),.75)}
+.tptoday.slim{height:110px}
+.tplog{position:absolute;left:50%;bottom:40px;width:320px;height:60px;margin:0 0 0 -160px;max-width:none;
+       border-color:transparent;background:transparent;box-shadow:none;font-size:19px;letter-spacing:.04em;color:var(--ink)}
+.gi{display:inline-block;margin-right:10px;font-size:20px;line-height:1;vertical-align:-2px}
+.gear.wide{padding:0;line-height:56px}
+html.light button.tplog{box-shadow:none}
 .tpday.on{border-color:var(--accent);background:rgba(var(--accent-rgb),.14)}
 .tpday.on .t{color:var(--accent)}
 .tpday.past{opacity:.55}
@@ -1424,6 +1439,28 @@ canvas.tpweeks{display:block}
    HUD that counts the phase down. Every size is explicit, because
    `button{}` sets 76px on everything and the console has no flexbox `gap`. */
 #step2 .pick{width:262px;margin:0 12px}
+/* Step 2 after the owner's mockup (22 Dec 2026), placed rather than centred:
+   the greeting top left, Up Next under it, the cards below; with no plan run
+   to show the cards move up into Up Next's place. */
+#step2.on{position:absolute;top:0;right:0;bottom:0;left:0;text-align:left}
+#step2 .hello{position:absolute;left:80px;top:92px;font-size:46px;font-weight:300}
+#step2 .ask{position:absolute;left:80px;top:156px;margin:0;font-size:22px}
+#step2 .picks{position:absolute;left:0;right:0;top:398px;margin:0}
+#step2.noplan .picks{top:262px}
+#step2 .pick{height:268px}
+#step2 .pick .glyph{font-size:60px}
+#step2 .pick .name{margin-top:16px;font-size:24px;letter-spacing:.16em}
+#step2 .pick .hint{margin-top:8px;width:220px;font-size:16px;line-height:1.35;letter-spacing:.01em;
+                   color:var(--ink-dim);text-align:center}
+#step2 .pick .pchip{margin-top:14px;padding:0 14px;height:28px;line-height:28px;border-radius:14px;white-space:nowrap;
+                    font-size:14px;letter-spacing:.02em;color:var(--ink-dim);background:rgba(var(--panel-rgb),.9)}
+#step2 .pick .pchip:empty{display:none}
+.gear.wide{width:176px;white-space:nowrap;color:var(--ink-dim);border-color:var(--track-line);
+           background:rgba(var(--panel-rgb),.5);font-size:15px;letter-spacing:.12em}
+.gear.wide.plan{width:140px;right:232px}
+/* START RUN's triangle, drawn: a text ▶ is an emoji on the console. */
+.tptoday #tpTodayRun.play::before{content:"";display:inline-block;margin:0 12px 0 0;vertical-align:-1px;
+  border-style:solid;border-width:8px 0 8px 13px;border-color:transparent transparent transparent var(--bg-0)}
 .hlist{width:1120px;height:430px;margin:26px auto 0;overflow-y:auto;
        -webkit-overflow-scrolling:touch;text-align:left}
 .hrow{position:relative;display:flex;align-items:center;height:92px;margin:0 0 10px;
@@ -1602,17 +1639,24 @@ canvas.tpweeks{display:block}
 
     <!-- step 2 — how -->
     <div class="step" id="step2">
+      <!-- Laid out after the owner's mockup (22 Dec 2026): a greeting top
+           left, Up Next across the top, the four ways below it, and Log
+           outdoor run / PLAN / HISTORY along the bottom. -->
       <div class="hello" id="whoName">Welcome</div>
-      <div class="ask">On your own, or guided?</div>
+      <div class="ask">What kind of run are we doing today?</div>
       <div class="picks">
         <button class="pick" id="pickCasual"><span class="glyph">🚶</span>
-          <span class="name">Casual</span><span class="hint">you choose everything</span></button>
+          <span class="name">Free run</span><span class="hint">Open pace, you choose everything</span>
+          <span class="pchip">Quick start</span></button>
         <button class="pick" id="pickRoutes" style="display:none"><span class="glyph">🗺️</span>
-          <span class="name">My routes</span><span class="hint">a walk you have already done</span></button>
+          <span class="name">My routes</span><span class="hint">Re-run past routes and saved courses</span>
+          <span class="pchip" id="pickRoutesN"></span></button>
         <button class="pick" id="pickGuided"><span class="glyph">⛰️</span>
-          <span class="name">Guided</span><span class="hint">the hill is handled for you</span></button>
+          <span class="name">Guided</span><span class="hint">Hill profiles, the incline is handled for you</span>
+          <span class="pchip">4 hill profiles</span></button>
         <button class="pick" id="pickHiit"><span class="glyph">🔥</span>
-          <span class="name">HIIT</span><span class="hint">intervals you build</span></button>
+          <span class="name">HIIT</span><span class="hint">Interval workouts and speed blocks</span>
+          <span class="pchip" id="pickHiitN">Custom sets</span></button>
       </div>
     </div>
 
@@ -1673,15 +1717,18 @@ canvas.tpweeks{display:block}
     <button id="btnSettings" class="gear">SETTINGS</button>
     <!-- Step 2's counterpart to SETTINGS on step 1, in the same quiet corner.
          Only for a walker with a profile: guests are not recorded. -->
-    <button id="btnHistory" class="gear" style="display:none">HISTORY</button>
+    <button id="btnHistory" class="gear wide" style="display:none"><span class="gi">📊</span>HISTORY</button>
     <!-- Beside HISTORY, for the same walkers: a plan is kept per person. -->
-    <button id="btnPlan" class="gear plan" style="display:none">PLAN</button>
+    <button id="btnPlan" class="gear wide plan" style="display:none"><span class="gi">📅</span>PLAN</button>
+    <!-- Up Next's outdoor log, along the bottom between BACK and PLAN (owner's
+         mockup); shown by upNextCard when there is a run due. -->
+    <button id="tpTodayLog" class="tplog" style="display:none"><span class="gi">📍</span>Log outdoor run</button>
     <!-- Up Next (stride-plans.js upNextCard): the text opens the day's
          details; only START moves the belt. Buttons are placed by script. -->
     <div class="tptoday" id="tpToday">
       <div class="t" id="tpTodayT"><small id="tpTodayK">UP NEXT</small><span id="tpTodayW"></span><em id="tpTodayS"></em>
         <i aria-hidden="true">›</i></div>
-      <button id="tpTodayRun">START</button><button id="tpTodayAlt">CHOOSE ANOTHER RUN</button><button id="tpTodayLog">LOG OUTDOOR</button></div>
+      <button id="tpTodayRun">START</button><button id="tpTodayAlt">CHOOSE ANOTHER RUN</button></div>
   </div>
 </div>
 
@@ -2263,12 +2310,23 @@ function ack(btn){
    Rebuilt on every visit, because somebody may have just added themselves. */
 let walker = STRIDE.defaultWalker();
 
+/* "Good morning, Alex"; plain "Hello" while the console's clock is unset. */
+function greeting(name){
+  const d = new Date(), h = d.getHours();
+  const g = d.getFullYear() < 2020 ? 'Hello' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  return name ? g + ', ' + name : g;
+}
 function pickWalker(name){
   walker = name;
-  $('whoName').textContent = name || 'Guest';
+  $('whoName').textContent = greeting(name);
   Stride.setWalker(name);
   // Offered only when there is something behind it.
-  $('pickRoutes').style.display = myRoutes().length ? '' : 'none';
+  const nr = myRoutes().length;
+  $('pickRoutes').style.display = nr ? '' : 'none';
+  $('pickRoutesN').textContent = nr === 1 ? '1 route' : nr + ' routes';
+  let nh = 0;
+  try { nh = (JSON.parse(Stride.hiitList ? Stride.hiitList() || '[]' : '[]') || []).length; } catch (e) {}
+  $('pickHiitN').textContent = nh ? nh + (nh === 1 ? ' workout' : ' workouts') : 'Custom sets';
   showStep(2);
 }
 
@@ -3504,7 +3562,12 @@ function histDuration(sec){
 /* What a walk was, for the list and a past walk's subtitle. */
 function histPlan(w){
   const kind = w.kind || 'casual';
-  return w.plan || (kind === 'casual' ? 'Casual' : kind === 'hiit' ? 'HIIT' : '');
+  return w.plan || (kind === 'casual' ? 'Free run' : kind === 'hiit' ? 'HIIT' : '');
+}
+/* A training plan's run has its own mark (owner, 22 Dec 2026): it is a HIIT
+   run underneath, but not one the walker built. */
+function histGlyph(w){
+  return w.planRef ? '📅' : (KIND_GLYPH[w.kind || 'casual'] || '');
 }
 function histTime(ms){
   return new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
@@ -3561,7 +3624,7 @@ function openHistory(){
     const plan = histPlan(w);
     row.innerHTML =
       '<div class="hc-date">' + histDate(w.startedAt) + '</div>' +
-      '<div class="hc-kind">' + (KIND_GLYPH[kind] || '') + '</div>' +
+      '<div class="hc-kind">' + histGlyph(w) + '</div>' +
       '<div class="hc-plan">' + STRIDE.esc(plan) + '</div>' +
       '<div class="hc-time">' + histDuration(w.elapsed) + '</div>' +
       '<div class="hc-dist">' + inUnit(w.distance || 0).toFixed(2) + '<small>' + unit + '</small></div>' +
@@ -3585,7 +3648,7 @@ function openRun(w){
   unpan();
   root.classList.add('on');
   paintFigures(root, w, w.startedAt ? histDate(w.startedAt) + ' · ' + histTime(w.startedAt) : 'Undated',
-               ((KIND_GLYPH[kind] || '') + ' ' + histPlan(w)).trim(), w.coachLine || '', w.earned || []);
+               (histGlyph(w) + ' ' + histPlan(w)).trim(), w.coachLine || '', w.earned || []);
   let t = {};
   try { t = JSON.parse(Stride.historyTrace(walker, w.id) || '{}'); } catch (e) {}
   const out = paintHeart(root, histRun, w, t.samples || [], w.zoneFloors || [], 0, true);

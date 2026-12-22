@@ -743,6 +743,12 @@
   }
   function kindLow(d) { return (hilly(d) ? 'Hill reps' : (KIND[d.type] || d.type)).toLowerCase(); }
   /* The speeds a slot asks for: one with its pace for a steady run, else each once. */
+  /* "~18 min": a distance day's time at its one speed, for the Up Next card. */
+  function slotMinutes(x) {
+    var k = x.kph || [], p = x.planned;
+    if (k.length !== 1 || !(k[0] > 0) || !p || !p.byDistance || !(p.m > 0)) return '';
+    return '~' + Math.round(p.m / 1000 / k[0] * 60) + ' min';
+  }
   function slotSpeed(x) {
     var k = x.kph || [];
     if (!k.length) return '';
@@ -772,6 +778,8 @@
     var card = $('tpToday');
     if (!card) return;
     card.style.display = 'none';
+    if ($('tpTodayLog')) $('tpTodayLog').style.display = 'none';
+    if ($('step2')) $('step2').classList.add('noplan');
     cardWalker = '';
     if (!walker) return;
     var s = call('planState');
@@ -785,10 +793,10 @@
     if (u.state === 'due') {
       k = 'UP NEXT · TODAY · WEEK ' + first.week;
       w = describe(first.entry);
-      sub = [slotSpeed(first), first.moved ? 'moved from ' + DOW_LONG[weekday(dayOf(first.date))] : '',
+      sub = [slotMinutes(first), slotSpeed(first), first.moved ? 'moved from ' + DOW_LONG[weekday(dayOf(first.date))] : '',
              first.partial != null ? 'partial ' + pct(first.partial) + ' so far · START begins a new attempt' : '']
         .filter(Boolean).join(' · ');
-      btns.run = 'START'; btns.log = 'LOG OUTDOOR';
+      btns.run = 'START RUN'; btns.log = 'Log outdoor run';
     } else if (u.state === 'chooseToday') {
       k = u.due.length + ' RUNS TODAY';
       w = u.due.map(function (x) { return (hilly(x.entry) ? 'Hill reps' : KIND[x.entry.type] || x.entry.type); }).join(' · ');
@@ -807,21 +815,30 @@
     $('tpTodayK').textContent = k;
     $('tpTodayW').textContent = w;
     $('tpTodayS').textContent = sub;
-    // The buttons that apply, left to right, with no holes between them.
-    var x = 10;
-    [['tpTodayRun', btns.run, 150], ['tpTodayAlt', btns.alt, 260], ['tpTodayLog', btns.log, 190]].forEach(function (b) {
+    // The buttons that apply, placed from the right edge, START outermost
+    // left, with no holes between them.
+    var shown = [['tpTodayRun', btns.run, 200], ['tpTodayAlt', btns.alt, 260]].filter(function (b) {
       var e = $(b[0]);
-      if (!e) return;
-      e.style.display = b[1] ? 'block' : 'none';
-      if (!b[1]) return;
-      e.textContent = b[1];
-      e.style.left = x + 'px';
-      e.style.width = b[2] + 'px';
-      x += b[2] + 15;
+      if (e) e.style.display = b[1] ? 'block' : 'none';
+      return e && b[1];
     });
-    // No buttons (clock unset, plan over): one row, the old Today card's height.
-    card.className = 'tptoday' + (x === 10 ? ' slim' : '');
+    var x = 1116 - 28;
+    for (var i = shown.length - 1; i >= 0; i--) {
+      var e = $(shown[i][0]);
+      x -= shown[i][2];
+      e.textContent = shown[i][1];
+      e.classList.toggle('play', shown[i][1] === 'START RUN');
+      e.style.left = x + 'px';
+      e.style.width = shown[i][2] + 'px';
+      x -= 18;
+    }
+    // The outdoor log lives along the bottom of step 2 (owner's mockup).
+    var lg = $('tpTodayLog');
+    if (lg) lg.style.display = btns.log ? 'block' : 'none';
+    // No buttons (clock unset, plan over): a shorter card.
+    card.className = 'tptoday' + (shown.length ? '' : ' slim');
     card.style.display = 'block';
+    if ($('step2')) $('step2').classList.remove('noplan');
   }
 
   /* The slot the card's text opens: the run due, else the next one. */
@@ -1502,7 +1519,9 @@
     if ($('tpTodayAlt')) S.tap($('tpTodayAlt'), cardChoose);
     if ($('tpTodayLog')) S.tap($('tpTodayLog'), cardLog);
     if ($('tpTodayT')) S.tap($('tpTodayT'), cardDetails);
-    S.hold($('tpAlt'), 1500, stopPlan, function (p) {
+    // Slow on purpose (owner, 22 Dec 2026): the fill crosses the button left
+    // to right, and the plan stops as it reaches the right edge.
+    S.hold($('tpAlt'), 3000, stopPlan, function (p) {
       $('tpAlt').style.backgroundSize = Math.round(p * 100) + '% 100%';
     });
   }

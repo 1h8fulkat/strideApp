@@ -2088,6 +2088,12 @@ JSDOM.fromFile(path, {
     w.render({ mode: 'welcome' });
 
     w.pickWalker('');
+    check('step 2 greets by the time of day, and a guest without a name', () =>
+      /^Good (morning|afternoon|evening)$|^Hello$/.test($('whoName').textContent) &&
+      $('step2').classList.contains('noplan') ? $('whoName').textContent + ', cards up' : '!' + $('whoName').textContent);
+    check('the hold to stop a plan keeps its fill while the finger is down', () =>
+      /\.tpalt:active,\.tpalt\.down\{[^}]*background-image:linear-gradient/.test(w.document.documentElement.innerHTML)
+        ? 'fill kept' : '!no rule');
     check('a guest is not offered HISTORY', () =>
       $('btnHistory').style.display === 'none' ? 'hidden' : '!shown');
     w.pickWalker('Sam');
@@ -2108,7 +2114,11 @@ JSDOM.fromFile(path, {
     check('a walk with no pulse or estimate shows a dash', () => {
       const c = rows()[1];
       return c.querySelector('.hc-hr').textContent === '—' && c.querySelector('.hc-vo2').textContent === '—' &&
-             /Casual/.test(c.textContent) ? c.textContent : '!' + c.textContent;
+             /Free run/.test(c.textContent) ? c.textContent : '!' + c.textContent;
+    });
+    check('a training plan run has its own mark (owner, 22 Dec 2026)', () => {
+      const g = w.eval("histGlyph({ kind: 'hiit', planRef: { planId: '5k-beginner' } }) + '|' + histGlyph({ kind: 'hiit' })");
+      return g === '📅|🔥' ? g : '!' + g;
     });
     check('an undated walk from before the clock was set says so', () =>
       rows()[3].querySelector('.hc-date').textContent === '—' ? 'dash' : '!' + rows()[3].textContent);
@@ -2460,8 +2470,19 @@ JSDOM.fromFile(path, {
     const card = () => $('tpTodayK').textContent + ' | ' + $('tpTodayW').textContent + ' | ' + $('tpTodayS').textContent;
     const shown = id => $(id).style.display !== 'none';
     check('plans: Up Next names today\'s run, its week and its speed', () =>
-      $('tpToday').style.display === 'block' && card() === 'UP NEXT · TODAY · WEEK 2 | Easy run · 1.7 mi | 4.8 mph · 12:23 /mi' &&
+      $('tpToday').style.display === 'block' && card() === 'UP NEXT · TODAY · WEEK 2 | Easy run · 1.7 mi | ~22 min · 4.8 mph · 12:23 /mi' &&
       shown('tpTodayRun') && shown('tpTodayAlt') && shown('tpTodayLog') ? card() : '!' + card());
+    /* Step 2 after the owner's mockup (22 Dec 2026): Up Next across the top,
+       START RUN and CHOOSE ANOTHER RUN on its right, the outdoor log along
+       the bottom, and the cards under it. */
+    check('plans: Up Next is across the top, its buttons on the right, START first', () => {
+      const r = $('tpTodayRun'), a = $('tpTodayAlt');
+      return $('tpTodayRun').textContent === 'START RUN' && r.classList.contains('play') &&
+             parseInt(r.style.left, 10) < parseInt(a.style.left, 10) &&
+             parseInt(a.style.left, 10) + parseInt(a.style.width, 10) === 1088 &&
+             $('tpTodayLog').parentNode !== $('tpToday') && !$('step2').classList.contains('noplan')
+        ? 'START RUN at ' + r.style.left + ', CHOOSE at ' + a.style.left : '!' + r.style.left + ' ' + a.style.left;
+    });
     const before = sent.length, wrote = logged.length;
     click($('tpTodayRun'));
     check('plans: START runs it straight away, no editor', () => {

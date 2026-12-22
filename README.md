@@ -50,7 +50,7 @@ Assistant as ordinary entities.
 
 | | |
 |---|---|
-| **Casual** | You set the pace and the incline. Optionally a **target**: run for a time, a distance, or until a clock time, then cool down on its own. Time and distance count from the end of the warm-up. |
+| **Free run** | You set the pace and the incline. Optionally a **target**: run for a time, a distance, or until a clock time, then cool down on its own. Time and distance count from the end of the warm-up. |
 | **My routes** | An outdoor walk from a GPX file, replayed as incline. The console fetches routes from Home Assistant itself and can draw them on OpenStreetMap while you walk, or show the path ahead. A route can be walked there and back. |
 | **Guided** | Steady, Rolling hills, Pyramid or Long climb, for a set time or open-ended. The console moves the deck; the pace is yours unless zone targeting is on. |
 | **HIIT** | Timed phases of speed and incline, grouped into rounds, built and edited on the treadmill. Beginner, Intermediate and Advanced presets. |

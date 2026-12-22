@@ -89,6 +89,19 @@ ours. Thank you, Scott.
 - Splits and Recovery are only kept for workouts recorded from this version
   on. Older workouts open without those two panels.
 
+## The run picker, redone
+
+- **After you pick your name**, a greeting ("Good morning, Alex") and, with
+  a training plan, **Up Next** across the top with START RUN and CHOOSE
+  ANOTHER RUN. The four ways to run sit below it, each with a line on what
+  it is and a count (routes, hill profiles, workouts). **Log outdoor run**,
+  PLAN and HISTORY are along the bottom; PLAN and HISTORY have icons.
+- **Casual is now Free run**, on the picker and in History.
+- **Plan runs have their own icon** (📅) in History.
+- **Hold to stop a plan** now shows its fill: red crosses the button from
+  left to right over three seconds, and the plan stops when it reaches the
+  right edge. Before, the pressed-button colour hid the fill.
+
 ## Training plans
 
 - **21 plans, per person.** 5K, 10K and 15K / 10 mi at three levels; half

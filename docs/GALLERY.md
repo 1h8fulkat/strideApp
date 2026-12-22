@@ -27,9 +27,10 @@ as you choose.
 
 ![Welcome, Light](screenshots/light-welcome.png)
 
-### On your own, or guided?
-Casual (you choose everything, with an optional time, distance or clock
-target), My routes, Guided and HIIT.
+### What kind of run?
+A greeting, then Free run (you choose everything, with an optional time,
+distance or clock target), My routes, Guided and HIIT. With a training plan,
+Up Next sits across the top (below). PLAN and HISTORY are at the bottom right.
 
 ![Choose a workout, Dark](screenshots/dark-choose.png)
 
@@ -87,9 +88,9 @@ OUTDOOR records a run done outside, and MOVE puts it on another day.
 
 ![A plan day, Dark](screenshots/dark-plan-day.png)
 
-After you pick your name, **Up Next** shows what to run today, with START,
-CHOOSE ANOTHER RUN and LOG OUTDOOR. Tap the card's text for the day's
-details. On a rest day it shows the next run and its date.
+After you pick your name, **Up Next** shows what to run today across the
+top, with START RUN and CHOOSE ANOTHER RUN; **Log outdoor run** is along the
+bottom. Tap the card's text for the day's details. On a rest day it shows the next run and its date.
 
 ![Up Next, Dark](screenshots/dark-plan-upnext.png)
 
