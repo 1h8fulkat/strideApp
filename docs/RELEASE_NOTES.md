@@ -100,6 +100,8 @@ ours. Thank you, Scott.
   RUN and Log outdoor run, for the next run: run early, it counts for its
   own day, as it does from Choose another run.
 - **Casual is now Free run**, on the picker and in History.
+- **Free run's end, in plain words.** "When should this run end?" with No
+  limit, Time, Distance and Clock time, each saying what it does.
 - **Plan runs have their own icon** (📅) in History.
 - **Hold to stop a plan** now shows its fill: red crosses the button from
   left to right over three seconds, and the plan stops when it reaches the

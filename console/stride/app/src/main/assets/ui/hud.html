@@ -1693,7 +1693,7 @@ html.light button.tplog{box-shadow:none}
        other three end the run in the cool-down by themselves. Time and
        distance only start once the warm-up is over — see RunTarget.kt. -->
     <div class="step" id="step5">
-      <div class="ask" style="margin-top:0">Run target</div>
+      <div class="ask" style="margin-top:0">When should this run end?</div>
       <div class="tgtkinds" id="tgtKinds"></div>
       <div class="tgtedit" id="tgtEdit">
         <button class="agebtn" id="tgtDown">&minus;</button>
@@ -2616,7 +2616,9 @@ tap($('ageSkip'), () => answerAge(STRIDE.ASSUMED_AGE, true));
    units and the AM/PM are this screen's business. Held for the page's life,
    so a second run today starts from the last numbers — but always on
    Standard, which is what the owner asked to be the default. */
-const TGT_KINDS = [['standard','Standard'],['time','Timed'],['distance','Distance'],['clock','Clock']];
+// Labels and notes reworded by the owner's request (22 Dec 2026): say what
+// each choice does, not what the cool-down button is called.
+const TGT_KINDS = [['standard','No limit'],['time','Time'],['distance','Distance'],['clock','Clock time']];
 let tgtKind = 'standard';
 let tgtMinutes = 30;               // Timed, moving minutes after the warm-up
 let tgtDist = 2.0;                 // Distance, in tgtDistUnit
@@ -2673,19 +2675,19 @@ function drawTarget(){
   let note = '';
   switch (tgtKind){
     case 'standard':
-      note = 'An ordinary run — it goes on until you press COOL DOWN.';
+      note = 'Run for as long as you like. Press COOL DOWN when you are done.';
       break;
     case 'time':
       $('tgtVal').textContent = pad2(Math.floor(tgtMinutes / 60)) + ':' + pad2(tgtMinutes % 60);
-      note = 'h:mm after the warm-up, pauses not counted — then the cool-down.';
+      note = 'Hours and minutes of running after the warm-up, not counting pauses. Then it cools down by itself.';
       break;
     case 'distance': {
       $('tgtVal').textContent = (tgtDist < 10 ? '0' : '') + tgtDist.toFixed(2);
       $('tgtUnit').textContent = tgtDistUnit.toUpperCase();
       // The run is shown in the console's unit whatever was typed here.
       const shown = IMPERIAL ? 'mi' : 'km';
-      note = 'Counted from the end of the warm-up' + (tgtDistUnit === shown ? '.' :
-        ' — shown on the run as ' +
+      note = 'Distance after the warm-up. Then it cools down by itself.' + (tgtDistUnit === shown ? '' :
+        ' Shown on the run as ' +
         (tgtDist * (tgtDistUnit === 'mi' ? 1.609344 : 1 / 1.609344)).toFixed(2) + ' ' + shown + '.');
       break;
     }
@@ -2694,7 +2696,7 @@ function drawTarget(){
       $('tgtVal').textContent = c.text;
       $('tgtUnit').textContent = c.pm ? 'PM' : 'AM';
       const left = Math.round((clockEnd() - Date.now()) / 60000);
-      note = 'Cool-down starts at that time — in ' +
+      note = 'It cools down by itself at this time of day, in ' +
         (left >= 60 ? Math.floor(left / 60) + ' h ' : '') + (left % 60) + ' min.';
       break;
     }

@@ -1313,15 +1313,17 @@ JSDOM.fromFile(path, {
     check('Casual opens the Target step instead of starting the belt', () =>
       shown() === 'step5' && !calls.length && $('btnBegin').style.display === 'block'
         ? 'step5, BEGIN shown, nothing sent' : '!' + shown() + ' calls=' + calls);
-    check('and it starts on Standard', () =>
-      kind('Standard').classList.contains('on') ? 'Standard' : '!not Standard');
+    check('and it starts on No limit', () =>
+      kind('No limit').classList.contains('on') &&
+      $('tgtNote').textContent === 'Run for as long as you like. Press COOL DOWN when you are done.'
+        ? 'No limit' : '!not No limit');
     click($('btnBegin'));
     check('Standard sends what Casual always did', () =>
       calls.join(';') === 'choose' ? 'choose()' : '!' + calls.join(';'));
 
     calls.length = 0;
     click($('pickCasual'));
-    click(kind('Timed'));
+    click(kind('Time'));
     // One tap on − from 0:30: a tap is the fine step.
     $('tgtDown').dispatchEvent(new w.MouseEvent('mousedown'));
     $('tgtDown').dispatchEvent(new w.MouseEvent('mouseup'));
@@ -1345,7 +1347,7 @@ JSDOM.fromFile(path, {
 
     calls.length = 0;
     click($('pickCasual'));
-    click(kind('Clock'));
+    click(kind('Clock time'));
     const before = $('tgtUnit').textContent;
     click($('tgtUnit'));
     check('AM/PM flips on a tap', () =>
