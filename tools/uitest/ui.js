@@ -2517,6 +2517,12 @@ JSDOM.fromFile(path, {
       check('plans: a bounced second touch does not pick a run', () =>
         rows().length === 3 && !/Counts as|Today's run/.test($('tpSteps').textContent) && $('tpNext').style.display === 'none'
           ? 'still choosing' : '!' + $('tpSteps').textContent + ' ' + $('tpNext').style.display);
+      // The click the touch leaves behind, landing on the row now under it.
+      click(rows()[0]);
+      check('plans: nor does the click a touch leaves behind', () =>
+        rows().length === 3 && $('tpNext').style.display === 'none'
+          ? 'still choosing' : '!' + $('tpSteps').textContent + ' ' + $('tpNext').style.display);
+      w.STRIDE._touchReset();
     }
     click(rows()[1]);
     check('plans: picking a later run says whose run it is and that the calendar stays', () =>

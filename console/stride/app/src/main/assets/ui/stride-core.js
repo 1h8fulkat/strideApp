@@ -1657,12 +1657,21 @@ function justWoke() { return Date.now() < quietUntil; }
    a mouse or a test's click is not. */
 var touchQuietUntil = 0;
 function settleTouch(ms) { touchQuietUntil = Date.now() + (ms || 500); }
+/* The click a touch leaves behind. preventDefault() on touchstart is meant
+   to stop it, but on the console's Chromium 51 it still arrives, and when
+   the touch opened a new screen it lands on whatever is drawn there now
+   (owner, 22 Dec 2026: CHOOSE ANOTHER RUN went on into Long run every
+   time). A real tap on a touch screen starts with its own touchstart, so a
+   click this soon after any touch is that leftover and is dropped. A mouse,
+   or a test's click, never touches, so is never dropped. */
+var lastTouchAt = 0, GHOST_CLICK_MS = 800;
 
 function tap(el, fn) {
   if (!el) return el;
   var handled = false;
   el.addEventListener('touchstart', function (e) {
     handled = true;
+    lastTouchAt = Date.now();
     e.preventDefault();
     if (Date.now() < touchQuietUntil) return;
     el.classList.add('down');
@@ -1671,7 +1680,9 @@ function tap(el, fn) {
   var up = function () { el.classList.remove('down'); };
   el.addEventListener('touchend', up);
   el.addEventListener('touchcancel', up);
-  el.addEventListener('click', function (e) { if (!handled && !justWoke()) fn(e); });
+  el.addEventListener('click', function (e) {
+    if (!handled && !justWoke() && Date.now() - lastTouchAt > GHOST_CLICK_MS) fn(e);
+  });
   return el;
 }
 
@@ -2790,6 +2801,8 @@ global.STRIDE = {
   hold: hold,
   suppress: suppress,
   settleTouch: settleTouch,
+  // For tools/uitest: forget the last touch, so its next click counts.
+  _touchReset: function () { lastTouchAt = 0; touchQuietUntil = 0; },
   justWoke: justWoke,
   wakeStep: wakeStep,
 
