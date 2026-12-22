@@ -2217,13 +2217,22 @@ JSDOM.fromFile(path, {
       2: { days: days, share: 0, st: ['rest', 'today', 'planned', 'planned', 'planned', 'planned', 'planned'] }
     };
     const calAsked = [], logged = [];
+    /* Up Next (PlanSchedule) as the bridge gives it: a slot with its entry,
+       dates, standing and what it asks at the walker's paces. */
+    const slot = (wk, i, o) => Object.assign({ week: wk, weekday: i,
+      date: new Date(Date.UTC(2026, 11, 14 + (wk - 1) * 7 + i)).toISOString().slice(0, 10),
+      effective: new Date(Date.UTC(2026, 11, 14 + (wk - 1) * 7 + i)).toISOString().slice(0, 10),
+      standing: 'upcoming', partial: null, moved: false, early: false, entry: cal[wk].days[i],
+      planned: { m: 2816.352, sec: 1300, byDistance: true }, kph: [7.8], warmupSec: 0 }, o || {});
+    let upn = null, choices = [];
     const mine = [{ id: 'w1', name: 'Hill reps', preset: null, items: [{ type: 'phase', name: 'Up', sec: 600, kph: 6, grade: 4 }] }];
     const plan = {
       planState: () => JSON.stringify(state),
       planCalendar: wk => { calAsked.push(wk); const c = cal[wk];
         return JSON.stringify({ ok: true, week: wk, weeks: 8, today: '2026-12-22', share: c.share,
           days: c.days.map((e, i) => ({ date: new Date(Date.UTC(2026, 11, 14 + (wk - 1) * 7 + i)).toISOString().slice(0, 10),
-            entry: e, status: c.st[i], share: null, movedTo: null, movedIn: [], sessions: (c.sess || {})[i] || [] })) }); },
+            entry: e, status: c.st[i], share: null, movedTo: null, movedIn: [], early: (c.early || []).indexOf(i) >= 0,
+            sessions: (c.sess || {})[i] || [] })) }); },
       planCheckOff: json => { logged.push('check ' + json); return '{"ok":true}'; },
       planMove: json => { logged.push('move ' + json); return '{"ok":true}'; },
       planOutdoor: json => { logged.push('outdoor ' + json); return '{"ok":true,"status":"done"}'; },
@@ -2231,6 +2240,8 @@ JSDOM.fromFile(path, {
         planned: i === 3 ? { m: 6400, sec: 2400, byDistance: true } : { m: 2816.352, sec: 1300, byDistance: true }, workout:
         { id: '', name: 'Wk 2 ' + ['Mon', 'Tue', 'Wed', 'Thu'][i] + ' · 5K Beginner', preset: null, items: [i === 3 ? reps : easy] } }),
       choosePlanDay: json => { sent.push(JSON.parse(json)); return '{"ok":true}'; },
+      planUpNext: () => JSON.stringify(upn),
+      planChoices: () => JSON.stringify({ ok: true, today: '2026-12-22', slots: choices }),
       hiitList: () => JSON.stringify(mine),
       hiitCheck: () => '{"ok":true}',
       hrZones: () => JSON.stringify({ floors: [60, 110, 125, 140, 155, 170] })
@@ -2275,7 +2286,7 @@ JSDOM.fromFile(path, {
       /Intervals · 8 × 400 m \(0\.25 mi\), 400 m \(0\.25 mi\) recovery/.test($('tpBody').textContent)
         ? $('tpBody').querySelector('.n').textContent : '!' + $('tpBody').textContent);
     click([...$('tpBody').querySelectorAll('.tpact')][0]);
-    check('plans: EDIT opens the day in the HIIT editor, metres intact', () =>
+    check('plans: EDIT WORKOUT opens the day in the HIIT editor, metres intact', () =>
       $('hiitEd').classList.contains('on') && !on() && $('hedTitle').textContent === 'Plan day' &&
       /400m/.test($('hedList').textContent) && /^≈/.test($('hedTotal').textContent) && $('hedStart').textContent === 'START'
         ? $('hedTotal').textContent : '!' + $('hedTitle').textContent + ' ' + $('hedList').textContent);
@@ -2309,7 +2320,7 @@ JSDOM.fromFile(path, {
       on() && /Intervals · 8/.test($('tpBody').textContent) ? 'the day' : '!' + $('tpBody').textContent);
     click([...$('tpBody').querySelectorAll('.tpact')][1]);
     click($('tpBody').querySelector('.tpplan'));
-    check('plans: MY WORKOUTS runs one of yours in the day\'s place', () => {
+    check('plans: USE ONE OF MY WORKOUTS runs one of yours in the day\'s place', () => {
       const o = sent[2];
       return o && o.swapped === true && o.week === 2 && o.weekday === 3 && o.workout.name === 'Hill reps' && !on()
         ? 'swapped' : '!' + JSON.stringify(sent[2]);
@@ -2366,23 +2377,96 @@ JSDOM.fromFile(path, {
         o.repSecs[0] === null && o.tempoSec === null
         ? (o.distanceM / 1609.344).toFixed(2) + ' mi, rep 3 ' + o.repSecs[2] + ' s' : '!' + logged[2];
     });
+    // ---- Up Next on step 2 (handoff PR 1): one slot from Kotlin, START with no editor.
     w.STRIDE_PLANS.close();
     w.render({ mode: 'welcome' });
+    upn = { ok: true, state: 'due', today: '2026-12-22', due: [slot(2, 1, { standing: 'due', effective: '2026-12-22' })],
+            next: slot(2, 3, { kph: [10.3, 7.0] }) };
     w.pickWalker('Sam');
-    check('plans: the Today card offers today\'s run on step 2', () =>
-      $('tpToday').style.display === 'block' && $('tpTodayW').textContent === 'Easy run · 1.7 mi' ? $('tpTodayW').textContent
-        : '!' + $('tpToday').style.display + ' ' + $('tpTodayW').textContent);
+    const card = () => $('tpTodayK').textContent + ' | ' + $('tpTodayW').textContent + ' | ' + $('tpTodayS').textContent;
+    const shown = id => $(id).style.display !== 'none';
+    check('plans: Up Next names today\'s run, its week and its speed', () =>
+      $('tpToday').style.display === 'block' && card() === 'UP NEXT · TODAY · WEEK 2 | Easy run · 1.7 mi | 4.8 mph · 12:23 /mi' &&
+      shown('tpTodayRun') && shown('tpTodayAlt') && shown('tpTodayLog') ? card() : '!' + card());
+    const before = sent.length, wrote = logged.length;
     click($('tpTodayRun'));
-    check('plans: RUN IT opens the day in the HIIT editor', () =>
-      $('hiitEd').classList.contains('on') && $('hedTitle').textContent === 'Plan day' ? 'editor' : '!');
-    click($('hedCancel'));
-    w.STRIDE_PLANS.close();
-    cal[2].st[1] = 'done';
+    check('plans: START runs it straight away, no editor', () => {
+      const o = sent[sent.length - 1];
+      return sent.length === before + 1 && o.week === 2 && o.weekday === 1 && !o.workout && !o.swapped &&
+        !$('hiitEd').classList.contains('on') && !on() ? JSON.stringify(o) : '!' + JSON.stringify(sent.slice(before));
+    });
+    click($('tpTodayT'));
+    check('plans: the card\'s text opens the day\'s details, belt untouched', () =>
+      on() && /Easy run · 1\.7 mi/.test($('tpBody').textContent) && act('EDIT WORKOUT') && act('USE ONE OF MY WORKOUTS') &&
+      sent.length === before + 1 ? 'details' : '!' + $('tpBody').textContent);
+    click($('tpBack'));
+    check('plans: BACK from those details is the welcome screen again', () => !on() ? 'closed' : '!open');
+    choices = [slot(2, 1, { standing: 'due', effective: '2026-12-22' }),
+               slot(2, 3, { kph: [10.3, 7.0], planned: { m: 6400, sec: 2400, byDistance: true } }),
+               slot(1, 5, { standing: 'missed' })];
+    click($('tpTodayAlt'));
+    const rows = () => [...$('tpBody').querySelectorAll('.tpchoose .tpplan')];
+    check('plans: Choose another run lists today, ahead and missed, each with its date', () =>
+      on() && rows().length === 3 && /Today · week 2/.test(rows()[0].textContent) && /Thu 24 Dec · week 2/.test(rows()[1].textContent) &&
+      /Sat 19 Dec · missed · week 1/.test(rows()[2].textContent) && rows()[2].classList.contains('missed')
+        ? rows().map(r => r.querySelector('.f').textContent).join(' / ') : '!' + $('tpBody').textContent);
+    click(rows()[1]);
+    check('plans: picking a later run says whose run it is and that the calendar stays', () =>
+      /Counts as Thursday's intervals \(week 2\)\. Your calendar won't change\./.test($('tpBody').textContent) &&
+      $('tpNext').textContent === 'START' && logged.length === wrote && sent.length === before + 1
+        ? $('tpBody').querySelector('.s').textContent : '!' + $('tpBody').textContent);
+    click($('tpBack'));
+    click($('tpBack'));
+    check('plans: backing out writes nothing and closes', () =>
+      !on() && logged.length === wrote && sent.length === before + 1 ? 'nothing written' : '!' + logged.slice(wrote).join(';'));
+    click($('tpTodayAlt'));
+    click(rows()[1]);
+    click($('tpNext'));
+    check('plans: START on the picked run credits that slot', () => {
+      const o = sent[sent.length - 1];
+      return o.week === 2 && o.weekday === 3 && !o.workout && !on() ? JSON.stringify(o) : '!' + JSON.stringify(o);
+    });
+    upn = { ok: true, state: 'chooseToday', today: '2026-12-22', next: null,
+            due: [slot(1, 5, { standing: 'due', moved: true, effective: '2026-12-22' }), slot(2, 1, { standing: 'due', effective: '2026-12-22' })] };
     w.pickWalker('Sam');
-    check('plans: and goes once today\'s run is done', () =>
-      $('tpToday').style.display === 'none' ? 'hidden' : '!shown');
+    check('plans: two due today: the card asks which', () =>
+      /^2 RUNS TODAY \| Long run · Easy run/.test(card()) && $('tpTodayRun').textContent === 'PICK A RUN' &&
+      !shown('tpTodayAlt') && !shown('tpTodayLog') ? card() : '!' + card());
+    click($('tpTodayRun'));
+    check('plans: and PICK A RUN opens the choice', () => on() && rows().length ? 'choose' : '!' + $('tpBody').textContent);
+    click($('tpBack'));
+    upn = { ok: true, state: 'restToday', today: '2026-12-22', due: [], next: slot(2, 3) };
+    w.pickWalker('Sam');
+    check('plans: a rest day says so, and when the next run is, never as today', () =>
+      card() === 'REST DAY | Next: Intervals · 8 × 400 m (0.25 mi), 400 m (0.25 mi) recovery | Thu 24 Dec 2026 · week 2' &&
+      !shown('tpTodayRun') && shown('tpTodayAlt') && !shown('tpTodayLog') ? card() : '!' + card());
+    upn = { ok: true, state: 'doneToday', today: '2026-12-22', due: [], next: slot(2, 3) };
+    w.pickWalker('Sam');
+    check('plans: today\'s run done says so', () => /^TODAY'S RUN DONE \| Next:/.test(card()) ? $('tpTodayK').textContent : '!' + card());
+    upn = { ok: true, state: 'clockUnset', today: null, due: [], next: null };
+    w.pickWalker('Sam');
+    check('plans: the clock unset guesses nothing, and offers nothing to start', () =>
+      /^CLOCK NOT SET/.test(card()) && !shown('tpTodayRun') && !shown('tpTodayAlt') && !shown('tpTodayLog') &&
+      $('tpToday').classList.contains('slim') ? card() : '!' + card());
+    upn = { ok: true, state: 'finished', today: '2026-12-22', due: [], next: null };
+    w.pickWalker('Sam');
+    check('plans: a plan over says so', () => /^PLAN COMPLETE/.test(card()) ? $('tpTodayK').textContent : '!' + card());
+    // The calendar: a later run done early, and START on a later day said before it starts.
+    cal[2].st[3] = 'done'; cal[2].early = [3];
+    w.STRIDE_PLANS.open('Sam');
+    check('plans: a run done ahead of its day reads Done early', () =>
+      strip()[3].querySelector('.s').textContent === 'Done early' ? 'Done early' : '!' + strip()[3].textContent);
+    cal[2].st[3] = 'planned'; cal[2].early = [];
+    click($('tpBack'));
+    w.STRIDE_PLANS.open('Sam');
+    click(strip()[5]);
+    check('plans: START on a later day says it runs today, for that day, calendar unchanged', () =>
+      /START runs it today, for Saturday of week 2\. Your calendar won't change\./.test($('tpBody').textContent)
+        ? 'said' : '!' + $('tpBody').textContent);
+    w.STRIDE_PLANS.close();
+    upn = { ok: true, state: 'restToday', today: '2026-12-22', due: [], next: slot(2, 3) };
     w.pickWalker('');
-    check('plans: a guest gets no Today card', () =>
+    check('plans: a guest gets no Up Next card', () =>
       $('tpToday').style.display === 'none' ? 'hidden' : '!shown');
     w.Stride = real;
   }

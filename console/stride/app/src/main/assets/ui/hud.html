@@ -1337,16 +1337,21 @@ canvas.tpweeks{display:block}
 .tpsm.wide{width:120px;font-size:14px;letter-spacing:.12em}
 .tpodr .tpnotes{display:block;margin:20px 0 0;width:100%;height:64px;text-align:left;padding:0 22px;
          font-size:16px;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* The Today card on step 2, between BACK and PLAN. */
-.tptoday{position:absolute;left:230px;bottom:32px;width:650px;height:76px;display:none;border-radius:24px;
+/* Up Next on step 2, between BACK and PLAN: two rows, its text over its
+   buttons, in the band under the four cards (they end at 603). */
+.tptoday{position:absolute;left:230px;bottom:32px;width:650px;height:144px;display:none;border-radius:24px;
          border:2px solid rgba(var(--accent-rgb),.45);background:rgba(var(--panel-rgb),.5)}
-.tptoday .t{position:absolute;left:24px;right:330px;top:12px;text-align:left;font-size:19px;
-            white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tptoday .t small{display:block;margin-bottom:4px;font-size:12px;letter-spacing:.2em;color:var(--accent)}
-.tptoday button{position:absolute;top:8px;width:150px;height:56px;max-width:none;margin:0;border-radius:18px;
+.tptoday .t{position:absolute;left:0;right:0;top:0;height:72px;padding:12px 44px 0 24px;text-align:left;
+            box-sizing:border-box;white-space:nowrap;overflow:hidden}
+.tptoday .t small{display:block;font-size:12px;letter-spacing:.2em;color:var(--accent)}
+.tptoday .t span{display:block;margin-top:4px;font-size:19px;overflow:hidden;text-overflow:ellipsis}
+.tptoday .t em{display:block;margin-top:3px;font-size:14px;font-style:normal;color:var(--ink-dim);
+               overflow:hidden;text-overflow:ellipsis}
+.tptoday .t i{position:absolute;right:18px;top:20px;font-size:28px;font-style:normal;color:var(--ink-faint)}
+.tptoday button{position:absolute;top:78px;width:150px;height:54px;max-width:none;margin:0;border-radius:18px;
                 font-size:14px;letter-spacing:.12em}
-.tptoday #tpTodayRun{right:168px;border-color:var(--accent);color:var(--accent)}
-.tptoday #tpTodayLog{right:10px}
+.tptoday #tpTodayRun{border-color:var(--accent);color:var(--accent)}
+.tptoday.slim{height:76px}
 .tpday.on{border-color:var(--accent);background:rgba(var(--accent-rgb),.14)}
 .tpday.on .t{color:var(--accent)}
 .tpday.past{opacity:.55}
@@ -1364,6 +1369,8 @@ canvas.tpweeks{display:block}
         -webkit-overflow-scrolling:touch}
 .tpswap .tpplan{width:470px;height:110px;margin:0 10px 14px}
 .tpswap .tpplan .n{font-size:26px}
+.tpchoose{-webkit-align-content:flex-start;align-content:flex-start}
+.tpswap .tpplan.missed .f{color:var(--alert)}
 .tptile{flex:none;width:156px;height:96px;margin:0 6px;max-width:none;border-radius:20px;
         display:flex;flex-direction:column;align-items:center;justify-content:center}
 .tptile .k{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
@@ -1645,8 +1652,12 @@ canvas.tpweeks{display:block}
     <button id="btnHistory" class="gear" style="display:none">HISTORY</button>
     <!-- Beside HISTORY, for the same walkers: a plan is kept per person. -->
     <button id="btnPlan" class="gear plan" style="display:none">PLAN</button>
-    <div class="tptoday" id="tpToday"><div class="t"><small>TODAY</small><span id="tpTodayW"></span></div>
-      <button id="tpTodayRun">RUN IT</button><button id="tpTodayLog">LOG OUTDOOR</button></div>
+    <!-- Up Next (stride-plans.js upNextCard): the text opens the day's
+         details; only START moves the belt. Buttons are placed by script. -->
+    <div class="tptoday" id="tpToday">
+      <div class="t" id="tpTodayT"><small id="tpTodayK">UP NEXT</small><span id="tpTodayW"></span><em id="tpTodayS"></em>
+        <i aria-hidden="true">›</i></div>
+      <button id="tpTodayRun">START</button><button id="tpTodayAlt">CHOOSE ANOTHER RUN</button><button id="tpTodayLog">LOG OUTDOOR</button></div>
   </div>
 </div>
 

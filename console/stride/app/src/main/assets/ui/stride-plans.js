@@ -14,11 +14,16 @@
      day       one day of the week: what it asks for, and START / EDIT /
                MY WORKOUTS for a day on the belt
      swap      one of the walker's own HIIT workouts, run in a day's place
+     choose    Choose another run: today's, the week ahead, this week's missed
+     chooseGo  one picked: whose run it counts as, then START (nothing written before)
      move      a run day put on another date, today or later
      outdoor   a run done away from the treadmill, typed in
      progress  the plan so far: each week kept, and each kind of run over time
      proposal  new paces from the latest whole test or race, to take or leave
      report    the plan from end to end, once it is over
+
+   Up Next on step 2 (upNextCard) is not a view: a card on the welcome
+   screen, from Kotlin's PlanSchedule via planUpNext.
 
    The week strip on home is the plan's calendar: each day's status from
    Kotlin (TrainingPlan.dayStatus), the week's share done, and ‹ › to page
@@ -162,6 +167,8 @@
     else if (view === 'dates') renderDates(body);
     else if (view === 'day') renderDay(body);
     else if (view === 'swap') renderSwap(body);
+    else if (view === 'choose') renderChoose(body);
+    else if (view === 'chooseGo') renderChooseGo(body);
     else if (view === 'move') renderMove(body);
     else if (view === 'outdoor') renderOutdoor(body);
     else if (view === 'progress') renderProgress(body);
@@ -301,6 +308,7 @@
   function pct(x) { return Math.round(x * 100) + '%'; }
   /* A day's status as it reads under the day: a partial run with its share. */
   function statusWord(day) {
+    if (day.status === 'done' && day.early) return 'Done early';
     if (day.status === 'partial' && day.share != null) return 'Partial ' + pct(day.share);
     if (day.status === 'moved' && day.movedTo) return 'Moved → ' + DOW[weekday(dayOf(day.movedTo))];
     return STATUS[day.status] || '';
@@ -401,6 +409,13 @@
     } else if (!checkable(d)) {
       card.appendChild(el('div', 'f', 'Nothing to run today.'));
     }
+    // START here on any other day is that day's run, done today: said
+    // before it starts, as Choose another run says it.
+    if (built && built.workout && today != null && day.status !== 'done') {
+      var eff = dayOf(day.movedTo || day.date);
+      if (eff !== today) card.appendChild(el('div', 'x', S.esc('START runs it today, for ' + DOW_LONG[dayAt.weekday] +
+        ' of week ' + dayAt.week + '. Your calendar won\'t change.')));
+    }
     day.sessions.forEach(function (x) { card.appendChild(el('div', 'x', S.esc(sessionLine(x)))); });
     body.appendChild(card);
 
@@ -416,12 +431,12 @@
     var acts = el('div', 'tpacts');
     function act(label, fn) { var b = el('button', 'tpact', label); S.tap(b, fn); acts.appendChild(b); return b; }
     if (built && built.workout) {
-      act('EDIT', function () {
+      act('EDIT WORKOUT', function () {
         if (typeof global.hiitEditPlanDay !== 'function') return;
         close();
         global.hiitEditPlanDay(built.workout, { week: dayAt.week, weekday: dayAt.weekday });
       });
-      act('MY WORKOUTS', function () { show('swap'); });
+      act('USE ONE OF MY WORKOUTS', function () { show('swap'); });
     }
     if (onBelt(d)) {
       // A run can be logged on its own day or later, never ahead of it.
@@ -496,7 +511,8 @@
     var pl = built && built.planned;
     od = {
       // The plan day, unless that is still ahead: a run is logged once run.
-      date: Math.min(dayOf(st.today), dayOf(week.days[dayAt.weekday].date)),
+      // (where it falls now: a moved run's new day, not its old one).
+      date: Math.min(dayOf(st.today), dayOf(week.days[dayAt.weekday].movedTo || week.days[dayAt.weekday].date)),
       // Prefilled with the day's targets, which are the likeliest answers.
       m: pl && pl.m > 0 ? pl.m : 5000, sec: pl && pl.sec > 0 ? Math.round(pl.sec) : 1800,
       hr: null, effort: null, tempo: d.type === 'tempo' ? d.fast_s : null, tempoSet: false,
@@ -650,40 +666,187 @@
     else show('home');
   }
 
-  // --- the Today card on the welcome screen ----------------------------------------
+  // --- Up Next on the welcome screen -------------------------------------------------
 
-  /* Today's run, under the walker's name on step 2: one tap to the day in
-     the HIIT editor, or to the outdoor form. Shown only for a run day not
-     yet done; a rest day needs no card. */
-  function todayCard(walker) {
+  /* What to run next, under the walker's name on step 2. Kotlin decides it
+     (PlanSchedule, via planUpNext), and the card, the day view, START and
+     the outdoor form all take the slot from that one answer.
+
+     START goes straight to the run through runDay → armWalk → choosePlanDay:
+     the same safety-key, age and warm-up checks as the day view, with no
+     editor on the way. The card's text opens the day's details, which never
+     move the belt. */
+  var upn = null;          // planUpNext, as last read for the card
+  var cardWalker = '';     // the walker the card is showing, '' when hidden
+  var dayBack = 'home';    // where BACK goes from the day view: home, chooseGo or close
+  var picked = null;       // the slot picked in Choose another run
+
+  function units() {
+    try { imperial = JSON.parse(bridge().settingsJson() || '{}').units === 'mi'; } catch (e) { imperial = false; }
+  }
+  function kindLow(d) { return (hilly(d) ? 'Hill reps' : (KIND[d.type] || d.type)).toLowerCase(); }
+  /* The speeds a slot asks for: one with its pace for a steady run, else each once. */
+  function slotSpeed(x) {
+    var k = x.kph || [];
+    if (!k.length) return '';
+    if (k.length === 1) return speedLabel(k[0]) + ' · ' + paceLabel(k[0]);
+    return k.map(speedLabel).join(' / ');
+  }
+  /* When a slot falls, as a choice list or the card says it. */
+  function slotWhen(x, today) {
+    var eff = dayOf(x.effective), bits = [eff === today ? 'Today' : dateLabel(eff)];
+    if (x.standing === 'missed') bits.push('missed');
+    if (x.moved) bits.push('moved from ' + DOW[weekday(dayOf(x.date))]);
+    if (x.partial != null) bits.push('partial ' + pct(x.partial) + ' so far');
+    bits.push('week ' + x.week);
+    return bits.join(' · ');
+  }
+  /* Which slot a run started now is credited to, said before START. A run
+     due today needs no saying; anything else is that day's run, done today,
+     and the calendar is left as it is. */
+  function creditLine(x, today) {
+    var own = dayOf(x.date), eff = dayOf(x.effective);
+    var whose = DOW_LONG[weekday(own)] + '\'s ' + kindLow(x.entry) + ' (week ' + x.week + ')';
+    if (eff === today) return x.moved ? 'Moved to today; it counts as ' + whose + '.' : '';
+    return 'Counts as ' + whose + '. Your calendar won\'t change.';
+  }
+
+  function upNextCard(walker) {
     var card = $('tpToday');
     if (!card) return;
     card.style.display = 'none';
+    cardWalker = '';
     if (!walker) return;
     var s = call('planState');
-    if (!s || s.guest || !s.day || !s.enrollment) return;
-    var c = call('planCalendar', s.day.week);
-    var day = c && c.ok ? c.days[s.day.weekday] : null;
-    if (!day || !onBelt(day.entry) || day.status === 'done') return;
-    st = s;
-    try { imperial = JSON.parse(bridge().settingsJson() || '{}').units === 'mi'; } catch (e) { imperial = false; }
-    $('tpTodayW').textContent = describe(day.entry) + (day.status === 'partial' ? ' · partial so far' : '');
+    if (!s || s.guest || !s.enrollment) return;
+    var u = call('planUpNext');
+    if (!u || !u.ok) return;
+    st = s; upn = u; cardWalker = walker;
+    units();
+    var today = dayOf(u.today), first = u.due[0] || null, nx = u.next;
+    var k = 'UP NEXT', w = '', sub = '', btns = { run: '', alt: 'CHOOSE ANOTHER RUN', log: '' };
+    if (u.state === 'due') {
+      k = 'UP NEXT · TODAY · WEEK ' + first.week;
+      w = describe(first.entry);
+      sub = [slotSpeed(first), first.moved ? 'moved from ' + DOW_LONG[weekday(dayOf(first.date))] : '',
+             first.partial != null ? 'partial ' + pct(first.partial) + ' so far · START begins a new attempt' : '']
+        .filter(Boolean).join(' · ');
+      btns.run = 'START'; btns.log = 'LOG OUTDOOR';
+    } else if (u.state === 'chooseToday') {
+      k = u.due.length + ' RUNS TODAY';
+      w = u.due.map(function (x) { return (hilly(x.entry) ? 'Hill reps' : KIND[x.entry.type] || x.entry.type); }).join(' · ');
+      sub = 'Pick the one to run';
+      btns.run = 'PICK A RUN'; btns.alt = '';
+    } else if (u.state === 'restToday' || u.state === 'doneToday' || u.state === 'notStarted') {
+      k = u.state === 'doneToday' ? 'TODAY\'S RUN DONE' :
+          u.state === 'notStarted' ? 'PLAN STARTS ' + dateLabel(dayOf(st.enrollment.startDate)).toUpperCase() : 'REST DAY';
+      w = nx ? 'Next: ' + describe(nx.entry) : 'Nothing else scheduled';
+      sub = nx ? dateLabel(dayOf(nx.effective), true) + ' · week ' + nx.week : '';
+    } else if (u.state === 'finished') {
+      k = 'PLAN COMPLETE'; w = 'See how it went'; sub = 'Progress and the report are on the plan'; btns.alt = '';
+    } else {   // clockUnset
+      k = 'CLOCK NOT SET'; w = 'Today is not known yet'; sub = 'Set the console\'s clock to follow the plan'; btns.alt = '';
+    }
+    $('tpTodayK').textContent = k;
+    $('tpTodayW').textContent = w;
+    $('tpTodayS').textContent = sub;
+    // The buttons that apply, left to right, with no holes between them.
+    var x = 10;
+    [['tpTodayRun', btns.run, 150], ['tpTodayAlt', btns.alt, 260], ['tpTodayLog', btns.log, 190]].forEach(function (b) {
+      var e = $(b[0]);
+      if (!e) return;
+      e.style.display = b[1] ? 'block' : 'none';
+      if (!b[1]) return;
+      e.textContent = b[1];
+      e.style.left = x + 'px';
+      e.style.width = b[2] + 'px';
+      x += b[2] + 15;
+    });
+    // No buttons (clock unset, plan over): one row, the old Today card's height.
+    card.className = 'tptoday' + (x === 10 ? ' slim' : '');
     card.style.display = 'block';
-    card._at = { week: s.day.week, weekday: s.day.weekday, walker: walker };
   }
-  function todayRun() {
-    var at = $('tpToday')._at;
-    if (!at) return;
-    var r = call('planDay', at.week, at.weekday);
-    if (!r || !r.ok || !r.workout || typeof global.hiitEditPlanDay !== 'function') return;
-    global.hiitEditPlanDay(r.workout, { week: at.week, weekday: at.weekday });
+
+  /* The slot the card's text opens: the run due, else the next one. */
+  function cardSlot() {
+    if (!upn) return null;
+    return upn.due[0] || upn.next || null;
   }
-  function todayLog() {
-    var at = $('tpToday')._at;
-    if (!at) return;
-    wire(); openFor(at.walker);
-    openDay(at.week, at.weekday);
+  function overFromCard() {
+    wire(); openFor(cardWalker);
+  }
+  function cardDetails() {
+    if (!cardWalker) return;
+    var x = cardSlot();
+    overFromCard();
+    if (!x) return;            // clock unset or finished: the plan home says why
+    dayBack = 'close';
+    openDay(x.week, x.weekday);
+  }
+  function cardRun() {
+    if (!cardWalker || !upn) return;
+    if (upn.state === 'chooseToday') { cardChoose(); return; }
+    var x = upn.due[0];
+    if (!x) return;
+    dayAt = { week: x.week, weekday: x.weekday };
+    runDay(null, false);
+  }
+  function cardChoose() {
+    if (!cardWalker) return;
+    overFromCard();
+    show('choose');
+  }
+  function cardLog() {
+    var x = upn && upn.due[0];
+    if (!cardWalker || !x) return;
+    overFromCard();
+    dayBack = 'close';
+    openDay(x.week, x.weekday);
     openOutdoor();
+  }
+
+  // --- Choose another run -----------------------------------------------------------
+
+  /* A one-time choice: today's runs, the week ahead and this week's missed
+     ones (PlanSchedule.choices). Looking, picking and backing out write
+     nothing; only START logs a run, to the slot picked, on today's date. */
+  function renderChoose(body) {
+    var c = call('planChoices'), today = c && c.ok ? dayOf(c.today) : null;
+    $('tpSteps').textContent = 'Choose a run · it counts for the day it was planned';
+    var box = el('div', 'tpswap tpchoose');
+    ((c && c.slots) || []).forEach(function (x) {
+      var b = el('button', 'tpplan' + (x.standing === 'missed' ? ' missed' : ''));
+      b.innerHTML = '<div class="n">' + S.esc(describe(x.entry)) + '</div><div class="f">' +
+        S.esc(slotWhen(x, today)) + '</div>';
+      S.tap(b, function () { picked = x; show('chooseGo'); });
+      box.appendChild(b);
+    });
+    if (!box.firstChild) box.appendChild(el('div', 'tpnone', today == null ?
+      'The console\'s clock is not set, so the plan\'s days are not known yet.' : 'Nothing to run in the week ahead.'));
+    body.appendChild(box);
+    $('tpNext').style.display = 'none';
+  }
+
+  function renderChooseGo(body) {
+    var x = picked, today = dayOf(st.today);
+    var card = el('div', 'tpdaycard');
+    card.appendChild(el('div', 'w', S.esc(slotWhen(x, today))));
+    card.appendChild(el('div', 'n', S.esc(describe(x.entry))));
+    var sp = slotSpeed(x);
+    if (sp) card.appendChild(el('div', 'f', S.esc(sp)));
+    var cr = creditLine(x, today);
+    if (cr) card.appendChild(el('div', 's', S.esc(cr)));
+    body.appendChild(card);
+    var acts = el('div', 'tpacts');
+    var d = el('button', 'tpact', 'DETAILS');
+    S.tap(d, function () { dayBack = 'chooseGo'; openDay(x.week, x.weekday); });
+    acts.appendChild(d);
+    var o = el('button', 'tpact', 'LOG OUTDOOR');
+    S.tap(o, function () { dayBack = 'chooseGo'; openDay(x.week, x.weekday); openOutdoor(); });
+    acts.appendChild(o);
+    body.appendChild(acts);
+    $('tpNext').textContent = 'START';
+    $('tpNext').style.display = x.planned ? 'block' : 'none';
   }
 
   function editPaces() {
@@ -1186,6 +1349,7 @@
 
   function next() {
     if (view === 'day') { if (built && built.workout) runDay(null, false); return; }
+    if (view === 'chooseGo') { dayAt = { week: picked.week, weekday: picked.weekday }; runDay(null, false); return; }
     if (view === 'move') { saveMove(); return; }
     if (view === 'outdoor') { saveOutdoor(); return; }
     if (view === 'proposal') { answerProposal(true); return; }
@@ -1219,7 +1383,15 @@
   }
 
   function back() {
-    if (view === 'day' || view === 'progress' || view === 'proposal' || view === 'report') { show('home'); return; }
+    if (view === 'day') {
+      var to = dayBack;
+      dayBack = 'home';
+      if (to === 'close') close(); else show(to);
+      return;
+    }
+    if (view === 'choose') { if (cardWalker) close(); else show('home'); return; }
+    if (view === 'chooseGo') { show('choose'); return; }
+    if (view === 'progress' || view === 'proposal' || view === 'report') { show('home'); return; }
     if (view === 'swap' || view === 'move' || view === 'outdoor') { show('day'); return; }
     if (view === 'home' || (view === 'distance' && !(st.enrollment && st.plan))) { close(); return; }
     if (paceOnly && view === 'paces') { paceOnly = false; show('home'); return; }
@@ -1250,7 +1422,10 @@
 
   function close() {
     open = false;
+    dayBack = 'home';
     $('screenPlan').classList.remove('on');
+    // The welcome card beneath, if it is showing, may have moved on.
+    if (cardWalker) upNextCard(cardWalker);
   }
 
   var wired = false;
@@ -1259,8 +1434,10 @@
     wired = true;
     S.tap($('tpBack'), back);
     S.tap($('tpNext'), next);
-    if ($('tpTodayRun')) S.tap($('tpTodayRun'), todayRun);
-    if ($('tpTodayLog')) S.tap($('tpTodayLog'), todayLog);
+    if ($('tpTodayRun')) S.tap($('tpTodayRun'), cardRun);
+    if ($('tpTodayAlt')) S.tap($('tpTodayAlt'), cardChoose);
+    if ($('tpTodayLog')) S.tap($('tpTodayLog'), cardLog);
+    if ($('tpTodayT')) S.tap($('tpTodayT'), cardDetails);
     S.hold($('tpAlt'), 1500, stopPlan, function (p) {
       $('tpAlt').style.backgroundSize = Math.round(p * 100) + '% 100%';
     });
@@ -1271,7 +1448,7 @@
     close: close,
     isOpen: function () { return open; },
     reopen: function (at) { wire(); load(); reopen(at); },
-    today: function (walker) { wire(); todayCard(walker); },
+    today: function (walker) { wire(); upNextCard(walker); },
     back: back,
     // For tools/uitest: the arithmetic the screens and Kotlin must agree on.
     _dayOf: dayOf, _isoOf: isoOf, _weekday: weekday
