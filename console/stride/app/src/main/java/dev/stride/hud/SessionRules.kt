@@ -145,8 +145,14 @@ object SessionRules {
      * loop's speed, not the plan's). A key pull forgets that ([pausedKph] 0),
      * and the phase's speed is the place to start from again.
      */
-    fun resumePhaseKph(zoneTarget: Int, pausedKph: Double, phaseKph: Double): Double =
-        if (!phaseSpeedApplies(zoneTarget) && pausedKph > 0.0) pausedKph else phaseKph
+    /**
+     * Whether a plan day may take a zone now: during the run, or paused in it,
+     * never in the warm-up or the cool-down, nor paused in the warm-up
+     * (owner, 22 Dec 2026).
+     */
+    fun planZoneOpen(session: Int, pausedInWarmup: Boolean): Boolean =
+        session != Session.WARMUP && session != Session.COOLDOWN &&
+            !(session == Session.PAUSED && pausedInWarmup)
 
     /** Null when RESUME does nothing: the key is out, or there is nothing to
      *  resume from. */

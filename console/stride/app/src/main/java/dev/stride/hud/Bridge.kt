@@ -1038,13 +1038,13 @@ class Bridge(private val a: MainActivity) {
      * the easing once.
      */
     @JavascriptInterface fun resume() {
-        // A ramped phase resumes at the ramp's current point, not its start;
-        // with a zone chosen on a plan day, where the belt was at the pause.
+        // A ramped phase resumes at the ramp's current point, not its start.
+        // A plan day with a zone set resumes at the plan's speed too (owner,
+        // 22 Dec 2026), and the loop steers on from there once the heart has
+        // answered it (ZoneControl.noteSetpoint reads it as a change it did
+        // not make, which waits; it does not take the belt from the loop).
         val r = SessionRules.onResume(a.dmk, a.session, a.pausedInWarmup,
-            a.hiitSteps.getOrNull(a.stepIndex)?.let {
-                SessionRules.resumePhaseKph(a.zoneTarget, a.pausedKph,
-                    a.quantise(it.kphAt(a.planElapsed), MainActivity.KPH_STEP))
-            },
+            a.hiitSteps.getOrNull(a.stepIndex)?.let { a.quantise(it.kphAt(a.planElapsed), MainActivity.KPH_STEP) },
             a.pausedKph, a.cfg.warmupKph()) ?: return
         // A cool-down is now a phase you can change your mind out of, not
         // just a countdown to the summary — COOL DOWN is the button that
@@ -1300,6 +1300,12 @@ class Bridge(private val a: MainActivity) {
             return
         }
         val z = if (zone in 1..HrZones.TOP) zone else 0
+        // Not in a plan day's warm-up or cool-down (owner, 22 Dec 2026): the
+        // zone is for the run itself. Switching off is always allowed.
+        if (z > 0 && a.planRun != null && !SessionRules.planZoneOpen(a.session, a.pausedInWarmup)) {
+            Log.i(TAG, "zone: refused — not during a plan day's warm-up or cool-down")
+            return
+        }
         a.zoneTarget = z
         a.zoneAuto = z > 0
         a.zoneControl.reset(SystemClock.elapsedRealtime())

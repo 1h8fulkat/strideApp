@@ -4730,8 +4730,9 @@ function renderZoneAuto(s, zoned){
   /* A HIIT workout sets its own speeds; Kotlin refuses a zone as well. Easy,
      long, fast and walk plan days are the exception (s.zoneable): they run
      the plan's speeds, and the ZONE control works on them as on a custom run
-     (owner, 22 Dec 2026). */
-  const zoneOk = zoned && (!s.hiit || !!s.zoneable);
+     (owner, 22 Dec 2026), and only in the run itself: not in the warm-up
+     (whose frames say hiit false) or the cool-down. Kotlin decides it. */
+  const zoneOk = zoned && (s.planDay ? !!s.zoneable : !s.hiit);
   $('btnZone').style.display = zoneOk ? '' : 'none';
   if (!zoneOk) { closeZone(); }
 

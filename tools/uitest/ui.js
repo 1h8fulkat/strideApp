@@ -1639,6 +1639,12 @@ JSDOM.fromFile(path, {
     w.render(Object.assign({}, hf, { planDay: true, zoneable: false }));
     check('an interval plan day does not', () =>
       $('btnZone').style.display === 'none' ? 'ZONE hidden' : '!shown');
+    w.render(Object.assign({}, hf, { mode: 'warmup', hiit: false, planDay: true, zoneable: false }));
+    check('nor an easy day in its warm-up', () =>
+      $('btnZone').style.display === 'none' ? 'ZONE hidden' : '!shown');
+    w.render(Object.assign({}, hf, { mode: 'cooldown', planDay: true, zoneable: false }));
+    check('nor in its cool-down', () =>
+      $('btnZone').style.display === 'none' ? 'ZONE hidden' : '!shown');
     w.render(Object.assign({}, hf, { planDay: true, zoneable: true, zoneTarget: 2, zoneAuto: true,
       hiitPlanKph: 8.047, targetSpeed: 5.5 * MPH }));
     check('with a zone chosen, the hero says the zone and no override', () =>

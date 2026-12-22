@@ -32,30 +32,39 @@ class PlanZoneTest {
         for (z in 1..HrZones.TOP) assertFalse(SessionRules.phaseSpeedApplies(z))
     }
 
-    @Test fun resumeGoesBackToThePausedSpeedWhileAZoneIsSet() {
-        // No zone: the phase's speed, as every HIIT run resumes.
-        assertEquals(7.8, SessionRules.resumePhaseKph(0, 9.1, 7.8), 0.0)
-        // A zone: where the belt was, which the loop or the hand chose.
-        assertEquals(9.1, SessionRules.resumePhaseKph(2, 9.1, 7.8), 0.0)
-        // Nothing to go back to: the phase's speed rather than a standing belt.
-        assertEquals(7.8, SessionRules.resumePhaseKph(2, 0.0, 7.8), 0.0)
+    @Test fun noZoneInTheWarmUpOrTheCoolDown() {
+        assertFalse(SessionRules.planZoneOpen(Session.WARMUP, false))
+        assertFalse(SessionRules.planZoneOpen(Session.COOLDOWN, false))
+        assertFalse(SessionRules.planZoneOpen(Session.PAUSED, true))      // paused in the warm-up
+        assertTrue(SessionRules.planZoneOpen(Session.ACTIVE, false))
+        assertTrue(SessionRules.planZoneOpen(Session.PAUSED, false))      // paused in the run
     }
 
     /**
      * A long run of two phases walked as hiitTick walks them: the plan writes
      * phase 1, a zone is picked mid-phase, phase 2 starts with the zone still
-     * set and writes nothing, the zone goes off and the next phase edge writes again.
+     * set and writes nothing, and switching the zone off writes the plan's
+     * speed at once, as hiitTick does when the zone it saw last frame is gone.
      */
     @Test fun aZonePickedMidRunStopsThePlansWritesUntilSwitchedOff() {
         val writes = mutableListOf<Double>()
-        fun phaseStart(zone: Int, kph: Double) { if (SessionRules.phaseSpeedApplies(zone)) writes.add(kph) }
+        var was = false
+        fun tick(zone: Int, kph: Double, edge: Boolean) {
+            val off = was && SessionRules.phaseSpeedApplies(zone)
+            was = !SessionRules.phaseSpeedApplies(zone)
+            if ((edge || off) && SessionRules.phaseSpeedApplies(zone)) writes.add(kph)
+        }
+        fun phaseStart(zone: Int, kph: Double) = tick(zone, kph, true)
         phaseStart(0, 7.8)                  // phase 1, no zone
         var zone = 2                        // ZONE → Z2 at 10 min
         phaseStart(zone, 8.2)               // phase 2: the loop keeps the belt
         assertEquals(listOf(7.8), writes)
-        zone = 0                            // ZONE → off
-        phaseStart(zone, 7.0)               // phase 3: the plan's speed again
-        assertEquals(listOf(7.8, 7.0), writes)
+        tick(zone, 8.2, false)              // mid-phase with the zone: nothing
+        assertEquals(listOf(7.8), writes)
+        zone = 0                            // ZONE → off, mid-phase 2
+        tick(zone, 8.2, false)              // the plan's speed at once
+        tick(zone, 8.2, false)              // and only once
+        assertEquals(listOf(7.8, 8.2), writes)
     }
 
     /** Steered at a zone: the run's metrics go under that zone's key, apart from the plan's fixed runs. */

@@ -138,9 +138,11 @@ ours. Thank you, Scott.
   tests and races marked. Outdoor runs can be shown or hidden.
 - **ZONE on easy, long, fast and walk days.** These days start at your plan
   paces, as every plan day does, and the HUD's ZONE control works on them
-  as it does on a custom run: pick any zone during the run and the console
-  steers the belt by your heart rate from then on, with SPEED and RESUME as
-  usual. Switch it off and the plan's speed comes back at the next phase.
+  as it does on a custom run: pick any zone after the warm-up and the
+  console steers the belt by your heart rate from then on, with SPEED and
+  RESUME as usual. Switch it off and the belt goes straight back to the
+  plan's speed; RESUME after a pause does too. No zone in the warm-up or
+  the cool-down.
   The heart model learns from the steered part. A run steered at one zone
   from start to end, on the flat, with a strap pulse most of the way, gets
   its own **Pace at Zone** graph on Progress and its own "vs last" line.

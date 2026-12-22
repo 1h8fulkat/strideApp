@@ -849,6 +849,8 @@ class MainActivity : Activity() {
      */
     private val planModeSec = java.util.concurrent.ConcurrentHashMap<Int, DoubleArray>()
     private var planModeAt = Double.NaN
+    /** A zone was set on the last hiitTick, so switching it off is seen. */
+    private var planZoneWas = false
     /** The zones the loop steered this run at; one, for its seconds to count as pace at that zone. */
     private val planZonesSteered = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
 
@@ -1802,6 +1804,7 @@ class MainActivity : Activity() {
         planEdges.clear()
         planModeSec.clear()
         planModeAt = Double.NaN
+        planZoneWas = false
         planZonesSteered.clear()
         planWorkEndSec = Double.NaN
         planWorkEndM = Double.NaN
@@ -2045,6 +2048,13 @@ class MainActivity : Activity() {
         // A zone chosen on a plan day: the loop, or the hand that took the
         // belt from it, has the speed. The phase writes nothing, at its start
         // or along a ramp, until the zone is switched off.
+        // The zone switched off: back to the plan's speed at once (owner,
+        // 22 Dec 2026), at the phase's current point.
+        if (planZoneWas && SessionRules.phaseSpeedApplies(zoneTarget)) {
+            hiitSpeedDue = true
+            Log.i(TAG, "plan: zone off, back to the plan's speed")
+        }
+        planZoneWas = !SessionRules.phaseSpeedApplies(zoneTarget)
         if (!SessionRules.phaseSpeedApplies(zoneTarget)) {
             if (hiitSpeedDue) {
                 hiitSpeedDue = false
@@ -3701,7 +3711,7 @@ class MainActivity : Activity() {
             groupLeft = if (hiitNow != null && hiitNow.rounds > 0)
                 (Hiit.groupEndSec(hiitSteps, stepIndex) - planElapsed).coerceAtLeast(0.0) else 0.0,
             planDay = planRun != null,
-            zoneable = planRun?.steerable == true,
+            zoneable = planRun?.steerable == true && SessionRules.planZoneOpen(session, pausedInWarmup),
         )
     }
 

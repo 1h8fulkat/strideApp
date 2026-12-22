@@ -55,13 +55,14 @@ What it means in practice:
   cool-down.
 * **Easy, long, fast and walk plan days offer the ZONE control**, as a custom
   run does. Nothing is chosen before the run: the day starts at the plan's
-  speeds, and the walker may pick any zone during it. From then on the plan
-  writes no speed, at a phase start or along a ramp, and the zone loop below
-  steers the belt; a press of SPEED takes it from the loop until RESUME, as on
-  a custom run. Switching the zone off leaves the belt where it is, and the
-  plan's speed comes back at the next phase. RESUME after a pause goes back to
-  the belt's speed at the pause, not the phase's. Intervals, hills, tempo,
-  tests and races refuse a zone. Grade pacing is not applied on plan days.
+  one steady speed, and the walker may pick any zone once the warm-up is over;
+  a zone is refused in the warm-up and the cool-down. While a zone is set the
+  plan writes no speed and the zone loop below steers the belt; a press of
+  SPEED takes it from the loop until RESUME, as on a custom run. Switching the
+  zone off puts the belt straight back to the plan's speed. RESUME after a
+  pause also goes back to the plan's speed, and the loop steers on from there
+  once the heart has answered it. Intervals, hills, tempo, tests and races
+  refuse a zone. Grade pacing is not applied on plan days.
 * **Zone targeting drives it continuously.** Give the console a target zone and
   it raises and lowers the belt for as long as the walk lasts to keep your pulse
   in a band. It makes one move and then waits at least 100 seconds for your
