@@ -2156,7 +2156,7 @@ function stub() {
     var best = done || runs[0];
     if (best) return { status: best.status, share: best.share, movedTo: null };
     var mv = ss.filter(function (x) { return x.status === 'moved'; }).pop();
-    if (mv) return { status: 'moved', share: null, movedTo: mv.date };
+    if (mv && mv.date !== isoOf(date)) return { status: 'moved', share: null, movedTo: mv.date };
     return { status: date < today ? 'skipped' : date === today ? 'today' : 'planned', share: null, movedTo: null };
   };
   s.planCalendar = function (w) {
@@ -2192,6 +2192,7 @@ function stub() {
         var w = wi + 1, own = start + wi * 7 + i;
         var ss = all.filter(function (x) { return x.week === w && x.weekday === i; });
         var mv = ss.filter(function (x) { return x.status === 'moved'; }).pop();
+        if (mv && dayOf(mv.date) === own) mv = null;     // moved back onto its own day
         var eff = mv ? dayOf(mv.date) : own;
         var st = stubStatus(d, own, today == null ? start - 1 : today, ss);
         var done = st.status === 'done';
@@ -2325,9 +2326,19 @@ function stub() {
       notes: o.notes || null, edited: false, swapped: false });
     return JSON.stringify({ ok: true });
   };
+  var stubMoveN = 0;
   s.planMove = function (json) {
-    var o = JSON.parse(json);
-    mySessions().push({ week: o.week, weekday: o.weekday, status: 'moved', source: 'move', date: o.date });
+    var o = JSON.parse(json), id = 'mv' + (++stubMoveN);
+    mySessions().push({ id: id, week: o.week, weekday: o.weekday, status: 'moved', source: 'move', date: o.date });
+    return JSON.stringify({ ok: true, moveId: id });
+  };
+  /* PlanSchedule.canUndo for the desk: only while it is the day's last entry. */
+  s.planMoveUndo = function (json) {
+    var o = JSON.parse(json), all = mySessions();
+    var mine = all.filter(function (x) { return x.week === o.week && x.weekday === o.weekday; });
+    var last = mine[mine.length - 1];
+    if (!last || last.id !== o.moveId) return JSON.stringify({ ok: false, error: 'the day has changed since; move it again instead' });
+    all.splice(all.indexOf(last), 1);
     return JSON.stringify({ ok: true });
   };
   /* Remembered, like lastPlanDay, so tools/uitest can see what was sent. */

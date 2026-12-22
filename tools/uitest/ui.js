@@ -2231,10 +2231,14 @@ JSDOM.fromFile(path, {
       planCalendar: wk => { calAsked.push(wk); const c = cal[wk];
         return JSON.stringify({ ok: true, week: wk, weeks: 8, today: '2026-12-22', share: c.share,
           days: c.days.map((e, i) => ({ date: new Date(Date.UTC(2026, 11, 14 + (wk - 1) * 7 + i)).toISOString().slice(0, 10),
-            entry: e, status: c.st[i], share: null, movedTo: null, movedIn: [], early: (c.early || []).indexOf(i) >= 0,
+            entry: e, status: c.st[i], share: null, movedTo: (c.mv || {})[i] || null, movedIn: [], early: (c.early || []).indexOf(i) >= 0,
             sessions: (c.sess || {})[i] || [] })) }); },
       planCheckOff: json => { logged.push('check ' + json); return '{"ok":true}'; },
-      planMove: json => { logged.push('move ' + json); return '{"ok":true}'; },
+      planMove: json => { logged.push('move ' + json); const o = JSON.parse(json);
+        cal[o.week].st[o.weekday] = 'moved'; cal[o.week].mv = {}; cal[o.week].mv[o.weekday] = o.date;
+        return '{"ok":true,"moveId":"mv1"}'; },
+      planMoveUndo: json => { logged.push('undo ' + json); const o = JSON.parse(json);
+        cal[o.week].st[o.weekday] = 'skipped'; cal[o.week].mv = {}; return '{"ok":true}'; },
       planOutdoor: json => { logged.push('outdoor ' + json); return '{"ok":true,"status":"done"}'; },
       planDay: (wk, i) => JSON.stringify({ ok: true, warmupSec: 0, plannedM: 0,
         planned: i === 3 ? { m: 6400, sec: 2400, byDistance: true } : { m: 2816.352, sec: 1300, byDistance: true }, workout:
@@ -2355,12 +2359,26 @@ JSDOM.fromFile(path, {
     click($('tpBack'));
     click(strip()[3]);
     click(act('MOVE'));
-    check('plans: a missed day moves no earlier than today', () =>
-      /Tue 22 Dec 2026/.test($('tpBody').textContent) && $('tpNext').textContent === 'MOVE' ? 'Tue 22 Dec' : '!' + $('tpBody').textContent);
-    press([...$('tpBody').querySelectorAll('.agebtn')][1]);
+    const cells = () => [...$('tpBody').querySelectorAll('.tpmove .tpday')];
+    const cellSay = () => cells().map(c => c.querySelector('.s').textContent || '-').join(',');
+    check('plans: MOVE shows this week\'s days, gone and taken ones refused', () =>
+      /Move Thursday's intervals to/.test($('tpSteps').textContent) && /Week 2 of 8/.test($('tpBody').textContent) &&
+      cellSay() === 'gone,has a run,-,has a run,-,has a run,has a run' && cells()[1].classList.contains('off') &&
+      $('tpNext').style.display === 'none' ? cellSay() : '!' + cellSay());
+    click(cells()[1]);
+    check('plans: a taken day can\'t be picked', () => $('tpNext').style.display === 'none' ? 'still none' : '!picked');
+    click(cells()[2]);
+    check('plans: the day picked is previewed before MOVE, still that day\'s run', () =>
+      /Wed 23 Dec 2026 · week 2\. It still counts as Thursday's intervals \(week 1\)\./.test($('tpBody').querySelector('.tpnote').textContent) &&
+      cells()[2].classList.contains('on') && $('tpNext').style.display === 'block' && logged.length === 1
+        ? $('tpBody').querySelector('.tpnote').textContent : '!' + $('tpBody').textContent);
     click($('tpNext'));
     check('plans: MOVE sends the day and its new date', () =>
       logged[1] === 'move {"week":1,"weekday":3,"date":"2026-12-23"}' ? logged[1] : '!' + logged.join(';'));
+    check('plans: and the day offers UNDO MOVE', () => act('UNDO MOVE') ? 'undo' : '!' + $('tpBody').textContent);
+    click(act('UNDO MOVE'));
+    check('plans: UNDO takes back that move, by its id', () =>
+      logged[2] === 'undo {"week":1,"weekday":3,"moveId":"mv1"}' && !act('UNDO MOVE') ? logged[2] : '!' + logged.join(';'));
     click(act('LOG OUTDOOR'));
     check('plans: the outdoor form starts from the day\'s targets', () =>
       /An outdoor run for Thursday of week 1/.test($('tpSteps').textContent) && /3\.98mi/.test($('tpBody').textContent) &&
@@ -2371,11 +2389,11 @@ JSDOM.fromFile(path, {
     press($('tprepUp') || $('tpBody').querySelector('.tprepset').querySelectorAll('.tpsm')[1]);
     click($('tpNext'));
     check('plans: SAVE RUN sends what was typed, and blanks as null', () => {
-      const o = logged[2] && JSON.parse(logged[2].slice(8));
+      const line = logged.filter(l => /^outdoor /.test(l))[0], o = line && JSON.parse(line.slice(8));
       return o && o.week === 1 && o.weekday === 3 && o.date === '2026-12-17' && Math.abs(o.distanceM / 1609.344 - 3.99) < 1e-9 &&
         o.sec === 2400 && o.avgHr === null && o.effort === null && o.repSecs.length === 8 && o.repSecs[2] === 90 &&
         o.repSecs[0] === null && o.tempoSec === null
-        ? (o.distanceM / 1609.344).toFixed(2) + ' mi, rep 3 ' + o.repSecs[2] + ' s' : '!' + logged[2];
+        ? (o.distanceM / 1609.344).toFixed(2) + ' mi, rep 3 ' + o.repSecs[2] + ' s' : '!' + line;
     });
     // ---- Up Next on step 2 (handoff PR 1): one slot from Kotlin, START with no editor.
     w.STRIDE_PLANS.close();

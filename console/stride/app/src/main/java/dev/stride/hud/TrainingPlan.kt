@@ -311,8 +311,10 @@ object TrainingPlan {
         val best = runs.maxWithOrNull(compareBy<Session>({ if (it.status == "done") 1 else 0 },
             { share(it.planned, it.actualM, it.actualSec) ?: 0.0 }))
         if (best != null) return DayStatus(best.status, share(best.planned, best.actualM, best.actualSec), null)
+        // A move back onto the day's own date undoes the move: the day is
+        // where it always was, not "moved" to itself.
         val move = sessions.filter { it.status == "moved" }.maxByOrNull { it.at }
-        if (move != null) return DayStatus("moved", null, move.date)
+        if (move != null && move.date != iso(date)) return DayStatus("moved", null, move.date)
         return DayStatus(when { date < today -> "skipped"; date == today -> "today"; else -> "planned" }, null, null)
     }
 
@@ -603,6 +605,25 @@ object TrainingPlan {
             val a = o.optJSONArray("sessions") ?: JSONArray()
             a.put(json(s))
             write(personId, o.put("sessions", a))
+        }
+
+        /**
+         * Take back session [id], and only it. Used by a move's Undo, after
+         * PlanSchedule.canUndo has said nothing was logged for the day since;
+         * runs are never removed. False when there was no such session.
+         */
+        @Synchronized fun removeSession(personId: String, id: String): Boolean {
+            val o = read(personId)
+            val a = o.optJSONArray("sessions") ?: return false
+            val kept = JSONArray()
+            var gone = false
+            for (i in 0 until a.length()) {
+                val x = a.optJSONObject(i)
+                if (!gone && x != null && x.optString("id") == id) { gone = true; continue }
+                kept.put(a.opt(i))
+            }
+            if (gone) write(personId, o.put("sessions", kept))
+            return gone
         }
 
         /**

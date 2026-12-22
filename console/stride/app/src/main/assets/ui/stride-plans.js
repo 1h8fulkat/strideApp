@@ -445,10 +445,15 @@
       if (today != null && day.status !== 'done' && last >= today) {
         act('MOVE', function () { openMove(); });
       }
+      if (lastMove && lastMove.week === dayAt.week && lastMove.weekday === dayAt.weekday && day.status === 'moved') {
+        act('UNDO MOVE', function () { undoMove(); });
+      }
     }
     if (checkable(d) && today != null && date <= today && day.status !== 'done') {
       act('CHECK OFF', function () { checkOff(); });
     }
+    // Five across (UNDO MOVE showing) only fit 1280 a little narrower.
+    if (acts.children.length >= 5) acts.className += ' many';
     if (acts.firstChild) body.appendChild(acts);
   }
 
@@ -467,40 +472,92 @@
 
   // --- moving a day ---------------------------------------------------------------
 
-  var moveTo = null;
+  /* Moving a run to another day: a week of days to tap, paged by week, the
+     destination previewed before MOVE. It still counts as the day it was
+     planned for. A day that already has a run to do is refused, not
+     swapped (Kotlin says so too: PlanSchedule.occupant), and the run's
+     own day is always free to go back to. */
+  var moveTo = null;       // the day picked, an epoch day, or null
+  var moveWeek = 0;        // the week the grid is on
+  var lastMove = null;     // { id, week, weekday } of the move just saved, for UNDO
+
   function openMove() {
-    var today = dayOf(st.today), date = dayOf(week.days[dayAt.weekday].date);
-    moveTo = Math.max(today, date + 1);
+    var today = dayOf(st.today), start = dayOf(st.enrollment.startDate);
+    moveTo = null;
+    moveWeek = Math.max(dayAt.week, Math.floor((today - start) / 7) + 1);
     show('move');
   }
+  /* Why a day can't take the run, or '' when it can. [week] is the run's
+     own week (the day view's), so its own day and where it is now are known. */
+  function moveBlock(cd, at, today, last) {
+    var date = dayOf(cd.date), mine = week.days[at.weekday];
+    var own = cd.date === mine.date;
+    if (date < today) return 'gone';
+    if (date > last) return 'after the plan';
+    if (mine.movedTo ? mine.movedTo === cd.date : own) return 'it is here';
+    if (own) return '';                  // back to its own day
+    if (cd.movedIn.length) return 'has a run';
+    if (onBelt(cd.entry) && ['done', 'moved'].indexOf(cd.status) < 0) return 'has a run';
+    return '';
+  }
   function renderMove(body) {
-    var day = week.days[dayAt.weekday];
+    var day = week.days[dayAt.weekday], at = dayAt;
     var start = dayOf(st.enrollment.startDate), last = start + week.weeks * 7 - 1, today = dayOf(st.today);
-    $('tpSteps').textContent = 'Move ' + DOW_LONG[dayAt.weekday] + '\'s ' + (KIND[day.entry.type] || '').toLowerCase() + ' to';
-    var row = el('div', 'tpdate');
-    var dn = el('button', 'agebtn', '&minus;'), up = el('button', 'agebtn', '+');
-    var v = el('div', 'tpdv');
-    row.appendChild(dn); row.appendChild(v); row.appendChild(up);
-    body.appendChild(row);
+    var first = Math.floor((today - start) / 7) + 1;
+    var what = DOW_LONG[at.weekday] + '\'s ' + kindLow(day.entry);
+    $('tpSteps').textContent = 'Move ' + what + ' to';
+    var c = call('planCalendar', moveWeek);
+    if (!c || !c.ok) { body.appendChild(el('div', 'tpnone', 'That week could not be read.')); return; }
+    var head = el('div', 'tpwhead');
+    var prev = el('button', 'tpsm', '‹'), nextB = el('button', 'tpsm', '›');
+    if (moveWeek <= Math.max(1, first)) prev.className += ' off';
+    if (moveWeek >= c.weeks) nextB.className += ' off';
+    S.tap(prev, function () { if (moveWeek > Math.max(1, first)) { moveWeek--; render(); } });
+    S.tap(nextB, function () { if (moveWeek < c.weeks) { moveWeek++; render(); } });
+    head.appendChild(prev);
+    head.appendChild(el('div', 'l', 'Week ' + moveWeek + ' of ' + c.weeks));
+    head.appendChild(nextB);
+    body.appendChild(head);
+    var box = el('div', 'tpweek tpmove');
+    c.days.forEach(function (cd, i) {
+      var date = dayOf(cd.date), why = moveBlock(cd, at, today, last), d = cd.entry;
+      var b = el('button', 'tpday' + (why ? ' off' : '') + (moveTo === date ? ' on' : ''));
+      b.innerHTML = '<span class="d">' + DOW[i] + ' ' + new Date(date * DAY).getUTCDate() + '</span>' +
+        '<span class="t">' + S.esc(d.type ? (hilly(d) ? 'Hills' : (SHORT[d.type] || KIND[d.type] || d.type)) : '') + '</span>' +
+        '<span class="a">' + S.esc(d.type ? brief(d) : '') + '</span>' +
+        '<span class="s">' + S.esc(why) + '</span>';
+      if (!why) S.tap(b, function () { moveTo = date; render(); });
+      box.appendChild(b);
+    });
+    body.appendChild(box);
     var note = el('div', 'tpnote');
+    if (moveTo == null) note.textContent = 'Pick a day. A day that already has a run to do can\'t take this one.';
+    else if (moveTo === dayOf(day.date)) note.textContent = dateLabel(moveTo, true) + ': back on its own day.';
+    else note.textContent = dateLabel(moveTo, true) + ' · week ' + (Math.floor((moveTo - start) / 7) + 1) +
+      '. It still counts as ' + what + ' (week ' + at.week + ').';
     body.appendChild(note);
-    function paint() {
-      v.innerHTML = '<small>new day</small>' + dateLabel(moveTo, true);
-      note.textContent = 'Week ' + (Math.floor((moveTo - start) / 7) + 1) + '. It shows on that day, and ' +
-        'counts as ' + DOW_LONG[dayAt.weekday] + '\'s run when you do it.';
-    }
-    function move(n) { moveTo = Math.max(today, Math.min(last, moveTo + n)); paint(); }
-    S.stepper(dn, move, -1, -7);
-    S.stepper(up, move, 1, 7);
-    paint();
     $('tpNext').textContent = 'MOVE';
+    $('tpNext').style.display = moveTo == null ? 'none' : 'block';
   }
   function saveMove() {
     var at = dayAt;
+    if (moveTo == null) return;
     var r = call('planMove', JSON.stringify({ week: at.week, weekday: at.weekday, date: isoOf(moveTo) }));
     if (!r || !r.ok) { $('tpMsg').textContent = (r && r.error) || 'not moved'; return; }
+    lastMove = r.moveId ? { id: r.moveId, week: at.week, weekday: at.weekday } : null;
     week = null;
     openDay(at.week, at.weekday);
+  }
+  /* Undo the move just made, while it is still the last thing logged for
+     the day (Kotlin checks: PlanSchedule.canUndo). */
+  function undoMove() {
+    var at = dayAt, m = lastMove;
+    if (!m) return;
+    var r = call('planMoveUndo', JSON.stringify({ week: m.week, weekday: m.weekday, moveId: m.id }));
+    lastMove = null;
+    week = null;
+    openDay(at.week, at.weekday);
+    if (!r || !r.ok) $('tpMsg').textContent = (r && r.error) || 'not undone';
   }
 
   // --- an outdoor run -------------------------------------------------------------

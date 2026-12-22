@@ -283,6 +283,17 @@ class TrainingPlanTest {
     }
 
     /** An enrolment and its sessions from before ids keep matching as they did. */
+    @Test fun storeRemovesOneSessionByIdAndNothingElse() {
+        val dir = Files.createTempDirectory("plans").toFile()
+        val st = TrainingPlan.Store(dir)
+        st.addSession("alex", sess("done", 3200.0, at = 1))
+        st.addSession("alex", sess("moved", date = "2026-12-24", at = 2))
+        assertTrue(st.removeSession("alex", "s2"))
+        assertEquals(listOf("s1"), st.sessions("alex").map { it.id })
+        assertTrue(!st.removeSession("alex", "s2"))
+        dir.deleteRecursively()
+    }
+
     @Test fun anEnrolmentFromBeforeIdsKeepsItsRuns() {
         val dir = Files.createTempDirectory("plans").toFile()
         val st = TrainingPlan.Store(dir)

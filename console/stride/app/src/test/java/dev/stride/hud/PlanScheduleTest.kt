@@ -148,4 +148,45 @@ class PlanScheduleTest {
         // The last run day itself, still to run, is due rather than finished.
         assertEquals("due", up("2027-01-02").state)
     }
+    // --- moving (step 5) -------------------------------------------------------------
+
+    private fun occ(today: String, week: Int, weekday: Int, to: String, vararg s: TrainingPlan.Session) =
+        ps.occupant(plan, start, s.toList(), day(today), week, weekday, day(to))
+
+    @Test fun aDayWithItsOwnRunIsOccupied() {
+        // Tuesday onto Thursday, which has its own easy run.
+        assertEquals(1 to 3, occ("2026-12-15", 1, 1, "2026-12-17")!!.let { it.week to it.weekday })
+        // Onto Wednesday, a rest day: free. Onto Friday, strength: not a run, free.
+        assertNull(occ("2026-12-15", 1, 1, "2026-12-16"))
+        assertNull(occ("2026-12-15", 1, 1, "2026-12-18"))
+    }
+
+    @Test fun aRunMovedInOccupiesItsNewDayAndFreesItsOld() {
+        val m = move(1, 3, "2026-12-16")                           // Thursday's run now on Wednesday
+        assertEquals(1 to 3, occ("2026-12-15", 1, 1, "2026-12-16", m)!!.let { it.week to it.weekday })
+        assertNull(occ("2026-12-15", 1, 1, "2026-12-17", m))
+    }
+
+    @Test fun aDoneRunDoesNotHoldItsDay() {
+        val r = run(1, 3, "2026-12-15", 3000.0)                    // Thursday's run done early
+        assertNull(occ("2026-12-15", 1, 1, "2026-12-17", r))
+    }
+
+    @Test fun aRunMovedBackOntoItsOwnDayIsNotMoved() {
+        val s = listOf(move(1, 1, "2026-12-16", at = 1), move(1, 1, "2026-12-15", at = 2))
+        val tue = ps.slots(plan, start, s, day("2026-12-15")).first { it.week == 1 && it.weekday == 1 }
+        assertFalse(tue.moved)
+        assertEquals(day("2026-12-15"), tue.effective)
+        assertEquals("due", tue.standing)
+        assertEquals("today", TrainingPlan.dayStatus(easy, day("2026-12-15"), day("2026-12-15"), s).status)
+    }
+
+    @Test fun undoIsOnlyForTheLastThingLoggedForTheDay() {
+        val m = move(1, 1, "2026-12-16", at = 1)
+        assertTrue(ps.canUndo(listOf(m), m.id))
+        assertFalse(ps.canUndo(listOf(m, run(1, 1, "2026-12-16", 1000.0, at = 2)), m.id))   // a run since
+        assertFalse(ps.canUndo(listOf(m, move(1, 1, "2026-12-17", at = 2)), m.id))          // moved again since
+        assertFalse(ps.canUndo(listOf(run(1, 1, "2026-12-15", 1000.0, at = 3)), "r3"))       // not a move
+        assertFalse(ps.canUndo(emptyList(), m.id))
+    }
 }

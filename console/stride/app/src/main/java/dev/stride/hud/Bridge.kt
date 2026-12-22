@@ -524,13 +524,40 @@ class Bridge(private val a: MainActivity) {
         if (!PlanWorkout.onTreadmill(entry)) return out.put("error", "only a run day moves").toString()
         val to = o.optString("date", "")
         TrainingPlan.checkMove(c.e, c.plan.weeks.size, today, to)?.let { return out.put("error", it).toString() }
+        val start = TrainingPlan.epochDay(c.e.startDate)!!
+        val sessions = a.planStore.sessions(c.person.id, c.e)
+        val toDay = TrainingPlan.epochDay(to)!!
+        val here = PlanSchedule.slots(c.plan, start, sessions, today).firstOrNull { it.week == week && it.weekday == weekday }
+        if (here != null && here.effective == toDay) return out.put("error", "it is already on that day").toString()
+        PlanSchedule.occupant(c.plan, start, sessions, today, week, weekday, toDay)?.let {
+            return out.put("error", "that day already has a run").toString()
+        }
+        val id = java.util.UUID.randomUUID().toString().take(8)
         a.planStore.addSession(c.person.id, TrainingPlan.Session(
-            id = java.util.UUID.randomUUID().toString().take(8),
+            id = id,
             planId = c.e.planId, planVersion = c.e.planVersion, planStart = c.e.startDate, enrollmentId = c.e.id,
             week = week, weekday = weekday, date = to, source = "move", status = "moved",
             planned = TrainingPlan.Planned(0.0, 0.0, false), actualM = null, actualSec = null,
             at = System.currentTimeMillis()))
         Log.i(TAG, "plan: ${c.person.id} moved week $week day ${weekday + 1} to $to")
+        return out.put("ok", true).put("moveId", id).toString()
+    }
+
+    /**
+     * Undo a move: `{week, weekday, moveId}`. Refused once anything else has
+     * been logged for that day since (PlanSchedule.canUndo), so Undo never
+     * takes back more than the move itself.
+     */
+    @JavascriptInterface fun planMoveUndo(json: String): String {
+        val out = JSONObject().put("ok", false)
+        val c = planCtx(out) ?: return out.toString()
+        val o = try { JSONObject(json) } catch (_: Exception) { return out.put("error", "not readable").toString() }
+        val week = o.optInt("week", 0); val weekday = o.optInt("weekday", -1)
+        val id = o.optString("moveId", "")
+        val mine = a.planStore.sessions(c.person.id, c.e).filter { it.week == week && it.weekday == weekday }
+        if (!PlanSchedule.canUndo(mine, id)) return out.put("error", "the day has changed since; move it again instead").toString()
+        if (!a.planStore.removeSession(c.person.id, id)) return out.put("error", "no such move").toString()
+        Log.i(TAG, "plan: ${c.person.id} undid the move of week $week day ${weekday + 1}")
         return out.put("ok", true).toString()
     }
 

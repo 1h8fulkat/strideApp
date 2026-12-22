@@ -68,7 +68,8 @@ object PlanSchedule {
                 val w = wi + 1
                 val own = dateOf(start, w, d)
                 val mine = bySlot[w to d].orEmpty()
-                val move = latestMove(mine)
+                // A move back onto its own date is no move (TrainingPlan.dayStatus).
+                val move = latestMove(mine)?.takeIf { TrainingPlan.epochDay(it.date) != own }
                 val eff = move?.let { TrainingPlan.epochDay(it.date) } ?: own
                 val st = TrainingPlan.dayStatus(day.entry, own, today ?: (start - 1), mine)
                 val done = st.status == "done"
@@ -91,6 +92,28 @@ object PlanSchedule {
     /** The move that holds: the latest one written. */
     fun latestMove(slotSessions: List<TrainingPlan.Session>): TrainingPlan.Session? =
         slotSessions.filter { it.status == "moved" }.maxByOrNull { it.at }
+
+    /**
+     * What already falls on [to], other than the slot being moved: a run
+     * there by its own date or moved in, and not yet done. A move onto it is
+     * refused rather than swapped or stacked (handoff: block occupied
+     * destinations in this release). Null when the day is free.
+     */
+    fun occupant(plan: PlanData.Plan, start: Long, sessions: List<TrainingPlan.Session>, today: Long?,
+                 week: Int, weekday: Int, to: Long): Slot? =
+        slots(plan, start, sessions, today).firstOrNull {
+            !(it.week == week && it.weekday == weekday) && it.effective == to && it.standing != "done"
+        }
+
+    /**
+     * Whether move [moveId] can still be undone: it is the last thing logged
+     * for its slot. A run, an outdoor log, a check-off or another move since
+     * means the day has moved on, and Undo would rewrite more than the move.
+     */
+    fun canUndo(slotSessions: List<TrainingPlan.Session>, moveId: String): Boolean {
+        val last = slotSessions.maxByOrNull { it.at } ?: return false
+        return last.id == moveId && last.status == "moved"
+    }
 
     fun upNext(plan: PlanData.Plan, start: Long, sessions: List<TrainingPlan.Session>, today: Long?): UpNext {
         if (today == null) return UpNext("clockUnset", emptyList(), null)
