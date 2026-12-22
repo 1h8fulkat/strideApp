@@ -176,4 +176,26 @@ class PlanProgressTest {
         assertEquals(2, r.runs)
         assertEquals(8, r.weeks.size)
     }
+
+    // --- pace at a zone (HR targets, step 6) ------------------------------------------
+
+    private fun guided(week: Int, weekday: Int, kph: Double, whole: Boolean = true) =
+        session(week, weekday, "easy:z2", "easy", kph = kph).let {
+            it.copy(guidedZone = 2, metrics = it.metrics!!.copy(guided = whole))
+        }
+
+    @Test fun paceAtAZoneIsItsOwnSeriesFirstAndByPace() {
+        val s = listOf(session(1, 1, "easy", "easy", eff = 1.05), guided(1, 3, 9.6), guided(2, 3, 9.9))
+        val series = PlanProgress.series(s, withOutdoor = false)
+        assertEquals(listOf("easy:z2", "easy"), series.map { it.key })
+        assertEquals("pace", series[0].measure)
+        assertEquals(listOf(9.6, 9.9), series[0].points.map { it.value })
+        assertEquals(1, series[1].points.size)                     // fixed runs untouched
+    }
+
+    @Test fun oneQualifyingRunIsABaselineAndNoneIsNoSeries() {
+        assertEquals(1, PlanProgress.series(listOf(guided(1, 3, 9.6)), false).single().points.size)
+        assertEquals(emptyList<PlanProgress.Series>(),
+            PlanProgress.series(listOf(guided(1, 3, 9.6, whole = false)), false))
+    }
 }

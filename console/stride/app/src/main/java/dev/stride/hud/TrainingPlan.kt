@@ -192,7 +192,16 @@ object TrainingPlan {
         val workout: JSONObject? = null,
         /** The day's type and its comparison key (PlanMetrics.keyFor). */
         val type: String = "", val key: String = "",
-    )
+        /**
+         * The ZONE control is offered (PlanWorkout.steerable, and not
+         * swapped for the walker's own workout), and the key a run steered
+         * at a zone is logged under, less its zone: "easy", "long", "fast"
+         * or "walk"; "" when not steerable. See PlanMetrics.guidedKey.
+         */
+        val steerBase: String = "",
+    ) {
+        val steerable: Boolean get() = steerBase.isNotEmpty()
+    }
 
     // --- sessions and adherence -----------------------------------------------------
 
@@ -232,9 +241,20 @@ object TrainingPlan {
     /** The longest note a check-off or an outdoor run keeps. */
     const val MAX_NOTES = 200
 
-    /** A run's part in a segment of the work: one HIIT phase as it ran. */
+    /**
+     * A run's part in a segment of the work: one HIIT phase as it ran.
+     *
+     * @param kph        the phase's prescribed speed
+     * @param mode       how the speed was driven (HR targets): fixed (the
+     *                   plan's), guided (the zone loop), manual (a zone
+     *                   chosen, then the belt taken by hand), or mixed when
+     *                   more than one; see PlanMetrics.modeOf. Fixed for
+     *                   segments from before.
+     * @param validHrSec moving seconds of it with a pulse
+     */
     data class Segment(val label: String, val startSec: Double, val endSec: Double,
-                       val startM: Double, val endM: Double, val kph: Double)
+                       val startM: Double, val endM: Double, val kph: Double,
+                       val mode: String = "fixed", val validHrSec: Double = 0.0)
 
     /**
      * One thing done (or moved) on a plan day. Only what was measured is
@@ -272,6 +292,9 @@ object TrainingPlan {
         val metrics: PlanMetrics.Metrics? = null,
         /** [Enrollment.id] of the enrolment it belongs to; empty from before ids. */
         val enrollmentId: String = "",
+        /** The zone the zone loop steered the run to, when it steered at one
+         *  zone only; null for a run at the plan's speeds. */
+        val guidedZone: Int? = null,
     )
 
     /** The run's share of what the day asked, by the day's own measure. Null when nothing can be said. */
@@ -358,7 +381,9 @@ object TrainingPlan {
             .put("segments", JSONArray(s.segments.map {
                 JSONObject().put("label", it.label).put("startSec", it.startSec).put("endSec", it.endSec)
                     .put("startM", it.startM).put("endM", it.endM).put("kph", it.kph)
+                    .put("mode", it.mode).put("validHrSec", it.validHrSec)
             }))
+            .put("guidedZone", opt(s.guidedZone))
             .put("avgHr", opt(s.avgHr))
             .put("repSecs", JSONArray(s.repSecs.map { opt(it) }))
             .put("tempoSec", opt(s.tempoSec)).put("effort", opt(s.effort)).put("notes", opt(s.notes))
@@ -391,7 +416,8 @@ object TrainingPlan {
             segments = if (sj == null) emptyList() else (0 until sj.length()).mapNotNull { k ->
                 sj.optJSONObject(k)?.let { g ->
                     Segment(g.optString("label"), g.optDouble("startSec"), g.optDouble("endSec"),
-                        g.optDouble("startM"), g.optDouble("endM"), g.optDouble("kph"))
+                        g.optDouble("startM"), g.optDouble("endM"), g.optDouble("kph"),
+                        g.optString("mode", "fixed"), g.optDouble("validHrSec", 0.0))
                 }
             },
             avgHr = i("avgHr"),
@@ -402,6 +428,7 @@ object TrainingPlan {
             notes = if (o.isNull("notes")) null else o.optString("notes", "").ifBlank { null },
             at = o.optLong("at", 0L),
             metrics = PlanMetrics.parse(o.optJSONObject("metrics")),
+            guidedZone = i("guidedZone")?.takeIf { it in 1..HrZones.TOP },
         )
         return s.takeIf { it.id.isNotEmpty() && it.planId.isNotEmpty() && it.week > 0 && it.weekday in 0..6 &&
             epochDay(it.date) != null && it.status in listOf("done", "partial", "moved") }

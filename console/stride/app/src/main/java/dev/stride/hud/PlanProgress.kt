@@ -34,6 +34,8 @@ object PlanProgress {
      * tests and races by time.
      */
     fun measureFor(key: String): String = when {
+        // Pace at a zone (HR targets): faster at the same heart rate is the gain.
+        PlanMetrics.guidedZone(key) != null -> "pace"
         key == "easy" || key == "walk" -> "eff"
         key.startsWith("benchmark:") -> "time"
         else -> "pace"
@@ -81,6 +83,8 @@ object PlanProgress {
 
     /** Easy first (the spec's headline trend), then reps, tempo, fast, walking, tests. */
     private fun order(key: String): Int = when {
+        // Pace at a zone first: the page draws it as its own section.
+        PlanMetrics.guidedZone(key) != null -> -1
         key == "easy" -> 0
         key.startsWith("interval:") -> 1
         key == "tempo" -> 2

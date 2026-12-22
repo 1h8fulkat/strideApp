@@ -1136,6 +1136,9 @@
     if ((m = /^interval:(\d+)m(@[0-9.]+%)?$/.exec(key))) return bare(+m[1]) + reps;
     if ((m = /^interval:(\d+)s(@[0-9.]+%)?$/.exec(key))) return S.mmss(+m[1]) + reps;
     if ((m = /^benchmark:(\d+)m$/.exec(key))) return bare(+m[1]) + ' tests and races';
+    // Pace at a zone (HR targets): runs steered by a zone the whole way.
+    if ((m = /^(easy|long|fast|walk):z(\d)$/.exec(key)))
+      return 'Pace at Zone ' + m[2] + ' · ' + { easy: 'easy runs', long: 'long runs', fast: 'fast runs', walk: 'walks' }[m[1]];
     return { easy: 'Easy and long runs', tempo: 'Tempo runs', fast: 'Fast runs', walk: 'Walks' }[key] || key;
   }
   var MEASURE = { eff: 'metres per heartbeat', pace: 'pace', time: 'time' };
@@ -1305,12 +1308,15 @@
         'from its first flat run on: hills and swapped workouts are left out.'));
     }
     prog.series.forEach(function (ser) {
-      var box = el('div', 'tpchart');
+      var z = /:z\d$/.test(ser.key);
+      var box = el('div', 'tpchart' + (z ? ' zone' : ''));
       box.appendChild(el('div', 't', S.esc(keyTitle(ser.key)) + ' <span>' + MEASURE[ser.measure] +
         ' · up is better</span>'));
       var cv = canvas(585, 170);
       box.appendChild(cv);
-      var cap = el('div', 'c', S.esc(pointLine(ser, ser.points[ser.points.length - 1])));
+      // One run steered the whole way is where the trend starts.
+      var cap = el('div', 'c', S.esc((z && ser.points.length === 1 ? 'Baseline set · ' : '') +
+        pointLine(ser, ser.points[ser.points.length - 1])));
       box.appendChild(cap);
       var pts = drawSeries(cv, ser, prog.benchmarks, span);
       cv._pts = pts;

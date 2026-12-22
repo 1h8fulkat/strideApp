@@ -316,4 +316,22 @@ class TrainingPlanTest {
         assertEquals(false, t.byDistance)
         assertEquals(1800.0, t.sec, 1e-9)                               // the easy opening is the warm-up
     }
+
+    @Test fun aSegmentKeepsHowItWasDrivenAndASessionItsZone() {
+        val seg = TrainingPlan.Segment("Easy", 300.0, 2100.0, 800.0, 5800.0, 7.8, "guided", 1750.0)
+        val s = TrainingPlan.Session(id = "g1", planId = "5k-beginner", planVersion = 1, planStart = "2026-12-07",
+            week = 1, weekday = 2, date = "2026-12-09", source = "treadmill", status = "done",
+            planned = TrainingPlan.Planned(5000.0, 0.0, true), actualM = 5000.0, actualSec = 1800.0,
+            segments = listOf(seg), guidedZone = 2)
+        val back = TrainingPlan.parseSession(JSONObject(TrainingPlan.json(s).toString()))!!
+        assertEquals(seg, back.segments.single())
+        assertEquals(2, back.guidedZone)
+        // From before: no mode is fixed, no zone is null.
+        val old = JSONObject(TrainingPlan.json(s).toString())
+        old.getJSONArray("segments").getJSONObject(0).remove("mode")
+        old.remove("guidedZone")
+        val legacy = TrainingPlan.parseSession(old)!!
+        assertEquals("fixed", legacy.segments.single().mode)
+        assertNull(legacy.guidedZone)
+    }
 }

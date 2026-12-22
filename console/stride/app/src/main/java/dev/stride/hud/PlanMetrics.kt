@@ -32,6 +32,15 @@ import org.json.JSONObject
  */
 object PlanMetrics {
 
+    /**
+     * A guided run counts on its zone's chart only with a pulse for this
+     * share of its work: pace at a heart rate is nothing without the rate.
+     */
+    const val GUIDED_HR_SHARE = 0.80
+
+    /** Seconds of another mode a segment can carry and still be one mode: frame rounding. */
+    const val MODE_SLACK_SEC = 1.0
+
     /** A segment is on its planned incline when its mean grade is within this of it. */
     const val FLAT_GRADE = 0.5
 
@@ -61,7 +70,47 @@ object PlanMetrics {
         val kph: Double?, val avgHr: Int?, val peakHr: Int?, val eff: Double?,
         val reps: List<Double> = emptyList(), val spread: Double? = null,
         val recovery: Double? = null, val flat: Boolean? = null,
+        /** On a guided key: the whole work was steered, with a pulse for
+         *  [GUIDED_HR_SHARE] of it, at the one zone its key names. Null on
+         *  any other key. */
+        val guided: Boolean? = null,
     )
+
+    /**
+     * The kind a day's runs steered at a zone are kept under (HR targets):
+     * its own kind, with long runs apart from easy ones (a long run's pace
+     * at a zone falls as it goes on). "" for a day the ZONE control is not
+     * offered on (PlanWorkout.steerable).
+     */
+    fun steerBase(e: PlanData.Entry): String = when {
+        !PlanWorkout.steerable(e) -> ""
+        e is PlanData.Entry.Steady && e.type == "long" -> "long"
+        else -> keyFor(e)
+    }
+
+    /**
+     * The key for a run steered at [zone]: easy:z2, long:z2, fast:z3,
+     * walk:z1. Kept apart from the fixed key, so pace at a heart rate never
+     * meets pace at a set speed. "" when [base] is.
+     */
+    fun guidedKey(base: String, zone: Int): String = if (base.isEmpty()) "" else "$base:z$zone"
+
+    /** The zone of a guided key, or null for any other. */
+    fun guidedZone(key: String): Int? = Regex(":z([1-5])$").find(key)?.groupValues?.get(1)?.toIntOrNull()
+
+    /**
+     * One mode for a segment from its seconds in each, or "mixed" when more
+     * than one has more than [MODE_SLACK_SEC]. "fixed" with no seconds.
+     */
+    fun modeOf(fixed: Double, guided: Double, manual: Double, lost: Double): String {
+        val by = listOf("fixed" to fixed, "guided" to guided, "manual" to manual, "lost" to lost)
+        val real = by.filter { it.second > MODE_SLACK_SEC }
+        return when (real.size) {
+            0 -> by.maxByOrNull { it.second }?.takeIf { it.second > 0 }?.first ?: "fixed"
+            1 -> real[0].first
+            else -> "mixed"
+        }
+    }
 
     /**
      * The comparison key for a plan day: the day's type, and for intervals
@@ -164,6 +213,15 @@ object PlanMetrics {
                 Metrics(key, type, "treadmill", sec, m,
                     kph(t.sumOf { it.endM - it.startM }, t.sumOf { it.endSec - it.startSec }), avg, peak, null, flat = flat)
             }
+            guidedZone(key) != null -> {
+                // Pace at a zone: the board's metres over the run's seconds,
+                // measured, never the prescribed speed. It counts only when
+                // the whole work was steered and the pulse was there for it.
+                val (avg, peak) = hr(over(segments))
+                val whole = segments.isNotEmpty() && segments.all { it.mode == "guided" } &&
+                    sec > 0 && segments.sumOf { it.validHrSec } >= GUIDED_HR_SHARE * sec
+                Metrics(key, type, "treadmill", sec, m, kph(m, sec), avg, peak, null, flat = flat, guided = whole)
+            }
             else -> {
                 val (avg, peak) = hr(over(segments))
                 val k = kph(m, sec)
@@ -195,6 +253,8 @@ object PlanMetrics {
     /** May [s] stand in a comparison at all? */
     fun comparable(s: TrainingPlan.Session, m: Metrics?): Boolean =
         m != null && m.key.isNotEmpty() && !s.swapped && m.flat != false &&
+            // Pace at a zone only from a run steered the whole way, pulse on.
+            (guidedZone(m.key) == null || m.guided == true) &&
             // A test or race is a time over a distance: only a whole one says anything.
             (!m.key.startsWith("benchmark:") || s.status == "done")
 
@@ -278,6 +338,7 @@ object PlanMetrics {
             .put("avgHr", opt(m.avgHr)).put("peakHr", opt(m.peakHr)).put("eff", opt(m.eff))
             .put("reps", JSONArray(m.reps)).put("spread", opt(m.spread))
             .put("recovery", opt(m.recovery)).put("flat", opt(m.flat))
+            .put("guided", opt(m.guided))
     }
 
     fun parse(o: JSONObject?): Metrics? {
@@ -291,6 +352,7 @@ object PlanMetrics {
             d("kph"), i("avgHr"), i("peakHr"), d("eff"),
             reps = if (r == null) emptyList() else (0 until r.length()).map { r.optDouble(it) },
             spread = d("spread"), recovery = d("recovery"),
-            flat = if (!o.has("flat") || o.isNull("flat")) null else o.optBoolean("flat"))
+            flat = if (!o.has("flat") || o.isNull("flat")) null else o.optBoolean("flat"),
+            guided = if (!o.has("guided") || o.isNull("guided")) null else o.optBoolean("guided"))
     }
 }

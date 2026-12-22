@@ -64,7 +64,9 @@ zone and a live heart-rate graph.
 the belt to keep your pulse in it. It learns how each person's heart answers
 a change of pace (walking and running separately), makes one move at a time
 and waits for your pulse to answer. On a route or guided walk it also changes
-pace with the grade as the deck tilts. It stops climbing and shows NO
+pace with the grade as the deck tilts. On easy, long, fast and walk
+training-plan days the ZONE control is offered during the run in the same
+way, and the plan's speeds stop while a zone is set. It stops climbing and shows NO
 RESPONSE if your pulse does not follow, respects a per-person **max auto
 speed**, and any press of SPEED takes the belt back. Off by default, never
 remembered between walks. [SAFETY.md](SAFETY.md) has the exact rules.

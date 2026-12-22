@@ -40,6 +40,17 @@ object PlanWorkout {
         else -> false
     }
 
+    /**
+     * Days the ZONE control is offered on, as on a custom run (owner, 21-22
+     * Dec 2026): easy, long, fast and walking days. Intervals, hills, tempo,
+     * tests and races keep the speeds the plan sets.
+     */
+    fun steerable(e: PlanData.Entry): Boolean = when (e) {
+        is PlanData.Entry.Steady -> e.type in listOf("easy", "long", "fast")
+        is PlanData.Entry.Walk -> true
+        else -> false
+    }
+
     // --- the tempo run -----------------------------------------------------------
 
     /**

@@ -344,6 +344,9 @@ data class Snapshot(
      * console's cool-down at the end, so END reads COOL DOWN again.
      */
     val planDay: Boolean = false,
+    /** A plan day that offers the ZONE control, as a custom run does (easy,
+     *  long, fast and walk days). */
+    val zoneable: Boolean = false,
     /** Pace the plan is suggesting, km/h. 0 when it has no opinion. */
     val suggestPace: Double = 0.0,
     /** False once a manual incline press has taken the deck back for this segment. */
@@ -504,6 +507,7 @@ data class Snapshot(
         append("\"rounds\":$rounds,")
         append("\"groupLeft\":${"%.0f".format(groupLeft)},")
         append("\"planDay\":$planDay,")
+        append("\"zoneable\":$zoneable,")
         append("\"inclineAuto\":$inclineAuto,")
         append("\"climbM\":${RunTotals.f1(climbM)},")
         // Minutes per mile or kilometre, per [units], for Home Assistant. The

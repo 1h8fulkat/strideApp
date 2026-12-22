@@ -647,11 +647,16 @@ class Bridge(private val a: MainActivity) {
             workout = Hiit.toJson(w),
             type = entryType(plan.weeks[week - 1].days[weekday].entry),
             key = PlanMetrics.keyFor(plan.weeks[week - 1].days[weekday].entry),
+            // The ZONE control, as on a custom run, on easy, long, fast and
+            // walk days run as the plan builds them or edited; not on the
+            // walker's own workout swapped in.
+            steerBase = if (swapped) "" else PlanMetrics.steerBase(plan.weeks[week - 1].days[weekday].entry),
         )
         val warm = maxOf(a.cfg.warmupMs(), if (swapped) 0L else built.warmupSec * 1000L)
         Log.i(TAG, "plan: ${run.personId} runs ${plan.id} week $week day ${weekday + 1}" +
             (if (swapped) ", swapped for their own workout" else if (edited) ", edited" else "") +
-            (if (run.teaches) "" else "; will not teach the HR model"))
+            (if (run.teaches) "" else "; will not teach the HR model") +
+            (if (run.steerable) "; ZONE offered" else ""))
         return out.put("ok", startHiit(w, warm, run)).toString()
     }
 
@@ -1033,9 +1038,13 @@ class Bridge(private val a: MainActivity) {
      * the easing once.
      */
     @JavascriptInterface fun resume() {
-        // A ramped phase resumes at the ramp's current point, not its start.
+        // A ramped phase resumes at the ramp's current point, not its start;
+        // with a zone chosen on a plan day, where the belt was at the pause.
         val r = SessionRules.onResume(a.dmk, a.session, a.pausedInWarmup,
-            a.hiitSteps.getOrNull(a.stepIndex)?.let { a.quantise(it.kphAt(a.planElapsed), MainActivity.KPH_STEP) },
+            a.hiitSteps.getOrNull(a.stepIndex)?.let {
+                SessionRules.resumePhaseKph(a.zoneTarget, a.pausedKph,
+                    a.quantise(it.kphAt(a.planElapsed), MainActivity.KPH_STEP))
+            },
             a.pausedKph, a.cfg.warmupKph()) ?: return
         // A cool-down is now a phase you can change your mind out of, not
         // just a countdown to the summary — COOL DOWN is the button that
@@ -1278,7 +1287,11 @@ class Bridge(private val a: MainActivity) {
      * the control in that state; this is the second lock on the same door.
      */
     @JavascriptInterface fun setZoneTarget(zone: Int) {
-        if (a.hiitSteps.isNotEmpty()) {
+        // HIIT sets its own speeds, and so do a plan's intervals, hills,
+        // tempo, tests and races. Easy, long, fast and walk days offer ZONE
+        // as a custom run does (owner, 22 Dec 2026): picked during the run,
+        // any zone, and the plan's speeds stop until it is switched off.
+        if (a.hiitSteps.isNotEmpty() && a.planRun?.steerable != true) {
             Log.i(TAG, "zone: refused — a HIIT workout sets its own speeds")
             return
         }

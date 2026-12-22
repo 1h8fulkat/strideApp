@@ -841,6 +841,38 @@ class MainActivity : Activity() {
      */
     private data class PlanEdge(val idx: Int, val sec: Double, val m: Double)
     private val planEdges = java.util.Collections.synchronizedList(mutableListOf<PlanEdge>())
+    /**
+     * Moving seconds of each phase by how its speed was driven, and with a
+     * pulse: [fixed, guided, manual, -, validHr], by phase index (HR targets).
+     * Fixed is the plan's speed, guided the zone loop's, manual a zone
+     * chosen and then the belt taken by hand. Poll thread, plus the clear.
+     */
+    private val planModeSec = java.util.concurrent.ConcurrentHashMap<Int, DoubleArray>()
+    private var planModeAt = Double.NaN
+    /** The zones the loop steered this run at; one, for its seconds to count as pace at that zone. */
+    private val planZonesSteered = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+
+    /** The zone loop is steering a plan day this frame. */
+    private fun planSteering(): Boolean =
+        planRun != null && zoneAuto && zoneTarget in 1..HrZones.TOP && session == Session.ACTIVE && !dmk
+
+    /** One frame of [planModeSec]: ACTIVE frames of a phase that has begun. */
+    private fun planModeTick(pulse: Int) {
+        val now = elapsedSec()
+        val dt = if (planModeAt.isNaN()) 0.0 else (now - planModeAt).coerceIn(0.0, 2.0)
+        planModeAt = now
+        if (planRun == null || session != Session.ACTIVE || stepIndex < 0 || dt <= 0.0) return
+        val slot = when {
+            zoneTarget !in 1..HrZones.TOP -> 0
+            planSteering() -> 1
+            else -> 2
+        }
+        if (slot == 1) planZonesSteered.add(zoneTarget)
+        val a = planModeSec.getOrPut(stepIndex) { DoubleArray(5) }
+        a[slot] += dt
+        if (pulse > 0) a[4] += dt
+    }
+
     /** When the work ended: the cool-down's start, or the summary's. NaN until then. */
     @Volatile private var planWorkEndSec = Double.NaN
     @Volatile private var planWorkEndM = Double.NaN
@@ -889,8 +921,17 @@ class MainActivity : Activity() {
         val segs = edges.mapIndexed { i, e ->
             val next = edges.getOrNull(i + 1)
             val st = steps.getOrNull(e.idx)
-            TrainingPlan.Segment(st?.label ?: "", e.sec, next?.sec ?: endSec, e.m, next?.m ?: endM, st?.kph ?: 0.0)
+            val t = planModeSec[e.idx] ?: DoubleArray(5)
+            TrainingPlan.Segment(st?.label ?: "", e.sec, next?.sec ?: endSec, e.m, next?.m ?: endM, st?.kph ?: 0.0,
+                mode = PlanMetrics.modeOf(t[0], t[1], t[2], 0.0), validHrSec = t[4])
         }
+        // Steered at all: logged as pace at a zone, apart from the plan's
+        // fixed-speed runs, whether or not it steered the whole way (only a
+        // whole run steered at one zone counts on its chart). Two zones in
+        // one run have no one key; it is logged at the first, and does not count.
+        val zones = synchronized(planZonesSteered) { planZonesSteered.sorted() }
+        val key = if (zones.isNotEmpty() && r.steerable) PlanMetrics.guidedKey(r.steerBase, zones.first()) else r.key
+        val segsLogged = if (zones.size > 1) segs.map { it.copy(mode = "mixed") } else segs
         val actualM = (endM - hiitBaseM).coerceAtLeast(0.0)
         val actualSec = (endSec - hiitBaseSec).coerceAtLeast(0.0)
         val today = planToday()
@@ -905,9 +946,10 @@ class MainActivity : Activity() {
             week = r.week, weekday = r.weekday, date = TrainingPlan.iso(today),
             source = "treadmill", status = status, planned = r.planned,
             actualM = actualM, actualSec = actualSec, edited = r.edited, swapped = r.swapped,
-            walkRecordId = walkId.ifEmpty { null }, workout = r.workout, segments = segs,
+            walkRecordId = walkId.ifEmpty { null }, workout = r.workout, segments = segsLogged,
             avgHr = avgPulse.takeIf { it > 0 }, at = System.currentTimeMillis(),
-            metrics = if (r.key.isEmpty()) null else PlanMetrics.ofTreadmill(r.key, r.type, segs, trace),
+            metrics = if (key.isEmpty()) null else PlanMetrics.ofTreadmill(key, r.type, segsLogged, trace),
+            guidedZone = zones.singleOrNull(),
         )
         try {
             planStore.addSession(r.personId, s)
@@ -925,7 +967,16 @@ class MainActivity : Activity() {
      * May this run teach the heart-rate model? Not HIIT (owner, 6 Dec 2026);
      * a plan day only when it is steady running or walking (owner, D-3).
      */
-    internal fun hrTeaches(): Boolean = hiitSteps.isEmpty() || planRun?.teaches == true
+    internal fun hrTeaches(): Boolean =
+        hiitSteps.isEmpty() || planRun?.teaches == true || planZonesSteered.isNotEmpty()
+
+    /**
+     * May this frame teach it? As [hrTeaches], except that on a plan day
+     * that would not teach, only the seconds the zone loop steers do (owner,
+     * 21 Dec 2026: if HR is steering the pace, the model learns from it).
+     */
+    private fun hrTeachesNow(): Boolean =
+        hiitSteps.isEmpty() || planRun?.teaches == true || planSteering()
 
     /** The timetable the rest of the console reads, from HIIT's steps. */
     internal fun hiitPlanSteps(steps: List<Hiit.Step>): List<Plan.Step> =
@@ -1749,6 +1800,9 @@ class MainActivity : Activity() {
         lastPlanCompare = null
         coach.plan = null
         planEdges.clear()
+        planModeSec.clear()
+        planModeAt = Double.NaN
+        planZonesSteered.clear()
         planWorkEndSec = Double.NaN
         planWorkEndM = Double.NaN
         stepIndex = -1
@@ -1988,6 +2042,18 @@ class MainActivity : Activity() {
         }
         val step = steps[stepIndex]
         val now = SystemClock.elapsedRealtime()
+        // A zone chosen on a plan day: the loop, or the hand that took the
+        // belt from it, has the speed. The phase writes nothing, at its start
+        // or along a ramp, until the zone is switched off.
+        if (!SessionRules.phaseSpeedApplies(zoneTarget)) {
+            if (hiitSpeedDue) {
+                hiitSpeedDue = false
+                Log.i(TAG, "plan: phase ${stepIndex + 1} leaves the belt at ${"%.1f".format(targetKph)} km/h " +
+                    "to zone $zoneTarget" + if (zoneAuto) "" else " (taken by hand)")
+            }
+            driveIncline(step.gradeAt(elapsed))
+            return
+        }
         if (hiitSpeedDue && pendingWrite == null && !dmk) {
             hiitSpeedDue = false
             // At the ramp's current point, which at a phase edge is its start.
@@ -2084,7 +2150,7 @@ class MainActivity : Activity() {
         // a pause is not one either.
         val gain = walkerZoneGain
         val hill = zoneTarget in 1..HrZones.TOP && zoneAuto && session == Session.ACTIVE && !dmk &&
-            planSteps.isNotEmpty() && inclineAuto
+            planSteps.isNotEmpty() && inclineAuto && planRun == null
         if (hill && !zoneHillPacing) {
             zoneFlatKph = HillPace.flat(targetKph, outdoorGrade(targetGrade), gain.kRun, gain.kgsRun)
             Log.i(TAG, "zone: pacing with the grade — flat ${"%.1f".format(zoneFlatKph)} km/h " +
@@ -2244,7 +2310,7 @@ class MainActivity : Activity() {
         // was merged. The step from running to a slow walk is not the linear
         // answer the model describes, any more than the start-up is.
         val moving = Session.isMoving(session) && session != Session.COOLDOWN &&
-            !dmk && kph > 0.0 && hrTeaches()
+            !dmk && kph > 0.0 && hrTeachesNow()
         // Changes of speed are judged on the loop's flat speed while the belt
         // is paced to the grade, so a hill stays a lesson about hills — see
         // HrModel.sample.
@@ -3505,6 +3571,7 @@ class MainActivity : Activity() {
         // A casual run's target. WARMUP too, for the clock — see targetTick.
         if (session == Session.ACTIVE || session == Session.WARMUP) targetTick()
         stepWarnTick()
+        planModeTick(pulse)
 
         // After the plan, so that on a guided walk the deck has already been
         // asked for this frame and driveZone sees the pendingWrite it must not
@@ -3634,6 +3701,7 @@ class MainActivity : Activity() {
             groupLeft = if (hiitNow != null && hiitNow.rounds > 0)
                 (Hiit.groupEndSec(hiitSteps, stepIndex) - planElapsed).coerceAtLeast(0.0) else 0.0,
             planDay = planRun != null,
+            zoneable = planRun?.steerable == true,
         )
     }
 

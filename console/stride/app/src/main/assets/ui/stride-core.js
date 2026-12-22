@@ -2284,7 +2284,16 @@ function stub() {
   };
   s.planProgress = function (withOutdoor) {
     if (!stubPlanFile()) return JSON.stringify({ ok: false, error: 'no plan' });
-    return JSON.stringify({ ok: true, weeks: stubWeeks(), series: stubSeries(!!withOutdoor),
+    /* ?zoneruns=N: N easy runs steered at zone 2 the whole way (PlanProgress
+       puts pace at a zone first). */
+    var zr = /(^|[?&])zoneruns=(\d)/.exec(global.location.search), ser = stubSeries(!!withOutdoor);
+    if (zr && +zr[2] > 0) {
+      var start = dayOf(stubPlans[stubWalker].enrollment.startDate), pts = [];
+      for (var k = 0; k < +zr[2]; k++)
+        pts.push({ date: isoOf(start + 2 + k * 7), week: k + 1, v: 9.4 + k * 0.15, outdoor: false, partial: false, edited: false });
+      ser = [{ key: 'easy:z2', type: 'easy', measure: 'pace', points: pts }].concat(ser);
+    }
+    return JSON.stringify({ ok: true, weeks: stubWeeks(), series: ser,
                             benchmarks: stubBench(), finished: stubFinished });
   };
   s.planReport = function () {

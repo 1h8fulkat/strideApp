@@ -130,6 +130,24 @@ object SessionRules {
         val kph: Double,
     )
 
+    /**
+     * Whether a plan phase's own speed is written (HR targets, 22 Dec 2026).
+     * Not once a zone is chosen on a steerable plan day: from then the zone
+     * loop has the belt, or the hand that took it from the loop, exactly as
+     * on a custom run. The plan's speeds come back at the next phase after
+     * the zone is switched off. One writer at a time, never two.
+     */
+    fun phaseSpeedApplies(zoneTarget: Int): Boolean = zoneTarget !in 1..HrZones.TOP
+
+    /**
+     * The speed RESUME goes back to on a plan or HIIT phase: the phase's
+     * own, or with a zone chosen, where the belt was when it paused (the
+     * loop's speed, not the plan's). A key pull forgets that ([pausedKph] 0),
+     * and the phase's speed is the place to start from again.
+     */
+    fun resumePhaseKph(zoneTarget: Int, pausedKph: Double, phaseKph: Double): Double =
+        if (!phaseSpeedApplies(zoneTarget) && pausedKph > 0.0) pausedKph else phaseKph
+
     /** Null when RESUME does nothing: the key is out, or there is nothing to
      *  resume from. */
     fun onResume(

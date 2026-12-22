@@ -1631,6 +1631,20 @@ JSDOM.fromFile(path, {
     });
     check('no zone control and no cool-down on HIIT', () =>
       $('btnZone').style.display === 'none' && $('btnStop').textContent === 'END' ? 'ZONE hidden, END' : '!');
+    /* HR targets (owner, 22 Dec 2026): an easy, long, fast or walk plan day
+       offers the ZONE control as a custom run does; other plan days don't. */
+    w.render(Object.assign({}, hf, { planDay: true, zoneable: true }));
+    check('an easy plan day offers ZONE', () =>
+      $('btnZone').style.display !== 'none' ? 'ZONE shown' : '!hidden');
+    w.render(Object.assign({}, hf, { planDay: true, zoneable: false }));
+    check('an interval plan day does not', () =>
+      $('btnZone').style.display === 'none' ? 'ZONE hidden' : '!shown');
+    w.render(Object.assign({}, hf, { planDay: true, zoneable: true, zoneTarget: 2, zoneAuto: true,
+      hiitPlanKph: 8.047, targetSpeed: 5.5 * MPH }));
+    check('with a zone chosen, the hero says the zone and no override', () =>
+      $('hhNow').textContent === 'Zone 2 · 0.0%' && $('hhPlan').textContent === ''
+        ? $('hhNow').textContent : '!' + $('hhNow').textContent + ' | ' + $('hhPlan').textContent);
+    w.render(hf);
     // A distance phase (training plans D-4) counts metres down, in the units.
     w.plan({ name: 'Beginner', hiit: true, steps: [
       { start: 0, end: 300, incline: 0, label: 'Warm-up', kph: 5.23 },
@@ -1944,6 +1958,10 @@ JSDOM.fromFile(path, {
                $('pcTitle').textContent === 'Vs last easy run' && $('pcWhen').textContent === '7 days ago · outdoors'
           ? $('psVsT').textContent + ': ' + $('psVsC').textContent.replace(/\s+/g, ' ')
           : '!' + w.eval('sumLive.avail').join() + ' ' + box($('sumPanSplits')) + ' ' + $('psVsC').textContent;
+      });
+      check('a run steered at a zone is titled by it', () => {
+        const t = w.eval("cmpTitle({ key: 'long:z2', type: 'long' })");
+        return t === 'Vs last long run at Zone 2' ? t : '!' + t;
       });
       check('the splits make room for the line: one row fewer', () =>
         $('psTable').querySelectorAll('tr').length <= 5 ? $('psTable').querySelectorAll('tr').length - 1 + ' rows'
@@ -2533,7 +2551,7 @@ JSDOM.fromFile(path, {
       enrollment: { planId: '5k-beginner', planVersion: 1, startDate: '2026-12-14', raceDate: null, status: 'active' },
       plan: JSON.parse(fs.readFileSync(UI + '../plans/index.json', 'utf8'))[0], day: { week: 2, weekday: 1 } };
     const asked = [];
-    let finished = false, proposal = { from: { id: 's9', date: '2026-12-20', week: 1, type: 'test', plannedM: 5000,
+    let finished = false, zoneRuns = 0, proposal = { from: { id: 's9', date: '2026-12-20', week: 1, type: 'test', plannedM: 5000,
       m: 5000, sec: 1752, outdoor: false, avgHr: 168 }, current: pace, proposed: faster };
     const pt = (date, week, v, extra) => Object.assign({ date: date, week: week, v: v, outdoor: false, partial: false, edited: false }, extra || {});
     const plan = {
@@ -2545,9 +2563,9 @@ JSDOM.fromFile(path, {
         return JSON.stringify({ ok: true, finished: finished,
           weeks: file.weeks.map((x, i) => i === 0 ? { week: 1, share: 0.75, done: 3, asked: 4, ahead: false }
             : i === 1 ? { week: 2, share: 0, done: 0, asked: 1, ahead: false } : { week: i + 1, share: null, done: 0, asked: 0, ahead: true }),
-          series: [{ key: 'easy', type: 'easy', measure: 'eff', points: [pt('2026-12-15', 1, 1.02), pt('2026-12-17', 1, 1.05, { partial: true })]
+          series: (zoneRuns ? [{ key: 'long:z2', type: 'long', measure: 'pace', points: [pt('2026-12-20', 1, 9.4)] }] : []).concat([{ key: 'easy', type: 'easy', measure: 'eff', points: [pt('2026-12-15', 1, 1.02), pt('2026-12-17', 1, 1.05, { partial: true })]
                      .concat(out ? [pt('2026-12-19', 1, 1.07, { outdoor: true })] : []) },
-                   { key: 'benchmark:5000m', type: 'test', measure: 'time', points: [pt('2026-12-20', 1, 1752)] }],
+                   { key: 'benchmark:5000m', type: 'test', measure: 'time', points: [pt('2026-12-20', 1, 1752)] }]),
           benchmarks: [{ id: 's9', date: '2026-12-20', week: 1, type: 'test', plannedM: 5000, m: 5000, sec: 1752, outdoor: false, avgHr: 168 }] }); },
       planProposal: () => JSON.stringify(proposal),
       planProposalAnswer: json => { asked.push('answer ' + json); const o = JSON.parse(json);
@@ -2618,6 +2636,16 @@ JSDOM.fromFile(path, {
              $('tpBody').querySelector('.tpout').textContent === 'OUTDOOR RUNS: SHOWN'
         ? 'three easy runs, one outdoors' : '!' + asked.join(';');
     });
+    click($('tpBack'));
+    zoneRuns = 1;
+    click(btn('PROGRESS ›'));
+    check('plans: pace at a zone first, ringed, its first run a baseline', () => {
+      const c = $('tpBody').querySelector('.tpchart');
+      const t = c.querySelector('.t').firstChild.textContent, cap = c.querySelector('.c').textContent;
+      return c.classList.contains('zone') && t === 'Pace at Zone 2 · long runs ' && /^Baseline set · /.test(cap)
+        ? t + '| ' + cap : '!' + t + '|' + cap;
+    });
+    zoneRuns = 0;
     click($('tpBack'));
     finished = true;
     click($('tpBack')); click($('btnPlan'));

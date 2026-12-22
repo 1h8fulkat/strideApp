@@ -157,4 +157,80 @@ class PlanMetricsTest {
         assertEquals(m, back.metrics)
         assertNull(TrainingPlan.parseSession(JSONObject(TrainingPlan.json(s.copy(metrics = null)).toString()))!!.metrics)
     }
+
+    // --- pace at a zone (HR targets, step 6) ------------------------------------------
+
+    /** A 30-minute guided easy run: 5000 m, one segment, the mode and pulse given. */
+    private fun guidedRun(mode: String = "guided", validHrSec: Double = 1800.0,
+                          more: List<TrainingPlan.Segment> = emptyList()) =
+        listOf(TrainingPlan.Segment("Easy", 300.0, 2100.0, 800.0, 5800.0, 7.8, mode, validHrSec)) + more
+
+    @Test fun guidedKeysAreTheirOwnWithLongApartFromEasy() {
+        fun k(e: PlanData.Entry, z: Int) = pm.guidedKey(pm.steerBase(e), z)
+        assertEquals("easy:z2", k(PlanData.Entry.Steady("easy", 5000.0, null), 2))
+        assertEquals("long:z2", k(PlanData.Entry.Steady("long", 12000.0, null), 2))
+        assertEquals("fast:z4", k(PlanData.Entry.Steady("fast", 3000.0, null), 4))
+        assertEquals("walk:z1", k(PlanData.Entry.Walk(1800), 1))
+        // No ZONE control, so no steered key: rest, intervals, tempo, tests.
+        assertEquals("", k(PlanData.Entry.Off("rest"), 2))
+        assertEquals("", k(PlanData.Entry.Interval(8, PlanData.Amount(400.0, null), PlanData.Amount(400.0, null)), 2))
+        assertEquals("", k(PlanData.Entry.Benchmark("race", 5000.0), 2))
+        assertEquals(2, pm.guidedZone("long:z2"))
+        assertNull(pm.guidedZone("easy"))
+        assertNull(pm.guidedZone("interval:400m"))
+    }
+
+    @Test fun aSegmentIsOneModeOrMixed() {
+        assertEquals("fixed", pm.modeOf(0.0, 0.0, 0.0, 0.0))
+        assertEquals("guided", pm.modeOf(0.0, 1790.0, 0.0, 0.0))
+        assertEquals("guided", pm.modeOf(0.4, 1790.0, 0.0, 0.0))    // a frame either side is rounding
+        assertEquals("mixed", pm.modeOf(0.0, 1500.0, 290.0, 0.0))  // a hand part-way
+        assertEquals("mixed", pm.modeOf(0.0, 1700.0, 0.0, 90.0))   // a strap off part-way
+        assertEquals("lost", pm.modeOf(0.0, 0.0, 0.0, 30.0))
+    }
+
+    @Test fun aWholeGuidedRunWithItsPulseQualifiesOnMeasuredPace() {
+        val m = pm.ofTreadmill("easy:z2", "easy", guidedRun(), trace(2200, { 140 }))
+        assertEquals(true, m.guided)
+        // The board's metres over the run's seconds, not the 7.8 fallback.
+        assertEquals(5000.0 / 1800.0 * 3.6, m.kph!!, 1e-9)
+        assertEquals(140, m.avgHr)
+        assertTrue(pm.comparable(sess(m), m))
+    }
+
+    @Test fun aManualOrLostPortionMeansNoPoint() {
+        for (mode in listOf("mixed", "manual", "lost", "fixed")) {
+            val m = pm.ofTreadmill("easy:z2", "easy", guidedRun(mode), trace(2200, { 140 }))
+            assertEquals(mode, false, m.guided)
+            assertFalse(mode, pm.comparable(sess(m), m))
+        }
+        // Two segments, one of them not steered: the whole work must be.
+        val two = guidedRun(more = listOf(TrainingPlan.Segment("Easy", 2100.0, 2400.0, 5800.0, 6600.0, 7.8, "manual", 300.0)))
+        assertEquals(false, pm.ofTreadmill("easy:z2", "easy", two, trace(2500, { 140 })).guided)
+    }
+
+    @Test fun aSparsePulseMeansNoPoint() {
+        val thin = pm.ofTreadmill("easy:z2", "easy", guidedRun(validHrSec = 0.79 * 1800), trace(2200, { 140 }))
+        assertEquals(false, thin.guided)
+        val enough = pm.ofTreadmill("easy:z2", "easy", guidedRun(validHrSec = 0.80 * 1800), trace(2200, { 140 }))
+        assertEquals(true, enough.guided)
+    }
+
+    @Test fun aHillyGuidedRunIsLeftOutLikeAnyOther() {
+        val m = pm.ofTreadmill("easy:z2", "easy", guidedRun(), trace(2200, { 140 }, { 3.0 }))
+        assertEquals(false, m.flat)
+        assertFalse(pm.comparable(sess(m), m))
+    }
+
+    @Test fun guidedFiguresSurviveTheirJson() {
+        val m = pm.ofTreadmill("easy:z2", "easy", guidedRun(), trace(2200, { 140 }))
+        assertEquals(m, pm.parse(JSONObject(pm.json(m).toString())))
+        val old = pm.ofTreadmill("easy", "easy", guidedRun("fixed"), trace(2200, { 140 }))
+        assertNull(pm.parse(JSONObject(pm.json(old).toString()))!!.guided)
+    }
+
+    private fun sess(m: PlanMetrics.Metrics) = TrainingPlan.Session(
+        id = "g", planId = "p", planVersion = 1, planStart = "2026-12-07", week = 1, weekday = 2, date = "2026-12-09",
+        source = "treadmill", status = "done", planned = TrainingPlan.Planned(5000.0, 0.0, true),
+        actualM = 5000.0, actualSec = 1800.0, metrics = m)
 }

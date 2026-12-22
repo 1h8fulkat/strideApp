@@ -136,6 +136,15 @@ ours. Thank you, Scott.
   PROGRESS** beside DONE opens the plan's progress.
 - **Progress** shows the weeks done and a graph for each kind of run, with
   tests and races marked. Outdoor runs can be shown or hidden.
+- **ZONE on easy, long, fast and walk days.** These days start at your plan
+  paces, as every plan day does, and the HUD's ZONE control works on them
+  as it does on a custom run: pick any zone during the run and the console
+  steers the belt by your heart rate from then on, with SPEED and RESUME as
+  usual. Switch it off and the plan's speed comes back at the next phase.
+  The heart model learns from the steered part. A run steered at one zone
+  from start to end, on the flat, with a strap pulse most of the way, gets
+  its own **Pace at Zone** graph on Progress and its own "vs last" line.
+  Intervals, hills, tempo runs, tests and races have no ZONE control.
 - **New paces after a test.** After a full test or race the plan offers new
   paces. Nothing changes unless you take them.
 - **The end-of-plan report** sums up the plan when its last week is over.

@@ -1310,6 +1310,8 @@ canvas.tpweeks{display:block}
          background:rgba(var(--panel-rgb),.35);padding:12px 0 0;box-sizing:border-box;overflow:hidden}
 .tpchart:nth-child(2n){margin-right:0}
 .tpchart .t{padding:0 20px;height:28px;font-size:18px;color:var(--ink)}
+/* Pace at a zone (HR targets): runs steered by a zone the whole way, ringed in the accent. */
+.tpchart.zone{border-color:rgba(var(--accent-rgb),.55)}
 .tpchart .t span{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint);margin-left:10px}
 .tpchart canvas{display:block;margin-left:-2px}
 .tpchart .c{padding:4px 20px 0;font-size:15px;color:var(--ink-dim);white-space:nowrap}
@@ -4725,9 +4727,13 @@ function renderZoneAuto(s, zoned){
      a control that cannot do anything is better absent than present and
      inert, and Bridge.setZoneTarget refuses the call as well — see there for
      why the page is not the only lock on this door. */
-  // A HIIT workout sets its own speeds; Kotlin refuses a zone as well.
-  $('btnZone').style.display = (zoned && !s.hiit) ? '' : 'none';
-  if (!zoned || s.hiit) { closeZone(); }
+  /* A HIIT workout sets its own speeds; Kotlin refuses a zone as well. Easy,
+     long, fast and walk plan days are the exception (s.zoneable): they run
+     the plan's speeds, and the ZONE control works on them as on a custom run
+     (owner, 22 Dec 2026). */
+  const zoneOk = zoned && (!s.hiit || !!s.zoneable);
+  $('btnZone').style.display = zoneOk ? '' : 'none';
+  if (!zoneOk) { closeZone(); }
 
   badge.classList.toggle('on', note.on);
   badge.classList.toggle('manual', note.on && !note.auto);
@@ -5134,6 +5140,10 @@ tap($('hhSkip'), () => { if (hiitMoving) Stride.hiitNext(); });
    next phase, which takes the belt and the deck back. Differences are
    taken in the console's unit, so 0.1 means a tenth of what is shown. */
 function hiitOverride(s, imperial){
+  /* A zone chosen on a plan day has the belt: the plan's speed no longer
+     applies, so a belt away from it is not an override. The zone badge says
+     who steers. */
+  if ((s.zoneTarget || 0) > 0) return '';
   const conv = k => imperial ? k / MPH : k;
   const out = [];
   const pk = s.hiitPlanKph || 0, tk = s.targetSpeed || 0;
@@ -5167,7 +5177,8 @@ function renderHiit(s, imperial){
   /* A ramp reads start → end: where the belt is going, not only where it is. */
   const ek = s.phaseEndKph || 0, g0 = s.phaseGrade || 0, g1 = s.phaseEndGrade || 0;
   const rampK = ek > 0 && Math.abs(ek - (s.phaseKph || 0)) > 0.01, rampG = Math.abs(g1 - g0) > 0.01;
-  $('hhNow').textContent =
+  $('hhNow').textContent = (s.zoneTarget || 0) > 0
+    ? `Zone ${s.zoneTarget} · ${(st ? st.incline : 0).toFixed(1)}%` :
     (rampK ? `${displaySpeed(s.phaseKph || 0, imperial)} → ${displaySpeed(ek, imperial)} ${unit}`
            : `${displaySpeed(s.phaseKph || 0, imperial)} ${unit}`) + ' · ' +
     (rampG ? `${g0.toFixed(1)} → ${g1.toFixed(1)}%` : `${(st ? st.incline : 0).toFixed(1)}%`);
@@ -5525,6 +5536,9 @@ function cmpTitle(c){
   if ((m = /^interval:(\d+)m(@[0-9.]+%)?$/.exec(k))) return 'Vs last ' + STRIDE.formatDistance(+m[1], u).replace(/ \(.*\)$/, '') + reps;
   if ((m = /^interval:(\d+)s(@[0-9.]+%)?$/.exec(k))) return 'Vs last ' + mmss(+m[1]) + reps;
   if ((m = /^benchmark:(\d+)m$/.exec(k))) return 'Vs last ' + STRIDE.formatDistance(+m[1], u) + ' ' + (c.type === 'race' ? 'race' : 'test');
+  // A run steered by heart rate meets only runs steered to the same zone.
+  if ((m = /^(easy|long|fast|walk):z(\d)$/.exec(k)))
+    return 'Vs last ' + { easy: 'easy run', long: 'long run', fast: 'fast run', walk: 'walk' }[m[1]] + ' at Zone ' + m[2];
   return 'Vs last ' + ({ easy: 'easy run', tempo: 'tempo run', fast: 'fast run', walk: 'walk' }[k] || 'run');
 }
 function cmpWhen(t){
