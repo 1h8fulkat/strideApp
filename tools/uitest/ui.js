@@ -2505,6 +2505,19 @@ JSDOM.fromFile(path, {
       on() && rows().length === 3 && /Today · week 2/.test(rows()[0].textContent) && /Thu 24 Dec · week 2/.test(rows()[1].textContent) &&
       /Sat 19 Dec · missed · week 1/.test(rows()[2].textContent) && rows()[2].classList.contains('missed')
         ? rows().map(r => r.querySelector('.f').textContent).join(' / ') : '!' + $('tpBody').textContent);
+    /* A bounce on the console's panel (owner, 22 Dec 2026): a second
+       touchstart straight after CHOOSE ANOTHER RUN must not pick the run now
+       under the finger. A click (mouse, or these tests) is not held off. */
+    {
+      const touch = el => el.dispatchEvent(new w.Event('touchstart', { bubbles: true, cancelable: true }));
+      click($('tpBack'));
+      w.render({ mode: 'welcome' }); w.pickWalker('Sam');
+      touch($('tpTodayAlt'));
+      touch(rows()[0]);
+      check('plans: a bounced second touch does not pick a run', () =>
+        rows().length === 3 && !/Counts as|Today's run/.test($('tpSteps').textContent) && $('tpNext').style.display === 'none'
+          ? 'still choosing' : '!' + $('tpSteps').textContent + ' ' + $('tpNext').style.display);
+    }
     click(rows()[1]);
     check('plans: picking a later run says whose run it is and that the calendar stays', () =>
       /Counts as Thursday's intervals \(week 2\)\. Your calendar won't change\./.test($('tpBody').textContent) &&
@@ -2533,8 +2546,19 @@ JSDOM.fromFile(path, {
     upn = { ok: true, state: 'restToday', today: '2026-12-22', due: [], next: slot(2, 3) };
     w.pickWalker('Sam');
     check('plans: a rest day says so, and when the next run is, never as today', () =>
-      card() === 'REST DAY | Next: Intervals · 8 × 400 m (0.25 mi), 400 m (0.25 mi) recovery | Thu 24 Dec 2026 · week 2' &&
-      !shown('tpTodayRun') && shown('tpTodayAlt') && !shown('tpTodayLog') ? card() : '!' + card());
+      card() === 'REST DAY | Next: Intervals · 8 × 400 m (0.25 mi), 400 m (0.25 mi) recovery | Thu 24 Dec 2026 · week 2 · run it early' &&
+      shown('tpTodayRun') && shown('tpTodayAlt') && shown('tpTodayLog') ? card() : '!' + card());
+    /* Owner, 22 Dec 2026: START RUN on a rest day runs the next run early,
+       for its own day, as Choose another run does. */
+    {
+      const n = sent.length;
+      click($('tpTodayRun'));
+      const o = sent[sent.length - 1];
+      check('plans: and START RUN runs it early, for its own day', () =>
+        sent.length === n + 1 && o.week === 2 && o.weekday === 3 && !o.swapped ? JSON.stringify(o) : '!' + JSON.stringify(sent.slice(n)));
+      w.render({ mode: 'welcome' });
+      w.pickWalker('Sam');
+    }
     upn = { ok: true, state: 'doneToday', today: '2026-12-22', due: [], next: slot(2, 3) };
     w.pickWalker('Sam');
     check('plans: today\'s run done says so', () => /^TODAY'S RUN DONE \| Next:/.test(card()) ? $('tpTodayK').textContent : '!' + card());

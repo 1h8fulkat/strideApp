@@ -1408,6 +1408,9 @@ html.light button.tplog{box-shadow:none}
         -webkit-overflow-scrolling:touch}
 .tpswap .tpplan{width:470px;height:110px;margin:0 10px 14px}
 .tpswap .tpplan .n{font-size:26px}
+/* One line each, cut with an ellipsis like Up Next (owner, 22 Dec 2026): an
+   interval day's title ran out past the button's edge. */
+.tpswap .tpplan .n,.tpswap .tpplan .f{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tpchoose{-webkit-align-content:flex-start;align-content:flex-start}
 .tpswap .tpplan.missed .f{color:var(--alert)}
 .tptile{flex:none;width:156px;height:96px;margin:0 6px;max-width:none;border-radius:20px;

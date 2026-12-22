@@ -96,6 +96,9 @@ ours. Thank you, Scott.
   ANOTHER RUN. The four ways to run sit below it, each with a line on what
   it is and a count (routes, hill profiles, workouts). **Log outdoor run**,
   PLAN and HISTORY are along the bottom; PLAN and HISTORY have icons.
+- **On a rest day, or with today's run done**, Up Next still offers START
+  RUN and Log outdoor run, for the next run: run early, it counts for its
+  own day, as it does from Choose another run.
 - **Casual is now Free run**, on the picker and in History.
 - **Plan runs have their own icon** (📅) in History.
 - **Hold to stop a plan** now shows its fill: red crosses the button from

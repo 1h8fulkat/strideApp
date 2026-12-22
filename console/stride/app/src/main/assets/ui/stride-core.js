@@ -1652,15 +1652,21 @@ function allowGuest() {
 var quietUntil = 0;
 function suppress(ms) { quietUntil = Date.now() + (ms || 500); }
 function justWoke() { return Date.now() < quietUntil; }
+/* A touch screen bounces: a second touchstart a moment after the first,
+   which lands on whatever the first one opened. Only touches are held off,
+   a mouse or a test's click is not. */
+var touchQuietUntil = 0;
+function settleTouch(ms) { touchQuietUntil = Date.now() + (ms || 500); }
 
 function tap(el, fn) {
   if (!el) return el;
   var handled = false;
   el.addEventListener('touchstart', function (e) {
     handled = true;
+    e.preventDefault();
+    if (Date.now() < touchQuietUntil) return;
     el.classList.add('down');
     if (!justWoke()) fn(e);
-    e.preventDefault();
   }, { passive: false });
   var up = function () { el.classList.remove('down'); };
   el.addEventListener('touchend', up);
@@ -2783,6 +2789,7 @@ global.STRIDE = {
   stepper: stepper,
   hold: hold,
   suppress: suppress,
+  settleTouch: settleTouch,
   justWoke: justWoke,
   wakeStep: wakeStep,
 

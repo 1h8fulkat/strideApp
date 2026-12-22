@@ -807,6 +807,11 @@
           u.state === 'notStarted' ? 'PLAN STARTS ' + dateLabel(dayOf(st.enrollment.startDate)).toUpperCase() : 'REST DAY';
       w = nx ? 'Next: ' + describe(nx.entry) : 'Nothing else scheduled';
       sub = nx ? dateLabel(dayOf(nx.effective), true) + ' · week ' + nx.week : '';
+      // The next run can be run early from here, or logged as run outdoors
+      // (owner, 22 Dec 2026: the card always offers START RUN and the log
+      // when there is a run to offer). It counts for its own day, as it
+      // does from Choose another run. Not before the plan has begun.
+      if (earlySlot(u)) { btns.run = 'START RUN'; btns.log = 'Log outdoor run'; sub += ' · run it early'; }
     } else if (u.state === 'finished') {
       k = 'PLAN COMPLETE'; w = 'See how it went'; sub = 'Progress and the report are on the plan'; btns.alt = '';
     } else {   // clockUnset
@@ -841,12 +846,27 @@
     if ($('step2')) $('step2').classList.remove('noplan');
   }
 
+  /* The next run, when the card offers it early: a rest day or today's run
+     done, and a run on the belt to offer (not strength or cross-training). */
+  function earlySlot(u) {
+    var nx = u && u.next;
+    return (u && (u.state === 'restToday' || u.state === 'doneToday') && nx && nx.kph && nx.kph.length) ? nx : null;
+  }
+  /* What START RUN and Log outdoor run act on: the run due, else the next one early. */
+  function cardRunSlot() {
+    return upn ? (upn.due[0] || earlySlot(upn)) : null;
+  }
   /* The slot the card's text opens: the run due, else the next one. */
   function cardSlot() {
     if (!upn) return null;
     return upn.due[0] || upn.next || null;
   }
+  /* The card is near the top of step 2, where the plan screens put their
+     own buttons and lists: a touch that bounces on the console's panel would
+     land on the screen just opened (owner, 22 Dec 2026: CHOOSE ANOTHER RUN
+     went straight on into Long run). Touches are ignored for a moment. */
   function overFromCard() {
+    S.settleTouch(600);
     wire(); openFor(cardWalker);
   }
   function cardDetails() {
@@ -860,7 +880,7 @@
   function cardRun() {
     if (!cardWalker || !upn) return;
     if (upn.state === 'chooseToday') { cardChoose(); return; }
-    var x = upn.due[0];
+    var x = cardRunSlot();
     if (!x) return;
     dayAt = { week: x.week, weekday: x.weekday };
     runDay(null, false);
@@ -871,7 +891,7 @@
     show('choose');
   }
   function cardLog() {
-    var x = upn && upn.due[0];
+    var x = cardRunSlot();
     if (!cardWalker || !x) return;
     overFromCard();
     dayBack = 'close';
