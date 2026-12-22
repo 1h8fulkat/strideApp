@@ -68,6 +68,22 @@ class PlanTalkTest {
         assertTrue(o.isNull("week") && o.isNull("today") && o.isNull("week_adherence") && o.isNull("easy_efficiency"))
     }
 
+    private fun moveOf(week: Int, weekday: Int, to: Long): TrainingPlan.Session {
+        n++
+        return TrainingPlan.Session("m$n", plan.id, plan.version, "2026-12-07", week, weekday, TrainingPlan.iso(to),
+            "move", "moved", TrainingPlan.Planned(0.0, 0.0, false), null, null, at = n * 1000L, enrollmentId = "e1")
+    }
+
+    @Test fun todayFollowsMovesLikeTheConsolesUpNextCard() {
+        // Week 2 Tuesday's run moved to Wednesday: Tuesday reads as moved,
+        // Wednesday names the run moved in.
+        val tue = start + 7 + 1
+        val s = listOf(moveOf(2, 1, tue + 1))
+        assertEquals("Rest (moved)", pt.status(entry, plan, enr, s, tue, false).getString("today"))
+        assertEquals(pt.describe(plan.weeks[1].days[1].entry, false),
+            pt.status(entry, plan, enr, s, tue + 1, false).getString("today"))
+    }
+
     @Test fun anActivePlanSaysWhereTheWalkerIsAndWhatIsNext() {
         // Thursday of week 2, Tuesday's easy run done.
         val today = start + 7 + 3

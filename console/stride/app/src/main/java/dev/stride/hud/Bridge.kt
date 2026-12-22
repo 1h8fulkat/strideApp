@@ -312,6 +312,9 @@ class Bridge(private val a: MainActivity) {
                 sessions.filter { it.week == w && it.weekday == d })
         }
         val statuses = (0..6).map { statusOf(week, it)!! }
+        // "Done early" is read off the schedule, never stored (PlanSchedule.Slot.early).
+        val early = PlanSchedule.slots(c.plan, TrainingPlan.epochDay(c.e.startDate)!!, sessions, c.today)
+            .filter { it.week == week && it.early }.map { it.weekday }.toSet()
         val days = JSONArray()
         for (d in 0..6) {
             val date = dateOf(c, week, d)
@@ -330,6 +333,7 @@ class Bridge(private val a: MainActivity) {
                 .put("status", st.status)
                 .put("share", st.share ?: JSONObject.NULL)
                 .put("movedTo", st.movedTo ?: JSONObject.NULL)
+                .put("early", d in early)
                 .put("movedIn", movedIn)
                 .put("sessions", JSONArray(sessions.filter { it.week == week && it.weekday == d && it.status != "moved" }
                     .map { sessionBrief(it) })))
@@ -338,6 +342,66 @@ class Bridge(private val a: MainActivity) {
             .put("today", c.today?.let { TrainingPlan.iso(it) } ?: JSONObject.NULL)
             .put("share", TrainingPlan.weekShare(wk.days.map { it.entry }, statuses) ?: JSONObject.NULL)
             .put("days", days).toString()
+    }
+
+    /**
+     * One plan slot as Up Next and Choose another run show it
+     * (PlanSchedule.Slot): the plan file's entry, where it falls now, and
+     * what running it would ask for at the walker's current paces. Built
+     * fresh each time; nothing is saved.
+     */
+    private fun slotJson(c: PlanCtx, pace: TrainingPlan.PaceProfile?, s: PlanSchedule.Slot): JSONObject {
+        val o = JSONObject().put("week", s.week).put("weekday", s.weekday)
+            .put("date", TrainingPlan.iso(s.date)).put("effective", TrainingPlan.iso(s.effective))
+            .put("standing", s.standing).put("partial", s.partial ?: JSONObject.NULL)
+            .put("moved", s.moved).put("early", s.early)
+            .put("entry", dayJson(c, s.week, s.weekday) ?: JSONObject())
+        val day = c.plan.weeks[s.week - 1].days[s.weekday]
+        val built = pace?.let { PlanWorkout.build(day, it, PlanData.dayName(c.plan, s.week, s.weekday)) }
+        if (built != null) {
+            val phases = built.workout.items.flatMap {
+                when (it) { is Hiit.Item.Single -> listOf(it.phase); is Hiit.Item.Grouped -> it.group.phases }
+            }
+            // The speeds the day asks for, first to last, each once: one for a
+            // steady run, two for intervals, the tempo's easy and peak.
+            val kph = JSONArray()
+            phases.map { it.kph }.distinct().forEach { kph.put(it) }
+            o.put("planned", TrainingPlan.json(TrainingPlan.planned(built))).put("kph", kph)
+                .put("warmupSec", built.warmupSec)
+        }
+        return o
+    }
+
+    /**
+     * What to run next (PlanSchedule.upNext): `{ok, state, due[], next,
+     * today}`. The welcome card, the day view, START and the outdoor form
+     * all read this, so they agree on which slot a run counts for.
+     */
+    @JavascriptInterface fun planUpNext(): String {
+        val out = JSONObject().put("ok", false)
+        val c = planCtx(out) ?: return out.toString()
+        val pace = a.planStore.state(c.person.id).pace
+        val u = PlanSchedule.upNext(c.plan, TrainingPlan.epochDay(c.e.startDate)!!,
+            a.planStore.sessions(c.person.id, c.e), c.today)
+        return out.put("ok", true).put("state", u.state)
+            .put("due", JSONArray(u.due.map { slotJson(c, pace, it) }))
+            .put("next", u.next?.let { slotJson(c, pace, it) } ?: JSONObject.NULL)
+            .put("today", c.today?.let { TrainingPlan.iso(it) } ?: JSONObject.NULL)
+            .toString()
+    }
+
+    /**
+     * Choose another run (PlanSchedule.choices): `{ok, today, slots[]}`.
+     * Reading it writes nothing; only START (choosePlanDay) logs a run.
+     */
+    @JavascriptInterface fun planChoices(): String {
+        val out = JSONObject().put("ok", false)
+        val c = planCtx(out) ?: return out.toString()
+        val pace = a.planStore.state(c.person.id).pace
+        val list = PlanSchedule.choices(c.plan, TrainingPlan.epochDay(c.e.startDate)!!,
+            a.planStore.sessions(c.person.id, c.e), c.today)
+        return out.put("ok", true).put("today", c.today?.let { TrainingPlan.iso(it) } ?: JSONObject.NULL)
+            .put("slots", JSONArray(list.map { slotJson(c, pace, it) })).toString()
     }
 
     private fun entryType(e: PlanData.Entry): String = when (e) {

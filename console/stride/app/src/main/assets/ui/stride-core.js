@@ -2177,6 +2177,61 @@ function stub() {
     return JSON.stringify({ ok: true, week: w, weeks: f.weeks.length, today: isoOf(today),
                             share: asked ? done / asked : null, days: days });
   };
+  /* PlanSchedule, copied for the desk: each run slot's effective date (its
+     latest move, else its own), its standing, and Up Next / Choose another
+     run from those. Stub sessions have no `at`, so the latest move is the
+     last one pushed. */
+  var stubOnBelt = function (d) { return ['rest', 'strength', 'crosstrain'].indexOf(d.type) < 0; };
+  var stubSlots = function (today) {
+    var f = stubPlanFile();
+    if (!f) return [];
+    var start = dayOf(stubPlans[stubWalker].enrollment.startDate), all = mySessions(), out = [];
+    f.weeks.forEach(function (wk, wi) {
+      wk.days.forEach(function (d, i) {
+        if (!stubOnBelt(d)) return;
+        var w = wi + 1, own = start + wi * 7 + i;
+        var ss = all.filter(function (x) { return x.week === w && x.weekday === i; });
+        var mv = ss.filter(function (x) { return x.status === 'moved'; }).pop();
+        var eff = mv ? dayOf(mv.date) : own;
+        var st = stubStatus(d, own, today == null ? start - 1 : today, ss);
+        var done = st.status === 'done';
+        var runs = ss.filter(function (x) { return x.status !== 'moved'; });
+        var standing = done ? 'done' : today == null ? 'upcoming' : eff === today ? 'due' : eff < today ? 'missed' : 'upcoming';
+        var pd = JSON.parse(s.planDay(w, i));
+        var kph = [];
+        if (pd.workout) pd.workout.items.forEach(function (it) {
+          (it.type === 'group' ? it.phases : [it]).forEach(function (p) { if (kph.indexOf(p.kph) < 0) kph.push(p.kph); });
+        });
+        out.push({ week: w, weekday: i, date: isoOf(own), effective: isoOf(eff), standing: standing,
+          partial: !done && runs.length ? st.share : null, moved: !!mv,
+          early: done && runs.some(function (x) { return x.status === 'done' && dayOf(x.date) < eff; }),
+          entry: d, planned: pd.planned || null, kph: kph, warmupSec: pd.warmupSec || 0, _eff: eff });
+      });
+    });
+    return out;
+  };
+  var stubOrder = function (a, b) { return a._eff - b._eff || a.week - b.week || a.weekday - b.weekday; };
+  s.planUpNext = function () {
+    if (!stubPlanFile()) return JSON.stringify({ ok: false, error: 'no plan' });
+    var today = /(^|[?&])clock=off/.test(global.location.search) ? null : stubToday();
+    if (today == null) return JSON.stringify({ ok: true, state: 'clockUnset', due: [], next: null, today: null });
+    var all = stubSlots(today), start = dayOf(stubPlans[stubWalker].enrollment.startDate);
+    var next = all.filter(function (x) { return x.standing === 'upcoming' && x._eff > today; }).sort(stubOrder)[0] || null;
+    var due = all.filter(function (x) { return x.standing === 'due'; }).sort(stubOrder);
+    var state = today < start ? 'notStarted' : due.length === 1 ? 'due' : due.length > 1 ? 'chooseToday' :
+      all.some(function (x) { return x.standing === 'done' && x._eff === today; }) ? 'doneToday' : next ? 'restToday' : 'finished';
+    if (state === 'notStarted') due = [];
+    if (state === 'finished') next = null;
+    return JSON.stringify({ ok: true, state: state, due: due, next: next, today: isoOf(today) });
+  };
+  s.planChoices = function () {
+    if (!stubPlanFile()) return JSON.stringify({ ok: false, error: 'no plan' });
+    var today = stubToday(), all = stubSlots(today), mon = mondayOf(today);
+    var due = all.filter(function (x) { return x.standing === 'due'; }).sort(stubOrder);
+    var ahead = all.filter(function (x) { return x.standing === 'upcoming' && x._eff <= today + 7; }).sort(stubOrder);
+    var missed = all.filter(function (x) { return x.standing === 'missed' && x._eff >= mon; }).sort(stubOrder).reverse();
+    return JSON.stringify({ ok: true, today: isoOf(today), slots: due.concat(ahead, missed) });
+  };
   /* PlanProgress, canned for the desk from the calendar above plus made-up
      runs: two easy runs a week (one outdoors, hidden unless asked), a walk,
      and with ?finished=on the race run whole and the plan over.

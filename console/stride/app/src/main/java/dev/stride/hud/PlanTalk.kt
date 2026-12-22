@@ -142,8 +142,21 @@ object PlanTalk {
         o.put("state", state).put("plan", PlanData.title(entry.distance, entry.level, entry.focus))
             .put("plan_id", entry.id).put("start_date", e.startDate).put("weeks", plan.weeks.size)
         o.put("week", if (state == "active" && day != null) day.week else nul)
+        // What is due today by the schedule the console's Up Next card uses
+        // (PlanSchedule), so a run moved into today shows here and one moved
+        // away does not; with nothing due, the day's own entry (a rest or
+        // strength day, or a run already done) as before.
         val todayEntry = if (state == "active" && day != null) plan.weeks[day.week - 1].days[day.weekday].entry else null
-        o.put("today", todayEntry?.let { describe(it, mi) } ?: nul)
+        val due = if (state == "active") PlanSchedule.upNext(plan, start, sessions, today).due else emptyList()
+        val own = if (state == "active" && day != null)
+            PlanSchedule.slots(plan, start, sessions, today).firstOrNull { it.week == day.week && it.weekday == day.weekday } else null
+        val ownMoved = own != null && own.moved && own.effective != today && own.standing != "done"
+        o.put("today", when {
+            due.isNotEmpty() -> due.joinToString(" + ") { describe(it.entry, mi) }
+            todayEntry == null -> nul
+            ownMoved -> "Rest (moved)"
+            else -> describe(todayEntry, mi)
+        })
         val share = if (day != null && state == "active")
             PlanProgress.weeks(plan, start, now, sessions)[day.week - 1].share else null
         o.put("week_adherence", share?.let { Math.round(it * 100).toInt() } ?: nul)
