@@ -81,11 +81,31 @@ ones unless you take them.
 ![Progress, Light](screenshots/light-plan-progress.png)
 
 Tap a day to see it in full. START runs it on the treadmill with the
-console's warm-up and cool-down; EDIT opens it in the HIIT editor first; MY
-WORKOUTS runs one of your own in its place; LOG OUTDOOR records a run done
-outside; MOVE puts it on another day.
+console's warm-up and cool-down. EDIT WORKOUT opens it in the HIIT editor
+first, and USE ONE OF MY WORKOUTS runs one of your own in its place. LOG
+OUTDOOR records a run done outside, and MOVE puts it on another day.
 
 ![A plan day, Dark](screenshots/dark-plan-day.png)
+
+After you pick your name, **Up Next** shows what to run today, with START,
+CHOOSE ANOTHER RUN and LOG OUTDOOR. Tap the card's text for the day's
+details. On a rest day it shows the next run and its date.
+
+![Up Next, Dark](screenshots/dark-plan-upnext.png)
+
+![Up Next, Light](screenshots/light-plan-upnext.png)
+
+**Choose another run** lists today's runs, the week ahead and this week's
+missed runs. The run counts for the day it was planned, and the calendar
+stays as it is.
+
+![Choose another run, Dark](screenshots/dark-plan-choose.png)
+
+**Move** shows the week's days. Days that already have a run, or have gone
+by, can't be picked. The new day is previewed before MOVE, and UNDO MOVE
+takes it back.
+
+![Moving a run, Dark](screenshots/dark-plan-move.png)
 
 ### Which route?
 Routes come from a folder on Home Assistant. Each card shows the length, the
@@ -196,11 +216,12 @@ cool-down ran for at least a minute with a heart-rate strap on.
 ![Recovery, Light](screenshots/light-summary-recovery.png)
 
 ### A plan day
-On a day from a training plan, the Splits panel gives way to **vs last**: this
-run against the last one of the same kind, figure by figure, with what got
-better in green. Intervals are compared rep for rep, tempo runs by the tempo
-part, easy runs by metres per heartbeat, and hill reps only with hill reps.
-Splits are still in the full-screen tabs.
+On a day from a training plan, Splits keep their place and gain a line
+along the bottom: **vs last**, this run against the last one of the same
+kind, with what got better in green. Tap the line for the full comparison:
+intervals rep for rep, tempo runs by the tempo part, easy runs by metres per
+heartbeat, and hill reps only with hill reps. **VIEW PLAN PROGRESS** beside
+DONE opens the plan's progress.
 
 ![A plan day's summary, Dark](screenshots/dark-summary-compare.png)
 

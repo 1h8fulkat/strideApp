@@ -1474,6 +1474,7 @@
     // Somebody with no plan has nothing to see on home but a button to pick one.
     if (st.guest) show('home');
     else if (want === 'distance' || !(st.enrollment && st.plan)) show('distance');
+    else if (want === 'progress') { show('home'); openProgress(); }
     else show('home');
   }
 

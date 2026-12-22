@@ -299,7 +299,27 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
   await p.evaluate(() => document.querySelector('.tpday.on').click());
   await shot(p, 'dark-plan-day');
   await p.close();
-  // A plan day's summary: "vs last" takes the Splits panel's place. On the
+  // Up Next on step 2, Choose another run, and moving a run (handoff,
+  // 21 Dec 2026), on the desk stub like the plan pages above.
+  for (const theme of ['dark', 'light']) {
+    p = await stubPage(theme, 'plan=on');
+    await p.evaluate(() => pickWalker('Alex'));
+    await shot(p, `${theme}-plan-upnext`);
+    await p.close();
+  }
+  p = await stubPage('dark', 'plan=on');
+  await p.evaluate(() => { pickWalker('Alex'); document.getElementById('tpTodayAlt').click(); });
+  await shot(p, 'dark-plan-choose');
+  await p.close();
+  p = await stubPage('dark', 'screen=plan&plan=on');
+  await p.evaluate(() => {
+    document.querySelector('.tpday.on').click();
+    [...document.querySelectorAll('.tpact')].filter(b => b.textContent === 'MOVE')[0].click();
+    document.querySelectorAll('.tpmove .tpday')[4].click();
+  });
+  await shot(p, 'dark-plan-move');
+  await p.close();
+  // A plan day's summary: Splits with "vs last" along their foot. On the
   // bridge above, for its heart trace; the comparison is PlanMetrics'
   // shape, for a hill day (5% reps) against the one a week before.
   p = await page(b, 'dark', { trace: true });
@@ -313,6 +333,10 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
     window.render({ mode: 'welcome' });
     window.render({ mode: 'summary', units: 'km', workout: 'run', who: 'Alex', elapsed: 2280, distance: 4710, calories: 362,
       avgPulse: 150, run: rt, planDay: true, hiit: true,
+      summaryLine: 'Six hills, and the last two were your quickest.', achievements: [] });
+    // VIEW PLAN PROGRESS shows for a walker on a plan day.
+    walker = 'Alex'; window.render({ mode: 'summary', units: 'km', workout: 'run', who: 'Alex', elapsed: 2280, distance: 4710,
+      calories: 362, avgPulse: 150, run: rt, planDay: true, hiit: true,
       summaryLine: 'Six hills, and the last two were your quickest.', achievements: [] }); },
     { elapsed: 1800, distance: 4210, calories: 318, climbM: 60, avgSpeed: 8.4, maxSpeed: 11.6, avgIncline: 2.4, maxIncline: 5.0,
       avgPulse: 150, maxPulse: 174, zoneSecs: [0, 150, 280, 560, 640, 170], vo2max: 0 });

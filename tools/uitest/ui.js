@@ -1920,9 +1920,10 @@ JSDOM.fromFile(path, {
                $('sumHrTile').classList.contains('off') ? head : '!' + box($('sumPanSplits')) + ' ' + head;
       });
 
-      /* A plan day against the last like it (training plans step 5). On a
-         plan day the comparison takes the Splits panel's place (owner, D-5,
-         20 Dec 2026) and Splits stays in the full-screen tabs. */
+      /* A plan day against the last like it (training plans step 5). Splits
+         keeps its place (handoff, 21 Dec 2026, superseding D-5): the
+         comparison is a line under the splits and a full-screen tab, and
+         takes the slot only for a run with no splits. */
       const easyCmp = { key: 'easy', type: 'easy', then: { date: '2026-12-10', source: 'outdoor_manual', daysAgo: 7 },
         rows: [{ k: 'pace', label: 'Pace', now: 10.0, then: 9.6 },
                { k: 'hr', label: 'Average heart rate', now: 141, then: 146 },
@@ -1933,14 +1934,33 @@ JSDOM.fromFile(path, {
       cmpAns = id => { asked.push(id); return JSON.stringify(easyCmp); };
       w.render({ mode:'welcome' });
       w.render(Object.assign(sum(run), { planDay: true }));
-      check('a plan day: the comparison takes the splits panel\'s place, splits stay in the tabs', () => {
+      check('a plan day: Splits keeps its place, vs last is a line under it and a tab', () => {
         const tab = n => w.document.querySelector('#screenSummary .sftabs button[data-tab="' + n + '"]');
         return w.eval('sumLive.avail').join() === 'true,true,true,true,true' &&
-               box($('sumPanCompare')) === '778px 248px 470px 314px' && !$('sumPanSplits').classList.contains('on') &&
+               box($('sumPanSplits')) === '778px 248px 470px 314px' && $('sumPanSplits').classList.contains('vs') &&
+               !$('sumPanCompare').classList.contains('on') &&
                tab(2).style.display === '' && tab(4).style.display === '' && asked[0] === '' &&
+               $('psVsT').textContent === 'Vs last easy run' && $('psVsC').textContent.replace(/\s+/g, ' ') === 'Pace −0:15 · HR −5' &&
                $('pcTitle').textContent === 'Vs last easy run' && $('pcWhen').textContent === '7 days ago · outdoors'
-          ? $('pcTitle').textContent + ', ' + $('pcWhen').textContent
-          : '!' + w.eval('sumLive.avail').join() + ' ' + box($('sumPanCompare')) + ' ' + $('pcTitle').textContent;
+          ? $('psVsT').textContent + ': ' + $('psVsC').textContent.replace(/\s+/g, ' ')
+          : '!' + w.eval('sumLive.avail').join() + ' ' + box($('sumPanSplits')) + ' ' + $('psVsC').textContent;
+      });
+      check('the splits make room for the line: one row fewer', () =>
+        $('psTable').querySelectorAll('tr').length <= 5 ? $('psTable').querySelectorAll('tr').length - 1 + ' rows'
+          : '!' + $('psTable').querySelectorAll('tr').length);
+      check('the line opens the comparison full screen', () => {
+        $('sumPanSplits').querySelector('.psvstap').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+        const i = w.eval('sumLive.idx');
+        w.eval('sumLive.close()');
+        return i === 4 ? 'comparison' : '!' + i;
+      });
+      check('a plan day offers VIEW PLAN PROGRESS beside DONE', () => {
+        const was = w.eval('walker');
+        w.eval("walker = 'Sam'");                       // a plan day always has its walker
+        w.render(Object.assign(sum(run), { planDay: true }));
+        const on = $('screenSummary').querySelector('.sumhdr').classList.contains('withplan');
+        w.eval('walker = ' + JSON.stringify(was));
+        return on ? $('sumPlan').textContent : '!hidden';
       });
       check('each row: this run, last time, the change coloured by which way is better', () => {
         const rows = $('pcTable').querySelectorAll('tr');
@@ -1966,15 +1986,27 @@ JSDOM.fromFile(path, {
                !$('sumPanCompare').classList.contains('on') && asked.length === 0
           ? 'splits' : '!' + w.eval('sumLive.avail').join() + ' asked ' + asked.length;
       });
+      check('and no VIEW PLAN PROGRESS', () =>
+        !$('screenSummary').querySelector('.sumhdr').classList.contains('withplan') ? 'hidden' : '!shown');
+      check('a plan run with no splits: the comparison fills the slot', () => {
+        kept = { recovery: rec };
+        cmpAns = () => JSON.stringify(easyCmp);
+        w.render({ mode:'welcome' });
+        w.render(Object.assign(sum(run), { planDay: true }));
+        const ok = $('sumPanCompare').classList.contains('on') && box($('sumPanCompare')) === '778px 248px 470px 314px' &&
+          !$('sumPanSplits').classList.contains('on');
+        kept = { splitsMi: splitsMi, splitsKm: splitsKm, recovery: rec };
+        return ok ? 'comparison in the slot' : '!' + box($('sumPanCompare'));
+      });
       check('a plan day logged a frame late still gets its comparison', () => {
         let n = 0;
         cmpAns = () => (++n < 3 ? 'null' : JSON.stringify(easyCmp));
         w.render({ mode:'welcome' });
         const f = Object.assign(sum(run), { planDay: true });
         w.render(f);
-        const before = $('sumPanCompare').classList.contains('on');
+        const before = $('sumPanSplits').classList.contains('vs');
         w.render(f); w.render(f); w.render(f);
-        return !before && $('sumPanCompare').classList.contains('on') && n === 3
+        return !before && $('sumPanSplits').classList.contains('vs') && n === 3
           ? 'shown on the 3rd ask, then asked no more' : '!before=' + before + ' asks=' + n;
       });
       check('an interval day lists rep by rep in the full view only', () => {

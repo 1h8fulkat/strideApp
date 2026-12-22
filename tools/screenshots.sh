@@ -29,11 +29,11 @@ trap 'rm -rf "$OUT"' EXIT
 
 DARK="welcome welcome-1920 choose history history-run history-run-heart routes-pick routes-grid oval-zone zone-menu guided-path route-path hiit hiit-editor hiit-ramp
       summary summary-heart summary-splits summary-recovery summary-compare
-      plan-pick plan-home plan-day plan-progress alarm-runaway alarm-key settings-people settings-hr
+      plan-pick plan-home plan-day plan-progress plan-upnext plan-choose plan-move alarm-runaway alarm-key settings-people settings-hr
       settings-ha settings-deck settings-routes settings-coach settings-ui
       settings-screen settings-about"
 LIGHT="welcome choose history history-run oval-zone route-path summary summary-heart summary-splits summary-recovery settings-people
-       plan-home plan-progress"
+       plan-home plan-progress plan-upnext"
 DARK="$(echo $DARK)"   # one line: it is spliced into the sh -c below
 LIGHT="$(echo $LIGHT)"
 

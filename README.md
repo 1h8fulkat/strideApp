@@ -91,7 +91,8 @@ before this feature can't be opened. Guests are not recorded.
 **Training plans.** 21 plans from a first 5k to an advanced marathon, 8 to
 18 weeks long, per person. Pick a distance, a level and a start or race date,
 then set your paces from a recent race time. Each treadmill day runs as a
-workout with the console's warm-up and cool-down: easy and long runs,
+workout with the console's warm-up and cool-down, and Up Next on the
+welcome screen starts today's in one tap: easy and long runs,
 intervals by the metre, tempo runs, hill reps at 5%, tests and races. Rest,
 strength and cross-training days are ticked off by hand, and outdoor runs
 can be logged with whatever you measured. The plan keeps the week's

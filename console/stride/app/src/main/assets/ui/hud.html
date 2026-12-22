@@ -721,6 +721,25 @@ button.sumdone{position:absolute;right:0;top:8px;width:200px;height:68px;max-wid
 button.sumtap{position:absolute;top:0;left:0;z-index:2;width:100%;height:100%;max-width:none;margin:0;padding:0;
   border:0;border-radius:0;background:transparent;box-shadow:none;transition:none}
 button.sumtap:active{transform:none;background:transparent}
+/* Vs last, one line along the bottom of the Splits panel. */
+.psvs{display:none;position:absolute;left:8px;right:8px;bottom:8px;height:44px;padding:0 12px;box-sizing:border-box;
+      border-top:1px solid var(--track-line);white-space:nowrap;overflow:hidden;line-height:44px;font-size:15px}
+.sumpan.ps.vs .psvs{display:block}
+.psvs .t{letter-spacing:.14em;text-transform:uppercase;font-size:13px;color:var(--ink-dim)}
+.psvs .c{margin-left:14px;color:var(--ink)}
+.psvs .c b{font-weight:400}
+.psvs .c .up{color:var(--good)}
+.psvs .c .down{color:var(--alert)}
+button.psvstap{display:none;position:absolute;left:0;bottom:0;z-index:3;width:100%;height:56px;max-width:none;margin:0;
+  padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;transition:none}
+.sumpan.ps.vs button.psvstap{display:block}
+button.psvstap:active{transform:none;background:transparent}
+button.psvstap.down{transform:none;background:rgba(var(--accent-rgb),.07)}
+/* VIEW PLAN PROGRESS beside DONE on a plan day; the header's text gives way. */
+button.sumplan{display:none;position:absolute;right:216px;top:8px;width:270px;height:68px;max-width:none;margin:0;
+  border-radius:20px;font-size:15px;letter-spacing:.14em}
+.sumhdr.withplan button.sumplan{display:block}
+.sumhdr.withplan .sumhl{width:716px}
 button.sumtap.down{transform:none;background:rgba(var(--accent-rgb),.07)}
 html.light button.sumtap{box-shadow:none}
 .pnh{display:flex;align-items:center;height:32px;white-space:nowrap}
@@ -1973,6 +1992,8 @@ canvas.tpweeks{display:block}
           <button class="summore" id="sumMore"></button>
         </div>
       </div>
+      <!-- A plan day's way to the plan's progress (handoff, 21 Dec 2026). -->
+      <button class="sumplan" id="sumPlan">VIEW PLAN PROGRESS</button>
       <button class="sumdone" id="btnDone">DONE</button>
     </div>
     <div class="sumtiles" id="sumTiles">
@@ -2007,11 +2028,17 @@ canvas.tpweeks{display:block}
         <div class="pf">Fastest<b class="good" id="psBest">—</b><small id="psBestU"></small></div>
         <div class="pexp" aria-hidden="true"><svg viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5h4.5V6M13.5 1.5 8.5 6.5M6 13.5H1.5V9M1.5 13.5l5-5"/></svg></div></div>
       <div class="spmini" id="psTable"></div>
+      <!-- "Vs last" as one line under the splits, on a plan day that has a
+           like run to compare with (handoff, 21 Dec 2026, replacing D-5's
+           swap). Its own tap opens the comparison; the rest opens Splits. -->
+      <div class="psvs" id="psVs"><span class="t" id="psVsT"></span><span class="c" id="psVsC"></span></div>
+      <button class="psvstap" aria-label="Open the comparison full screen"></button>
       <button class="sumtap" data-open="2" aria-label="Open splits full screen"></button>
     </div>
-    <!-- A plan day against the last one like it (training plans step 5). On
-         a plan day it takes the Splits panel's place (owner, D-5, 20 Dec
-         2026); Splits stays one tap away in the full-screen tabs. -->
+    <!-- A plan day against the last one like it (training plans step 5).
+         Splits keeps its slot (handoff, 21 Dec 2026, superseding D-5): this
+         panel fills the slot only for a run with no splits; otherwise the
+         comparison is the strip under the splits and its full-screen tab. -->
     <div class="sumpan ps pc" id="sumPanCompare">
       <div class="pnh"><div class="pt" id="pcTitle">Vs last</div>
         <div class="pf" id="pcWhen"></div>
@@ -3593,6 +3620,10 @@ function sumCopy(){
     for (let j = 0; j < ids.length; j++) ids[j].removeAttribute('id');
     into.appendChild(copy);
   }
+  // A past walk's copy has no VIEW PLAN PROGRESS: its corner is BACK to
+  // History, and the plan is one tap from step 2, where History is.
+  const pp = sf(into, 'sumPlan');
+  if (pp) pp.parentNode.removeChild(pp);
   const back = sf(into, 'btnDone');
   back.id = 'histRunBack';
   back.textContent = 'BACK';
@@ -3719,6 +3750,8 @@ tap($('btnStop'),  () => {
 tap($('btnResume'), () => { $('confirm').classList.remove('show'); Stride.resume(); });
 tap($('btnEnd'),    () => { $('confirm').classList.remove('show'); Stride.end(); });
 tap($('btnDone'),   () => Stride.home());
+// Over the summary; BACK from the plan's home closes it onto the summary again.
+tap($('sumPlan'),   () => { if (walker && window.STRIDE_PLANS) STRIDE_PLANS.open(walker, { view: 'progress' }); });
 // The board only pulses mode 8 on removal, so we can't sense the key coming
 // back — you tell us. If it is still out, the next poll raises this again.
 tap($('btnDmkOk'),  () => Stride.ackDmk());
@@ -5187,6 +5220,9 @@ function renderSummary(s){
      The state can reach the page a frame before the session is written
      (the poll thread posts it), so a plan day asks again for a few seconds
      until there is an answer; any other run asks once and hides the panel. */
+  const hdr = $('screenSummary').querySelector('.sumhdr');
+  // 'withplan', not 'plan': .plan is the route picker's card.
+  if (hdr) hdr.classList.toggle('withplan', !!(s.planDay && walker && window.STRIDE_PLANS));
   if (sumCmpTries >= 0 && sumCmpTries < 15){
     let cmp = null;
     if (s.planDay && Stride.planCompare) { try { cmp = JSON.parse(Stride.planCompare('')); } catch (e) {} }
@@ -5304,9 +5340,11 @@ function sumScreen(root){
      The header and the tiles never move, except to the middle of the screen
      when there is no panel at all. */
   c.layout = () => {
-    /* A plan comparison takes the Splits slot (owner, D-5): the layout below
-       is the same either way, with `si` saying which panel fills it. */
-    const si = c.avail[4] ? 4 : 2;
+    /* Splits keeps its slot (handoff, 21 Dec 2026, superseding D-5). A plan
+       comparison fills it only for a run with no splits; with both, the
+       comparison is the strip under the splits and its full-screen tab. */
+    const si = c.avail[2] ? 2 : c.avail[4] ? 4 : 2;
+    if (pans[2]) pans[2].classList.toggle('vs', !!(c.avail[2] && c.avail[4]));
     const A = SUM_AREA, h = c.avail[1], s = c.avail[si], r = c.avail[3];
     const xr = A.x + A.main + A.gap, box = [null, null, null, null, null];
     if (h){
@@ -5409,6 +5447,8 @@ function sumScreen(root){
     if (b) tapScroll(b, () => c.open(i));
     tap(tabs[i], () => { if (c.idx !== i) c.open(i); });
   }
+  const vsTap = pans[2] && pans[2].querySelector('.psvstap');
+  if (vsTap) tapScroll(vsTap, () => c.open(4));
   tap(full.querySelector('.sfback'), () => c.close());
   const more = sf(root, 'sumMore'), wins = sf(root, 'sumWins');
   if (more) tap(more, () => {
@@ -5551,6 +5591,14 @@ function paintCompare(root, car, cmp){
           (d == null ? '' : (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.round(Math.abs(d)) + ' s') + '</td></tr>';
       }
     }
+    // The strip: the title and the first two changes, short.
+    const SHORT_K = { pace: 'Pace', hr: 'HR', eff: 'm/beat', time: 'Time', spread: 'Spread', recovery: 'Recovery' };
+    put('psVsT', cmpTitle(cmp));
+    const vc = sf(root, 'psVsC');
+    if (vc) vc.innerHTML = cmp.rows.slice(0, 2).map(row => {
+      const c = cmpCell(row);
+      return hEsc(SHORT_K[row.k] || row.label) + ' <b class="' + c.cls + '">' + c.ch + '</b>';
+    }).join(' &nbsp;·&nbsp; ');
     const m = sf(root, 'pcTable'), f = sf(root, 'cpTable');
     if (m) m.innerHTML = mini + '</table>';
     if (f){ f.innerHTML = full + '</table>'; f.scrollTop = 0; }
@@ -5656,7 +5704,9 @@ function paintSplits(root, splits, car){
   if (car) car.draw[2] = box => {
     const mini = sf(root, 'psTable');
     if (!mini) return;
-    const tall = box[3] > 400, cap = tall ? 8 : 5;
+    // One row fewer when the vs-last strip shares the panel.
+    const pan = sf(root, 'sumPanSplits'), vs = !!(pan && pan.classList.contains('vs'));
+    const tall = box[3] > 400, cap = (tall ? 8 : 5) - (vs ? 1 : 0);
     const shown = splits.length > cap ? cap - 1 : splits.length;
     const cols = hasHr ? 6 : 5;
     let m = '<table><tr><th>' + u + '</th><th>Time</th><th>Pace</th><th>' + spU + '</th>' +

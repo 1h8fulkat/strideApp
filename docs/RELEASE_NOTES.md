@@ -116,10 +116,24 @@ ours. Thank you, Scott.
   cross-training days are ticked off with an optional note.
 - **Log an outdoor run** against a plan day with whatever you measured. A
   blank field stays blank; it never counts as zero.
-- **Move a day** to another date, no earlier than today.
+- **Up Next** on the welcome screen, after you pick your name, shows what to
+  run: its kind, distance or time, week and speed. START runs it straight
+  away, through the usual checks and warm-up, without opening the editor.
+  Tap the card for the day's details, which never move the belt. A rest
+  day, or a day whose run is done, shows the next run and its date.
+- **Choose another run** lists today's runs, the week ahead and this week's
+  missed runs. Before START it says which plan day the run counts for, and
+  that your calendar won't change. A later day run early reads **Done
+  early**.
+- **Move a day** by tapping a day on its week, from today to the plan's
+  end, with a preview before MOVE. A day that already has a run to do can't
+  take another one. **UNDO MOVE** takes a move back, as long as nothing has
+  been logged for that day since.
 - **vs last.** On a plan day the summary compares the run with your last of
-  the same kind. Runs on a different incline from the plan, and runs where
-  you ran one of your own workouts instead, are left out.
+  the same kind, in a line under the splits and full screen. Splits keep
+  their place. Runs on a different incline from the plan, and runs where
+  you ran one of your own workouts instead, are left out. **VIEW PLAN
+  PROGRESS** beside DONE opens the plan's progress.
 - **Progress** shows the weeks done and a graph for each kind of run, with
   tests and races marked. Outdoor runs can be shown or hidden.
 - **New paces after a test.** After a full test or race the plan offers new
