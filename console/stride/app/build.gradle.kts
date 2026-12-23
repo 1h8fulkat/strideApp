@@ -32,7 +32,7 @@ android {
         // anyone can see which build is on a console, and "0.1-spike · build 1"
         // was still being shown four months and one published repo later.
         versionCode = 6
-        versionName = "1.1.0"
+        versionName = "1.0.1"
 
         buildConfigField("String", "MQTT_BROKER", secret("mqtt.broker", ""))
         buildConfigField("String", "MQTT_USER", secret("mqtt.user"))

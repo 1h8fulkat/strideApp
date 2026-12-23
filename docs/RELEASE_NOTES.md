@@ -1,4 +1,4 @@
-# STRIDE v1.1.0
+# STRIDE v1.0.1
 
 Released 23 December 2026, tested on the NordicTrack Commercial 1750
 console (Android 7.0, 10-inch display). Three fixes found on the first plan
@@ -27,8 +27,9 @@ console (Android 7.0, 10-inch display). Everything since v0.8.0: training
 plans, the summary and History screens, the redone run picker, and the
 changes from Scott-Ain's fork.
 
-From here on a bug-fix release bumps the minor number (1.1.0) and a new
-feature bumps the major number (2.0.0).
+From here on a bug-fix release bumps the last number (1.0.1), a new
+feature the middle one (1.1.0), and a release of several features at once
+the first (2.0.0).
 
 Several of these come from [Scott-Ain's fork](https://github.com/Scott-Ain/strideApp).
 His changes were rewritten for this tree rather than copied, so any bugs are
