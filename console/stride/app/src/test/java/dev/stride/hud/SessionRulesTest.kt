@@ -254,4 +254,14 @@ class SessionRulesTest {
         assertEquals(Session.ACTIVE, session)
         assertEquals(49.0, elapsedSec, 0.0)
     }
+
+    @Test fun theKeyIsBackInWhenTheBoardLeavesDmk() {
+        val dmk = FitPro.Mode.DMK
+        assertTrue(SessionRules.keyBackIn(dmk, FitPro.Mode.PAUSE))       // what the console did on 22 Dec
+        assertTrue(SessionRules.keyBackIn(dmk, FitPro.Mode.IDLE))
+        assertFalse(SessionRules.keyBackIn(dmk, dmk))                    // still out
+        assertFalse(SessionRules.keyBackIn(dmk, null))                   // no reading says nothing
+        assertFalse(SessionRules.keyBackIn(FitPro.Mode.RUNNING, FitPro.Mode.PAUSE))  // an ordinary pause
+        assertFalse(SessionRules.keyBackIn(null, FitPro.Mode.PAUSE))
+    }
 }

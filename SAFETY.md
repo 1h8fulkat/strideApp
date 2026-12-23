@@ -135,7 +135,11 @@ record.
 
 **The safety key is the emergency stop, not the software.** Pull it and the
 hardware cuts the belt, independently of anything STRIDE is doing. STRIDE
-notices and shows a screen, but it isn't what stopped the belt.
+notices and shows a screen, but it isn't what stopped the belt. The screen
+goes by itself when the board says the key is back in (it leaves its
+safety-key mode), or when KEY IS BACK IN is tapped; either way the belt stays
+stopped until RESUME, and the screen comes back if the board reports the key
+out again.
 
 **A paused workout ends itself after 30 minutes**, the same way END does from a
 pause: the belt is already stopped and stays stopped, and the walk is saved.

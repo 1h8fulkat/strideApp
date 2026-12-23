@@ -92,6 +92,17 @@ object SessionRules {
         if (keyOut && Session.isMoving(session)) KeyOut() else null
 
     /**
+     * The safety key went back in: the board left Dmk for any other mode.
+     * Seen on the console on 22 Dec 2026 with every field logged once a
+     * second: WorkoutMode held Dmk for the whole 21 s the key was out and
+     * changed to Pause as it went back in; no other field moved. (The 2-5 s
+     * Dmk bursts in older logs were short pulls.) Clearing the alarm moves
+     * nothing: the belt waits for RESUME, and a Dmk reading raises it again.
+     */
+    fun keyBackIn(prevMode: Int?, mode: Int?): Boolean =
+        prevMode == FitPro.Mode.DMK && mode != null && mode != FitPro.Mode.DMK
+
+    /**
      * What a warm-up cut short leaves for RESUME to finish. Null means there
      * is no warm-up to come back to, and any held one must be forgotten — a
      * stale remainder would put the next walk back into a warm-up.

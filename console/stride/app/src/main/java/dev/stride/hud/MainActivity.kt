@@ -3338,11 +3338,15 @@ class MainActivity : Activity() {
         advancePhase()
         // WorkoutMode.Dmk — the dead man's key has been pulled.
         val boardMode = v[FitPro.Field.WORKOUT_MODE]?.toInt()
-        // The board reports 8 only in bursts, dropping back to Pause(3) while the
-        // key may still be out — so treat it as an edge and latch it. The banner
-        // then stays up until acknowledged, and re-arms instantly if 8 recurs.
+        // Latched on 8, and cleared when the board leaves 8 — the key going
+        // back in (SessionRules.keyBackIn, owner's test of 22 Dec 2026) — or
+        // when KEY IS BACK IN is tapped. Re-arms at once if 8 recurs.
         val keyOut = boardMode == FitPro.Mode.DMK
         if (keyOut) dmkLatched = true
+        else if (dmkLatched && SessionRules.keyBackIn(lastBoardMode, boardMode)) {
+            dmkLatched = false
+            Log.i(TAG, "safety key back in (board left safetyKeyOut for ${FitPro.Mode.name(boardMode!!)})")
+        }
         val prevBoardMode = lastBoardMode
         if (boardMode != null && boardMode != lastBoardMode) {
             Log.i(TAG, "board WorkoutMode -> $boardMode (${FitPro.Mode.name(boardMode)})")

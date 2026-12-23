@@ -102,6 +102,8 @@ ours. Thank you, Scott.
 - **Casual is now Free run**, on the picker and in History.
 - **Free run's end, in plain words.** "When should this run end?" with No
   limit, Time, Distance and Clock time, each saying what it does.
+- **The safety-key screen clears itself** when the key goes back in. KEY IS
+  BACK IN is still there; the belt still waits for RESUME.
 - **Plan runs have their own icon** (📅) in History.
 - **Hold to stop a plan** now shows its fill: red crosses the button from
   left to right over three seconds, and the plan stops when it reaches the
