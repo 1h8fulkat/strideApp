@@ -642,6 +642,9 @@ button.pulse{animation:pulse .9s ease-out 2}
    at the left edge on Chromium 51, not centred by align-items, which is where
    the console drew this line until 11 Dec 2026. Full width, so it lies over
    SETTINGS: untouchable, or it would take that button's taps. */
+/* The version, small, bottom left of the first step (owner, 22 Dec 2026). */
+.wver{position:absolute;left:32px;bottom:22px;font-size:13px;letter-spacing:.08em;color:var(--ink-faint);
+      pointer-events:none}
 .welcome .foot{position:absolute;left:0;right:0;bottom:44px;text-align:center;pointer-events:none;color:var(--ink-faint);font-size:16px}
 
 /* ---- summary (v3, owner's spec 20 Dec 2026) -----------------------------
@@ -1714,7 +1717,7 @@ html.light button.tplog{box-shadow:none}
     <!-- No number here. It used to say "2 km/h", which was the old default
        rather than the warm-up speed anybody had set, and metric on a console
        that might be reading miles. -->
-    <div class="foot" id="wFoot">Clip the safety key on first — the belt goes to your warm-up pace as soon as you choose.</div>
+    <div class="wver" id="wVer"></div>
     <button id="btnBack" class="back" style="display:none">← BACK</button>
     <button id="btnBegin" class="back begin" style="display:none">BEGIN →</button>
     <button id="btnSettings" class="gear">SETTINGS</button>
@@ -2210,8 +2213,9 @@ html.light button.tplog{box-shadow:none}
      this appears; the overlay exists to explain why nothing is responding. -->
 <div class="overlay" id="dmk">
   <h1>Safety key removed</h1>
-  <p>Insert the key to activate the treadmill</p>
-  <div class="row"><button class="primary" id="btnDmkOk">KEY IS BACK IN</button></div>
+  <!-- No button (owner, 22 Dec 2026): the console sees the key go back in
+       (SessionRules.keyBackIn) and this goes by itself. -->
+  <p>Put the key back in. This goes away by itself, and RESUME starts the belt again.</p>
 </div>
 
 <!-- Sits above every screen, including the summary and the welcome screen,
@@ -2410,7 +2414,11 @@ function showStep(n){
   // BEGIN belongs to the guided picker and nowhere else. The age prompt has
   // its own way out — every button on it starts the walk.
   $('btnBegin').style.display = (n === 3 || n === 5 || n === 6) ? 'block' : 'none';
-  $('wFoot').style.display = n === 1 ? 'block' : 'none';
+  $('wVer').style.display = n === 1 ? 'block' : 'none';
+  if (n === 1 && !$('wVer').textContent) {
+    try { const v = JSON.parse(Stride.about ? Stride.about() : '{}').version; if (v) $('wVer').textContent = 'v' + v; }
+    catch (e) {}
+  }
   // The interface question belongs with "who is walking", not halfway into
   // choosing a plan.
   $('btnSettings').style.display = n === 1 ? 'block' : 'none';
@@ -3824,7 +3832,6 @@ tap($('btnDone'),   () => Stride.home());
 tap($('sumPlan'),   () => { if (walker && window.STRIDE_PLANS) STRIDE_PLANS.open(walker, { view: 'progress' }); });
 // The board only pulses mode 8 on removal, so we can't sense the key coming
 // back — you tell us. If it is still out, the next poll raises this again.
-tap($('btnDmkOk'),  () => Stride.ackDmk());
 
 stepper($('btnSpeedUp'),    d => Stride.speed(d),   0.1, 0.5);
 stepper($('btnSpeedDown'),  d => Stride.speed(-d),  0.1, 0.5);

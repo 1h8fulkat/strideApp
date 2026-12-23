@@ -1,7 +1,12 @@
-# Since v0.8.0: from Scott-Ain's fork, and more HIIT
+# STRIDE v1.0.0
 
-Not released yet. These are on the `fork-merge` branch, tested on the
-NordicTrack C 1750 console.
+Released 22 December 2026, tested on the NordicTrack Commercial 1750
+console (Android 7.0, 10-inch display). Everything since v0.8.0: training
+plans, the summary and History screens, the redone run picker, and the
+changes from Scott-Ain's fork.
+
+From here on a bug-fix release bumps the minor number (1.1.0) and a new
+feature bumps the major number (2.0.0).
 
 Several of these come from [Scott-Ain's fork](https://github.com/Scott-Ain/strideApp).
 His changes were rewritten for this tree rather than copied, so any bugs are
@@ -102,8 +107,10 @@ ours. Thank you, Scott.
 - **Casual is now Free run**, on the picker and in History.
 - **Free run's end, in plain words.** "When should this run end?" with No
   limit, Time, Distance and Clock time, each saying what it does.
-- **The safety-key screen clears itself** when the key goes back in. KEY IS
-  BACK IN is still there; the belt still waits for RESUME.
+- **The safety-key screen clears itself** when the key goes back in, so it
+  no longer has a button. The belt still waits for RESUME.
+- **The version is on the home screen**, small, at the bottom left. The
+  line about clipping the safety key on is gone from it.
 - **Plan runs have their own icon** (📅) in History.
 - **Hold to stop a plan** now shows its fill: red crosses the button from
   left to right over three seconds, and the plan stops when it reaches the

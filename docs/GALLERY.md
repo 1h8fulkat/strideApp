@@ -20,8 +20,7 @@ Settings → Interface. Most screens are shown in Dark; a few are shown in both.
 
 ### Who's walking?
 Everyone on the console gets their own card, plus Guest if guest walks are
-allowed. The reminder at the bottom is there because the belt starts as soon
-as you choose.
+allowed. The version sits small at the bottom left.
 
 ![Welcome, Dark](screenshots/dark-welcome.png)
 
@@ -123,15 +122,15 @@ With more than four routes the row becomes a grid, four across, that scrolls.
 
 ## During a walk
 
-### Casual, with zone targeting
+### Free run, with zone targeting
 The 400 m oval with the lap count, incline on the left, speed on the right,
 and the heart-rate strip along the bottom with the current zone and the pulse
 so far. **AUTO Z4** under the speed means zone targeting is driving the belt
 towards zone 4.
 
-![Casual walk with zone targeting, Dark](screenshots/dark-oval-zone.png)
+![Free run with zone targeting, Dark](screenshots/dark-oval-zone.png)
 
-![Casual walk with zone targeting, Light](screenshots/light-oval-zone.png)
+![Free run with zone targeting, Light](screenshots/light-oval-zone.png)
 
 ### The ZONE control
 OFF, a zone from Z1 to Z5, or RESUME after a press of SPEED has taken the belt
@@ -156,6 +155,13 @@ at the same point, and the summary says whether you beat it.
 ![Walking a route, Dark](screenshots/dark-route-path.png)
 
 ![Walking a route, Light](screenshots/light-route-path.png)
+
+The same route on the map, with the walked part drawn over OpenStreetMap
+tiles and the walker's dot following along.
+
+![A route on the map, Dark](screenshots/dark-route-map.png)
+
+![A route on the map, Light](screenshots/light-route-map.png)
 
 ### HIIT
 The current phase and its countdown, the round, and what comes next. NEXT
@@ -238,7 +244,8 @@ See [SAFETY.md](../SAFETY.md#a-belt-that-will-not-stop).
 
 ### Safety key removed
 Pulling the key stops the belt in hardware; the console notices and shows this
-until the key is back in.
+until the key is back in. It goes away by itself, with no button to press, and
+RESUME starts the belt again.
 
 ![Safety key removed](screenshots/dark-alarm-key.png)
 

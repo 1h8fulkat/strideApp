@@ -2089,7 +2089,21 @@ JSDOM.fromFile(path, {
     const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
     w.render({ mode: 'welcome' });
 
+    // The console's fake bridge answers about() with '{}': no version, no label.
+    check('the home screen shows the version, small, bottom left', () => {
+      const v = JSON.parse(w.Stride.about()).version, want = v ? 'v' + v : '';
+      return $('wVer').style.display === 'block' && $('wVer').textContent === want &&
+        (!v || /^v\d+\.\d+\.\d+$/.test(want))
+        ? (want || 'empty without a version') : '!' + $('wVer').style.display + ' "' + $('wVer').textContent + '"';
+    });
+    check('the home screen has no safety-key footer (owner, 22 Dec 2026)', () =>
+      !$('wFoot') && !/Clip the safety key/.test(w.document.body.textContent) ? 'gone' : '!still there');
+    check('the safety-key screen has no button: the key going back in clears it', () =>
+      $('dmk').querySelectorAll('button').length === 0 ? 'no button' : '!button');
+
     w.pickWalker('');
+    check('the version is only on the home screen', () =>
+      $('wVer').style.display === 'none' ? 'hidden on step 2' : '!shown');
     check('step 2 greets by the time of day, and a guest without a name', () =>
       /^Good (morning|afternoon|evening)$|^Hello$/.test($('whoName').textContent) &&
       $('step2').classList.contains('noplan') ? $('whoName').textContent + ', cards up' : '!' + $('whoName').textContent);

@@ -2447,6 +2447,8 @@ function stub() {
     return JSON.stringify({ ok: true });
   };
   s.hiitCheck = function () { return JSON.stringify({ ok: true }); };
+  /* Bridge.about: the desk says which build it is pretending to be. */
+  s.about = function () { return JSON.stringify({ version: '1.0.0', build: 5, board: 'desk', android: '-' }); };
   s.chooseHiitJson = function (json) { console.log('Stride.chooseHiitJson', [json]); };
 
   /* A made-up walker's history for a desktop browser: about three walks a

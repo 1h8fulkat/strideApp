@@ -49,8 +49,11 @@ function route() {
     segments: [[0, 600, 1], [600, 1300, 4], [1300, 1900, -2], [1900, 2500, 3], [2500, 3000, 0]],
     track, elev, bounds: [40.775, -73.974, 40.787, -73.959] };
 }
+/* A real 5 km rail-trail track (out of the owner's console, 22 Dec 2026),
+   renamed, for the route shots: a made-up circle sold the map short. */
+const TRAIL = JSON.parse(fs.readFileSync(['/repo/tools/screenshots', __dirname].map(d => require('path').join(d, 'rail-trail.json')).filter(f => fs.existsSync(f))[0], 'utf8'));
 const TRACE = trace();
-const ROUTES = [route(),
+const ROUTES = [TRAIL,
   Object.assign(route(), { id: 'gpx-hill', name: 'Hill repeats', distance_m: 2400, climb_m: 66 }),
   Object.assign(route(), { id: 'gpx-river', name: 'River path 5k', distance_m: 5000, climb_m: 18 })];
 const PERSON = (id, name, bday, age, rhr) => ({ id, name, coached: true, publish: true, ha_person: 'person.' + id,
@@ -90,7 +93,7 @@ async function page(b, theme, opts) {
       hrZones: () => JSON.stringify(zones()), hrTrace: () => JSON.stringify(Object.assign({ bucket: 10, samples: opts.trace ? T : [] }, opts.trace ? K : {})),
       routes: () => JSON.stringify(R), wakeState: () => 'awake',
       boardLimits: () => '{"minKph":0.8,"maxKph":19.31,"minGrade":-3,"maxGrade":15}',
-      about: () => '{"version":"0.8.0","build":4,"board":"FitPro · device 0x04","android":"7.0"}',
+      about: () => '{"version":"1.0.0","build":5,"board":"FitPro · device 0x04","android":"7.0"}',
       hrStatus: () => JSON.stringify({ available: true, scanning: false, connected: true, bpm: 128, battery: 80,
         straps: S.hr_straps, name: 'Polar H10 1A2B3C4D', address: 'A0:B1:C2:D3:E4:F5' }),
       mqttStatus: () => '{"enabled":true,"connected":true,"broker":"homeassistant.local"}',
@@ -128,6 +131,19 @@ async function page(b, theme, opts) {
     window.Stride = new Proxy({ pause() {} }, { get: (t, k) => answers[k] || t[k] || (() => {}) });
   }, [SETTINGS, TRACE, (opts && opts.routes) || ROUTES, theme, opts || {}, res, KEPT]);
   p.on('pageerror', e => console.log(theme, 'pageerror', e.message));
+  /* opts.tiles: the map view asks https://tiles.stride/..., which the
+     console's Tiles.kt answers from its cache. Here they come from
+     OpenStreetMap, only while the screenshots are rendered: a few dozen tiles
+     around the made-up route. */
+  if (opts && opts.tiles) await p.route('https://tiles.stride/**', async rt => {
+    const m = /\/(\d+)\/(\d+)\/(\d+)\.png/.exec(rt.request().url());
+    if (!m) return rt.abort();
+    try {
+      const r = await rt.fetch({ url: `https://tile.openstreetmap.org/${m[1]}/${m[2]}/${m[3]}.png`,
+        headers: { 'User-Agent': 'STRIDE-screenshots/1.0 (documentation render)' } });
+      await rt.fulfill({ response: r });
+    } catch (e) { await rt.abort(); }
+  });
   await p.clock.setFixedTime(new Date('2026-12-12T07:15:00'));
   await p.goto(UI);
   await p.waitForTimeout(1300);
@@ -187,13 +203,22 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
     p = await page(b, theme, { trace: true, view: 'path' });
     const r = ROUTES[0];
     await p.evaluate(r => window.plan({ name: r.name, loops: false, byDistance: true, routeId: r.id, routeLooped: false,
-      steps: r.segments.map(t => ({ start: t[0], end: t[1], incline: t[2], label: 'Lakeside loop' })) }), r);
-    const rf = run({ speed: 9.6, incline: 4, distance: 940, elapsed: 380, planElapsed: 940, control: 'guided', plan: r.name,
-      segment: 2, segments: 5, segmentLabel: 'Lakeside loop', segmentLeft: 360, segmentLeftIsDistance: true, targetIncline: 4,
+      steps: r.segments.map(t => ({ start: t[0], end: t[1], incline: t[2], label: 'Rail trail' })) }), r);
+    const rf = run({ speed: 9.6, incline: 3, distance: 2000, elapsed: 750, planElapsed: 2000, control: 'guided', plan: r.name,
+      segment: 9, segments: r.segments.length, segmentLabel: 'Rail trail', segmentLeft: 100, segmentLeftIsDistance: true, targetIncline: 3,
       pulse: 146, routeBestDelta: -42, ...zf(3) });
     for (let i = 0; i < 4; i++) { await p.evaluate(f => window.render(f), Object.assign({}, rf, { elapsed: rf.elapsed + i, distance: rf.distance + i * 3, planElapsed: rf.planElapsed + i * 3 })); await p.waitForTimeout(400); }
     await p.waitForTimeout(2500);
     await shot(p, `${theme}-route-path`);
+    await p.close();
+
+    // The same route on the map (OpenStreetMap tiles, fetched for the render).
+    p = await page(b, theme, { trace: true, view: 'map', tiles: true });
+    await p.evaluate(r => window.plan({ name: r.name, loops: false, byDistance: true, routeId: r.id, routeLooped: false,
+      steps: r.segments.map(t => ({ start: t[0], end: t[1], incline: t[2], label: 'Rail trail' })) }), r);
+    for (let i = 0; i < 4; i++) { await p.evaluate(f => window.render(f), Object.assign({}, rf, { elapsed: rf.elapsed + i, distance: rf.distance + i * 3, planElapsed: rf.planElapsed + i * 3 })); await p.waitForTimeout(400); }
+    await p.waitForTimeout(5000);
+    await shot(p, `${theme}-route-map`);
     await p.close();
 
     // HIIT.

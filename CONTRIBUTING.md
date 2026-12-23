@@ -11,13 +11,13 @@ wouldn't have.
 
 **Tell me what board your treadmill has.** Working or not.
 
-Right now the known-good list is one machine, a NordicTrack C 1750 with a
+Right now the known-good list is one machine, a NordicTrack Commercial 1750 with a
 FitPro board, and that's the single biggest thing standing between this working
 on my treadmill and working on yours. I'm not buying more treadmills to find
 out, so the list can only come from other people.
 
 [`console/usbprobe`](console/usbprobe) asks your board what it is and changes
-nothing. Run it and [open an issue](https://github.com/keranm/strideApp/issues)
+nothing. Run it and [open an issue](https://github.com/1h8fulkat/strideApp/issues)
 with the result, even if the answer is "it didn't work".
 
 Second most useful: **the install guide is unproven.** Nobody who didn't
@@ -30,7 +30,7 @@ where, or send a pull request that fixes it.
 You need the Android SDK and a console you can reach over ADB.
 
 ```sh
-git clone https://github.com/keranm/strideApp.git
+git clone https://github.com/1h8fulkat/strideApp.git
 cd strideApp/console/stride
 ./run.sh          # builds, installs, launches, tails the log
 ```

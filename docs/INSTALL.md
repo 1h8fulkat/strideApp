@@ -279,7 +279,7 @@ every page.
 - **Display.** Kilometres or miles, sleep, clock and brightness.
 - **Interface.** Dark (the default) or Light.
 
-✅ Clip the safety key, choose a person and Casual, and check the belt starts
+✅ Clip the safety key, choose a person and Free run, and check the belt starts
 at the warm-up pace and the distance climbs. With a strap on, the heart-rate
 strip along the bottom shows your pulse and zone.
 
