@@ -4966,8 +4966,11 @@ window.render = function(s){
      warm-up — see RunTarget.kt — so the number only moves once the run does. */
   const tk = s.target || '';
   const byTime = tk === 'time' || tk === 'clock';
-  /* A HIIT workout counts the whole of itself down, as a target does. */
-  const hiitLeft = s.hiit ? Math.max(0, (s.planTotalSec || 0) - (s.planElapsed || 0)) : null;
+  /* A HIIT workout counts the whole of itself down, as a target does.
+     planLeftSec times distance phases at the belt's own pace (Kotlin
+     Hiit.secondsLeft), so speeding up under a zone brings the end closer;
+     the plan's timetable is only the fallback for a frame without it. */
+  const hiitLeft = s.hiit ? planLeft(s) : null;
   $('elapsedK').textContent  = (byTime || s.hiit) ? 'Remaining' : 'Elapsed';
   $('distanceK').textContent = tk === 'distance' ? 'To go' : 'Distance';
   $('elapsed').textContent  = mmss(s.hiit ? hiitLeft : byTime ? s.targetLeft
@@ -5234,6 +5237,12 @@ function hiitOverride(s, imperial){
   }
   return out.join(' — ');
 }
+/* Seconds left in a HIIT or plan workout: Kotlin's figure at the belt's
+   pace when sent (planLeftSec, -1 for none), else the plan's timetable. */
+function planLeft(s){
+  return s.planLeftSec != null && s.planLeftSec >= 0 ? s.planLeftSec
+    : Math.max(0, (s.planTotalSec || 0) - (s.planElapsed || 0));
+}
 function renderHiit(s, imperial){
   hiitMoving = s.mode === 'running';
   $('hhSkip').disabled = !hiitMoving;
@@ -5245,10 +5254,11 @@ function renderHiit(s, imperial){
   /* A distance phase counts down metres (training plans D-4): the bar
      fills against the phase's own distance, not its estimated seconds. */
   const len = st ? (st.m || (st.end - st.start)) : 0;
-  const total = s.planTotalSec || 0;
+  // The whole, as it now looks: done so far plus what is left at this pace.
+  const togo = planLeft(s), total = (s.planElapsed || 0) + togo;
   $('hhName').textContent = s.segmentLabel || '';
   $('hhMeta').textContent = `${s.plan} · phase ${s.segment} of ${s.segments} · ` +
-    `${mmss(Math.max(0, total - (s.planElapsed || 0)))} left of ${mmss(total)}`;
+    `${mmss(togo)} left of ${mmss(total)}`;
   $('hhClock').textContent = s.segmentLeftIsDistance ? distanceLeft(left, imperial) : mmss(left);
   /* A ramp reads start → end: where the belt is going, not only where it is. */
   const ek = s.phaseEndKph || 0, g0 = s.phaseGrade || 0, g1 = s.phaseEndGrade || 0;

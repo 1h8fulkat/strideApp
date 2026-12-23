@@ -292,6 +292,9 @@ data class Snapshot(
     val nextIncline: Double = 0.0,
     /** Total plan length in seconds — one lap on a circuit. */
     val planTotalSec: Double = 0.0,
+    /** Seconds left in a HIIT or plan workout, distance phases timed at the
+     *  belt's own pace ([Hiit.secondsLeft]); -1 when there is no such workout. */
+    val planLeftSec: Double = -1.0,
     /** Total ascent of the plan in metres, when it is known — a route carries
      *  its own, measured from the walk it came from. Zero for templates, whose
      *  climb depends on how fast you take them. */
@@ -483,6 +486,7 @@ data class Snapshot(
         append("\"nextLabel\":\"${esc(nextLabel)}\",")
         append("\"nextIncline\":${"%.1f".format(nextIncline)},")
         append("\"planTotalSec\":${"%.0f".format(planTotalSec)},")
+        append("\"planLeftSec\":${"%.0f".format(planLeftSec)},")
         append("\"planClimbM\":${"%.0f".format(planClimbM)},")
         append("\"planPeakIncline\":${"%.1f".format(planPeakIncline)},")
         append("\"summaryLine\":\"${esc(summaryLine)}\",")

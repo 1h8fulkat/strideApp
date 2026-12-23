@@ -825,6 +825,8 @@ class MainActivity : Activity() {
     @Volatile internal var hiitBaseM = 0.0
     /** Workout metres the running phase is measured from; see [Hiit.advance]. */
     @Volatile internal var hiitPhaseM = 0.0
+    /** The last setpoint the belt moved at, for [Hiit.secondsLeft]: a pause holds the countdown. */
+    @Volatile internal var hiitLastKph = 0.0
 
     /**
      * The Training Plan day being run, or null. Carried from the moment the
@@ -1798,6 +1800,7 @@ class MainActivity : Activity() {
         hiitBaseSec = 0.0
         hiitBaseM = 0.0
         hiitPhaseM = 0.0
+        hiitLastKph = 0.0
         planRun = null
         lastPlanCompare = null
         coach.plan = null
@@ -2596,6 +2599,7 @@ class MainActivity : Activity() {
             hiitBaseSec = elapsedSec()
             hiitBaseM = sessionDistance
             hiitPhaseM = 0.0
+            hiitLastKph = 0.0
             stepIndex = 0
             hiitSpeedDue = true
             inclineAuto = true
@@ -3686,6 +3690,12 @@ class MainActivity : Activity() {
             nextLabel = nextStep(stepIndex)?.label ?: "",
             nextIncline = nextStep(stepIndex)?.incline ?: 0.0,
             planTotalSec = planSteps.lastOrNull()?.endSec ?: 0.0,
+            // Off the belt's own pace, not the plan's (owner, 23 Dec 2026).
+            planLeftSec = if (hiitNow == null) -1.0 else {
+                if (speed >= Hiit.MIN_PACE_KPH) hiitLastKph = speed
+                Hiit.secondsLeft(hiitSteps, stepIndex, planElapsed, hiitMetres(), hiitLastKph,
+                    !SessionRules.phaseSpeedApplies(zoneTarget))
+            },
             // A route's steps are in metres, so its ascent is real and
             // measurable. A template's are in seconds and its climb depends on
             // how fast it is walked, so it does not claim one.

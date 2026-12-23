@@ -1677,6 +1677,19 @@ JSDOM.fromFile(path, {
     check('and a plan day ends in the cool-down, so the button says so', () =>
       $('hhClock').textContent === '0.16 mi' && $('btnStop').textContent === 'COOL DOWN'
         ? $('hhClock').textContent + ', ' + $('btnStop').textContent : '!' + $('hhClock').textContent + ' ' + $('btnStop').textContent);
+    /* The countdown at the belt's pace (owner, 23 Dec 2026): Kotlin sends
+       planLeftSec, and both the Remaining box and the hero's line use it
+       rather than the plan's timetable. */
+    w.render(Object.assign({}, hf, { segmentLabel: 'Rep', segmentLeft: 250, segmentLeftIsDistance: true,
+      planElapsed: 400, planTotalSec: 570, planLeftSec: 120 }));
+    check('the countdown is the belt\'s, not the timetable\'s', () =>
+      $('elapsed').textContent === '2:00' && / · 2:00 left of 8:40$/.test($('hhMeta').textContent)
+        ? $('elapsed').textContent + ' | ' + $('hhMeta').textContent : '!' + $('elapsed').textContent + ' | ' + $('hhMeta').textContent);
+    w.render(Object.assign({}, hf, { segmentLabel: 'Rep', segmentLeft: 250, segmentLeftIsDistance: true,
+      planElapsed: 400, planTotalSec: 570, planLeftSec: -1 }));
+    check('and the timetable when it is not sent', () =>
+      $('elapsed').textContent === '2:50' && / · 2:50 left of 9:30$/.test($('hhMeta').textContent)
+        ? $('elapsed').textContent : '!' + $('elapsed').textContent + ' | ' + $('hhMeta').textContent);
     w.plan({ name: 'Beginner', hiit: true, steps: [
       { start: 0, end: 300, incline: 0, label: 'Warm-up', kph: 5.23 },
       { start: 300, end: 330, incline: 0, label: 'Jog', kph: 8.047 },

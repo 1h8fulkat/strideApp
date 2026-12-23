@@ -1,7 +1,7 @@
 # STRIDE v1.1.0
 
 Released 23 December 2026, tested on the NordicTrack Commercial 1750
-console (Android 7.0, 10-inch display). Two fixes found on the first plan
+console (Android 7.0, 10-inch display). Three fixes found on the first plan
 run after v1.0.0.
 
 - **The summary's achievements stay open.** Tapping "+N" showed the rest of
@@ -13,6 +13,12 @@ run after v1.0.0.
   stuck at nothing. The 0.0% was the phase's incline, already on the incline
   gauge, so the line now reads "Zone 3". The progress bar above NEXT was
   right all along.
+- **The countdown follows the belt.** On a distance phase, Remaining and
+  the "left of" line counted down at the plan's speed, so running faster
+  under a zone (or with the speed keys) left them minutes behind. They now
+  divide the distance left by the speed the belt is set to. Later distance
+  phases use that speed too while a zone has the belt, and their planned
+  speed otherwise. A pause holds the countdown where it was.
 
 # STRIDE v1.0.0
 

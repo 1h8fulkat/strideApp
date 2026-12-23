@@ -352,6 +352,43 @@ object Hiit {
         }
     }
 
+    /** Below this the belt is stopped or barely turning: no pace to time a distance by. */
+    const val MIN_PACE_KPH = 1.0
+
+    /**
+     * Seconds left in the workout, for the HUD's countdown (owner, 23 Dec
+     * 2026). A distance phase's [Step.endSec] is an estimate at the phase's
+     * planned speed, so on a zone-steered easy day, or with the belt taken by
+     * hand, the countdown ran at the plan's pace whatever the belt was doing
+     * and only caught up when [advance] stretched the phase at the end.
+     *
+     * The running distance phase is timed from its metres left at [nowKph].
+     * A later distance phase is timed at [nowKph] too while a zone has the
+     * belt ([zoned]), since the zone keeps steering it there; otherwise the plan
+     * will set its own speed, so its planned estimate stands. Timed phases
+     * are their seconds. [nowKph] is the last moving setpoint: a pause holds
+     * the countdown rather than falling back to the plan.
+     *
+     * @param idx        the running phase
+     * @param t          the workout clock, seconds
+     * @param metresLeft the running phase's metres still to go, or null for a timed phase
+     */
+    fun secondsLeft(steps: List<Step>, idx: Int, t: Double, metresLeft: Double?,
+                    nowKph: Double, zoned: Boolean): Double {
+        if (idx < 0 || idx >= steps.size) return 0.0
+        val moving = nowKph >= MIN_PACE_KPH
+        val cur = steps[idx]
+        var left = if (cur.meters != null && metresLeft != null) {
+            metresLeft / ((if (moving) nowKph else cur.kph).coerceAtLeast(0.1) / 3.6)
+        } else (cur.endSec - t).coerceAtLeast(0.0)
+        for (j in idx + 1 until steps.size) {
+            val s = steps[j]
+            left += if (s.meters != null && zoned && moving) s.meters / (nowKph / 3.6)
+                    else s.endSec - s.startSec
+        }
+        return left
+    }
+
     // --- JSON -----------------------------------------------------------------
 
     fun toJson(p: Phase): JSONObject = JSONObject()

@@ -239,4 +239,55 @@ class HiitTest {
             dir.deleteRecursively()
         }
     }
+
+    // --- the countdown at the belt's own pace (owner, 23 Dec 2026) ----------
+
+    private fun dist(start: Double, m: Double, kph: Double) =
+        Hiit.Step(start, start + m / (kph / 3.6), kph, 0.0, "Easy run", "", 0, 0, 0, meters = m)
+    private fun timed(start: Double, sec: Double, kph: Double) =
+        Hiit.Step(start, start + sec, kph, 0.0, "Walk", "", 0, 0, 0)
+
+    @Test fun aDistancePhaseCountsDownAtTheBeltsPaceNotThePlans() {
+        // 23 Dec plan run: 4828 m planned at 9.66 km/h (1800 s), zone 3 had
+        // the belt at 10.4. At 2400 m and 830 s the plan's clock said 16:10 to
+        // go; 2428 m at 10.4 km/h is 840 s.
+        val st = listOf(dist(0.0, 4828.0, 9.66))
+        assertEquals(1799.3, st[0].endSec, 0.1)
+        assertEquals(2428 / (10.4 / 3.6), Hiit.secondsLeft(st, 0, 830.0, 2428.0, 10.4, zoned = true), 1e-9)
+        // Faster belt, sooner end; at the plan's own speed, the plan's estimate.
+        assertTrue(Hiit.secondsLeft(st, 0, 830.0, 2428.0, 11.0, true) < Hiit.secondsLeft(st, 0, 830.0, 2428.0, 10.4, true))
+        assertEquals(4828 / (9.66 / 3.6), Hiit.secondsLeft(st, 0, 0.0, 4828.0, 9.66, false), 1e-9)
+    }
+
+    @Test fun aHandOnTheBeltMovesTheCountdownToo() {
+        // No zone: a running distance phase is still timed at the setpoint.
+        val st = listOf(dist(0.0, 1000.0, 9.0))
+        assertEquals(500 / (12.0 / 3.6), Hiit.secondsLeft(st, 0, 200.0, 500.0, 12.0, zoned = false), 1e-9)
+    }
+
+    @Test fun laterPhasesKeepThePlanUnlessAZoneSteersThem() {
+        val st = listOf(dist(0.0, 1000.0, 9.0), timed(400.0, 120.0, 5.0), dist(520.0, 2000.0, 9.0))
+        val laterPlan = 120.0 + 2000 / (9.0 / 3.6)
+        // The plan writes the next phases' speeds, so they keep their estimate.
+        assertEquals(500 / (12.0 / 3.6) + laterPlan, Hiit.secondsLeft(st, 0, 200.0, 500.0, 12.0, false), 1e-9)
+        // A zone keeps the belt where it is: the later distance at this pace,
+        // the timed phase its own seconds.
+        assertEquals(500 / (12.0 / 3.6) + 120.0 + 2000 / (12.0 / 3.6),
+            Hiit.secondsLeft(st, 0, 200.0, 500.0, 12.0, true), 1e-9)
+    }
+
+    @Test fun timedPhasesAndTheEndsCountAsBefore() {
+        val st = listOf(timed(0.0, 300.0, 5.0), timed(300.0, 60.0, 8.0))
+        assertEquals(100.0 + 60.0, Hiit.secondsLeft(st, 0, 200.0, null, 12.0, true), 1e-9)
+        assertEquals(0.0, Hiit.secondsLeft(st, 2, 400.0, null, 12.0, true), 0.0)
+        assertEquals(0.0, Hiit.secondsLeft(st, -1, 0.0, null, 12.0, true), 0.0)
+        // Past a timed phase's end it is never negative.
+        assertEquals(60.0, Hiit.secondsLeft(st, 0, 305.0, null, 12.0, false), 1e-9)
+    }
+
+    @Test fun aStoppedBeltFallsBackToThePlannedPace() {
+        // No setpoint yet (0 km/h): the phase's own speed, never a division by nothing.
+        val st = listOf(dist(0.0, 1000.0, 9.0))
+        assertEquals(1000 / (9.0 / 3.6), Hiit.secondsLeft(st, 0, 0.0, 1000.0, 0.0, true), 1e-9)
+    }
 }
