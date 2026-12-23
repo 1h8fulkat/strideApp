@@ -34,7 +34,8 @@ DARK="welcome welcome-1920 choose history history-run history-run-heart routes-p
       settings-ha settings-deck settings-routes settings-coach settings-ui
       settings-screen settings-about"
 LIGHT="welcome choose history history-run oval-zone route-path route-map summary summary-heart summary-splits summary-recovery settings-people
-       plan-home plan-progress plan-upnext"
+       plan-home plan-progress plan-upnext plan-day plan-choose summary-compare routes-grid hiit zone-menu
+       guided-path history-run-heart settings-hr"
 DARK="$(echo $DARK)"   # one line: it is spliced into the sh -c below
 LIGHT="$(echo $LIGHT)"
 

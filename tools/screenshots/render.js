@@ -267,16 +267,19 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
     await p.close();
   }
 
-  // From the fork-merge work (14 Dec 2026): Dark only.
+  // From the fork-merge work (14 Dec 2026). The grid is in both themes for the README (22 Dec 2026).
   // The route picker as a grid, once there are more routes than fit a row.
   const names = ['Lakeside loop', 'Hill repeats', 'River path 5k', 'Harbour 10k', 'Old mill climb',
     'Park run', 'Ridge 8k', 'Canal towpath', 'Forest loop'];
-  let p = await page(b, 'dark', { routes: names.map((n, i) => Object.assign(route(),
-    { id: 'gpx-' + i, name: n, distance_m: 3000 + i * 700, climb_m: 18 + i * 11 })) });
-  await p.evaluate(() => pickWalker('Alex'));
-  await p.evaluate(() => $('pickRoutes').click());
-  await shot(p, 'dark-routes-grid');
-  await p.close();
+  let p;
+  for (const theme of ['dark', 'light']) {
+    p = await page(b, theme, { routes: names.map((n, i) => Object.assign(route(),
+      { id: 'gpx-' + i, name: n, distance_m: 3000 + i * 700, climb_m: 18 + i * 11 })) });
+    await p.evaluate(() => pickWalker('Alex'));
+    await p.evaluate(() => $('pickRoutes').click());
+    await shot(p, `${theme}-routes-grid`);
+    await p.close();
+  }
 
   // A HIIT phase that ramps: the editor, then the phase sheet with RAMP on.
   p = await page(b, 'dark', {});
@@ -320,10 +323,12 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
   await shot(p, 'dark-plan-pick');
   await p.close();
   // Today's day, as the plan writes it.
-  p = await stubPage('dark', 'screen=plan&plan=on');
-  await p.evaluate(() => document.querySelector('.tpday.on').click());
-  await shot(p, 'dark-plan-day');
-  await p.close();
+  for (const theme of ['dark', 'light']) {
+    p = await stubPage(theme, 'screen=plan&plan=on');
+    await p.evaluate(() => document.querySelector('.tpday.on').click());
+    await shot(p, `${theme}-plan-day`);
+    await p.close();
+  }
   // Up Next on step 2, Choose another run, and moving a run (handoff,
   // 21 Dec 2026), on the desk stub like the plan pages above.
   for (const theme of ['dark', 'light']) {
@@ -332,10 +337,12 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
     await shot(p, `${theme}-plan-upnext`);
     await p.close();
   }
-  p = await stubPage('dark', 'plan=on');
-  await p.evaluate(() => { pickWalker('Alex'); document.getElementById('tpTodayAlt').click(); });
-  await shot(p, 'dark-plan-choose');
-  await p.close();
+  for (const theme of ['dark', 'light']) {
+    p = await stubPage(theme, 'plan=on');
+    await p.evaluate(() => { pickWalker('Alex'); document.getElementById('tpTodayAlt').click(); });
+    await shot(p, `${theme}-plan-choose`);
+    await p.close();
+  }
   p = await stubPage('dark', 'screen=plan&plan=on');
   await p.evaluate(() => {
     document.querySelector('.tpday.on').click();
@@ -347,27 +354,29 @@ const run = (o) => Object.assign({ mode: 'running', units: 'km', speed: 10.0, in
   // A plan day's summary: Splits with "vs last" along their foot. On the
   // bridge above, for its heart trace; the comparison is PlanMetrics'
   // shape, for a hill day (5% reps) against the one a week before.
-  p = await page(b, 'dark', { trace: true });
-  await p.evaluate(rt => { window.__cmp = JSON.stringify({ key: 'interval:400m@5%', type: 'interval',
-      then: { date: '2026-12-05', source: 'treadmill', daysAgo: 7 },
-      rows: [{ k: 'pace', label: 'Rep pace', now: 11.6, then: 11.3 },
-             { k: 'spread', label: 'Slowest rep less fastest', now: 5, then: 8 },
-             { k: 'hr', label: 'Heart rate on the reps', now: 169, then: 172 },
-             { k: 'recovery', label: 'Drop in the first minute of rest', now: 28, then: 26 }],
-      reps: { now: [126, 124, 125, 123, 127, 124], then: [129, 127, 131, 125, 128, 126] } });
-    window.render({ mode: 'welcome' });
-    window.render({ mode: 'summary', units: 'km', workout: 'run', who: 'Alex', elapsed: 2280, distance: 4710, calories: 362,
-      avgPulse: 150, run: rt, planDay: true, hiit: true,
-      summaryLine: 'Six hills, and the last two were your quickest.', achievements: [] });
-    // VIEW PLAN PROGRESS shows for a walker on a plan day.
-    walker = 'Alex'; window.render({ mode: 'summary', units: 'km', workout: 'run', who: 'Alex', elapsed: 2280, distance: 4710,
-      calories: 362, avgPulse: 150, run: rt, planDay: true, hiit: true,
-      summaryLine: 'Six hills, and the last two were your quickest.', achievements: [] }); },
-    { elapsed: 1800, distance: 4210, calories: 318, climbM: 60, avgSpeed: 8.4, maxSpeed: 11.6, avgIncline: 2.4, maxIncline: 5.0,
-      avgPulse: 150, maxPulse: 174, zoneSecs: [0, 150, 280, 560, 640, 170], vo2max: 0 });
-  await p.waitForTimeout(1200);
-  await shot(p, 'dark-summary-compare');
-  await p.close();
+  for (const theme of ['dark', 'light']) {
+    p = await page(b, theme, { trace: true });
+    await p.evaluate(rt => { window.__cmp = JSON.stringify({ key: 'interval:400m@5%', type: 'interval',
+        then: { date: '2026-12-05', source: 'treadmill', daysAgo: 7 },
+        rows: [{ k: 'pace', label: 'Rep pace', now: 11.6, then: 11.3 },
+               { k: 'spread', label: 'Slowest rep less fastest', now: 5, then: 8 },
+               { k: 'hr', label: 'Heart rate on the reps', now: 169, then: 172 },
+               { k: 'recovery', label: 'Drop in the first minute of rest', now: 28, then: 26 }],
+        reps: { now: [126, 124, 125, 123, 127, 124], then: [129, 127, 131, 125, 128, 126] } });
+      window.render({ mode: 'welcome' });
+      window.render({ mode: 'summary', units: 'km', workout: 'run', who: 'Alex', elapsed: 2280, distance: 4710, calories: 362,
+        avgPulse: 150, run: rt, planDay: true, hiit: true,
+        summaryLine: 'Six hills, and the last two were your quickest.', achievements: [] });
+      // VIEW PLAN PROGRESS shows for a walker on a plan day.
+      walker = 'Alex'; window.render({ mode: 'summary', units: 'km', workout: 'run', who: 'Alex', elapsed: 2280, distance: 4710,
+        calories: 362, avgPulse: 150, run: rt, planDay: true, hiit: true,
+        summaryLine: 'Six hills, and the last two were your quickest.', achievements: [] }); },
+      { elapsed: 1800, distance: 4210, calories: 318, climbM: 60, avgSpeed: 8.4, maxSpeed: 11.6, avgIncline: 2.4, maxIncline: 5.0,
+        avgPulse: 150, maxPulse: 174, zoneSecs: [0, 150, 280, 560, 640, 170], vo2max: 0 });
+    await p.waitForTimeout(1200);
+    await shot(p, `${theme}-summary-compare`);
+    await p.close();
+  }
 
   // The 1280 layout scaled up to fill a 1920 x 1080 panel.
   p = await page(b, 'dark', { res: '1920x1080' });

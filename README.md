@@ -10,11 +10,11 @@ the modern 10-inch display) · Apache-2.0
 
 | | |
 |---|---|
-| ![A run holding heart-rate zone 2](docs/screenshots/dark-oval-zone.png) | ![An outdoor route on the map while you walk it](docs/screenshots/dark-route-map.png) |
-| ![Today's plan run on the home screen, one tap to start](docs/screenshots/dark-plan-upnext.png) | ![The summary after a run](docs/screenshots/dark-summary.png) |
+| ![A run holding heart-rate zone 2](docs/screenshots/light-oval-zone.png) | ![An outdoor route on the map while you walk it](docs/screenshots/light-route-map.png) |
+| ![Today's plan run on the home screen, one tap to start](docs/screenshots/light-plan-upnext.png) | ![The summary after a run](docs/screenshots/light-summary.png) |
 
 <sub>Rendered from the console's own interface with made-up people and numbers.
-**[Every screen, in Dark and Light →](docs/GALLERY.md)**</sub>
+**[Every screen, in Light and Dark →](docs/GALLERY.md)**</sub>
 
 > ⚠️ **STRIDE drives a motorised treadmill, belt speed included.** Read
 > [SAFETY.md](SAFETY.md) before you install anything. The physical safety key
@@ -56,7 +56,7 @@ end it at any point.
 
 | | |
 |---|---|
-| ![What kind of run are we doing today?](docs/screenshots/dark-choose.png) | ![A HIIT workout in progress](docs/screenshots/dark-hiit.png) |
+| ![What kind of run are we doing today?](docs/screenshots/light-choose.png) | ![A HIIT workout in progress](docs/screenshots/light-hiit.png) |
 
 ---
 
@@ -81,8 +81,8 @@ recent race time.
 
 | | |
 |---|---|
-| ![A plan's week](docs/screenshots/dark-plan-home.png) | ![Plan progress over the weeks](docs/screenshots/dark-plan-progress.png) |
-| ![One plan day, step by step](docs/screenshots/dark-plan-day.png) | ![Choose another run from the plan](docs/screenshots/dark-plan-choose.png) |
+| ![A plan's week](docs/screenshots/light-plan-home.png) | ![Plan progress over the weeks](docs/screenshots/light-plan-progress.png) |
+| ![One plan day, step by step](docs/screenshots/light-plan-day.png) | ![Choose another run from the plan](docs/screenshots/light-plan-choose.png) |
 
 ---
 
@@ -104,7 +104,7 @@ between runs. [SAFETY.md](SAFETY.md) has the exact rules.
 
 | | |
 |---|---|
-| ![The ZONE control](docs/screenshots/dark-zone-menu.png) | ![Heart-rate zone settings for a person](docs/screenshots/dark-settings-hr.png) |
+| ![The ZONE control](docs/screenshots/light-zone-menu.png) | ![Heart-rate zone settings for a person](docs/screenshots/light-settings-hr.png) |
 
 ---
 
@@ -119,8 +119,8 @@ STRIDE remembers your best time on each one.
 
 | | |
 |---|---|
-| ![A route on the map](docs/screenshots/dark-route-map.png) | ![The path ahead on a route](docs/screenshots/dark-route-path.png) |
-| ![Picking a route](docs/screenshots/dark-routes-grid.png) | ![A guided hill profile](docs/screenshots/dark-guided-path.png) |
+| ![A route on the map](docs/screenshots/light-route-map.png) | ![The path ahead on a route](docs/screenshots/light-route-path.png) |
+| ![Picking a route](docs/screenshots/light-routes-grid.png) | ![A guided hill profile](docs/screenshots/light-guided-path.png) |
 
 More in [docs/ROUTE_MAP.md](docs/ROUTE_MAP.md).
 
@@ -146,8 +146,8 @@ Warm-up and cool-down don't count toward the totals. On a plan day, a
 
 | | |
 |---|---|
-| ![The Heart panel full screen](docs/screenshots/dark-summary-heart.png) | ![Splits](docs/screenshots/dark-summary-splits.png) |
-| ![Recovery after the cool-down](docs/screenshots/dark-summary-recovery.png) | ![A plan run against the last one](docs/screenshots/dark-summary-compare.png) |
+| ![The Heart panel full screen](docs/screenshots/light-summary-heart.png) | ![Splits](docs/screenshots/light-summary-splits.png) |
+| ![Recovery after the cool-down](docs/screenshots/light-summary-recovery.png) | ![A plan run against the last one](docs/screenshots/light-summary-compare.png) |
 
 ---
 
@@ -159,7 +159,7 @@ Tap a run to open its whole summary again. Guests aren't recorded.
 
 | | |
 |---|---|
-| ![History](docs/screenshots/dark-history.png) | ![A past run opened again](docs/screenshots/dark-history-run-heart.png) |
+| ![History](docs/screenshots/light-history.png) | ![A past run opened again](docs/screenshots/light-history-run-heart.png) |
 
 ---
 
@@ -179,7 +179,7 @@ Tap a run to open its whole summary again. Guests aren't recorded.
 
 | | |
 |---|---|
-| ![People on this treadmill](docs/screenshots/dark-settings-people.png) | ![The Light theme](docs/screenshots/light-oval-zone.png) |
+| ![People on this treadmill](docs/screenshots/light-settings-people.png) | ![The Dark theme](docs/screenshots/dark-oval-zone.png) |
 
 ---
 
