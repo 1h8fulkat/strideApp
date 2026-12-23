@@ -151,6 +151,31 @@ object SessionRules {
     fun phaseSpeedApplies(zoneTarget: Int): Boolean = zoneTarget !in 1..HrZones.TOP
 
     /**
+     * How far the board's incline target may sit from the console's before
+     * it counts as a press on the treadmill's own INCLINE keys. One press
+     * moves it 0.5% (23 Dec 2026 log: 0.0 -> 0.5). Just under that, so a
+     * single press counts, while a board that rounds a written 1.37% to a
+     * half percent (at most 0.25 off) does not.
+     */
+    const val HAND_ECHO_GRADE = 0.45
+
+    /**
+     * Whether the board's incline target [echoGrade] says somebody changed
+     * the incline on the treadmill's keys, against [setGrade], the target the
+     * console last set. Only asked once the console's own write has had time
+     * to land (the follow settle window).
+     *
+     * Until 23 Dec 2026 only the screen's INCLINE buttons took the deck back
+     * from a plan, HIIT phase or route: a press on the treadmill's keys moved
+     * the board's target, the next plan tick saw the deck off its phase grade
+     * and put it straight back (owner: "it resets to 0"). The speed keys had
+     * the same gap until 28 Nov 2026 (ZoneControl.isHandEcho). A false
+     * positive only leaves the incline where it is until the next phase.
+     */
+    fun isHandGradeEcho(echoGrade: Double, setGrade: Double): Boolean =
+        Math.abs(echoGrade - setGrade) >= HAND_ECHO_GRADE
+
+    /**
      * The speed RESUME goes back to on a plan or HIIT phase: the phase's
      * own, or with a zone chosen, where the belt was when it paused (the
      * loop's speed, not the plan's). A key pull forgets that ([pausedKph] 0),

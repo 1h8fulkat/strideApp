@@ -1599,7 +1599,7 @@ JSDOM.fromFile(path, {
     check('the HIIT hero takes the place of the path', () =>
       $('hiitHero').classList.contains('on') && $('path').style.display === 'none' ? 'hero on, path off' : '!');
     check('the phase counts down, with its speed', () =>
-      $('hhClock').textContent === '0:18' && $('hhNow').textContent === '5.0 mph · 0.0%'
+      $('hhClock').textContent === '0:18' && $('hhNow').textContent === '5.0 mph'
         ? $('hhClock').textContent + ', ' + $('hhNow').textContent : '!' + $('hhClock').textContent + ' ' + $('hhNow').textContent);
     check('the whole workout counts down too', () =>
       $('elapsedK').textContent === 'Remaining' && $('elapsed').textContent === '1:48' &&

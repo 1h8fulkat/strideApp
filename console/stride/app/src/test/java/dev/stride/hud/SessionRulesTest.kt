@@ -264,4 +264,17 @@ class SessionRulesTest {
         assertFalse(SessionRules.keyBackIn(FitPro.Mode.RUNNING, FitPro.Mode.PAUSE))  // an ordinary pause
         assertFalse(SessionRules.keyBackIn(null, FitPro.Mode.PAUSE))
     }
+
+    @Test fun anInclinePressOnTheTreadmillsKeysIsAHand() {
+        // 23 Dec 2026: one press took the board's target from 0.0 to 0.5.
+        assertTrue(SessionRules.isHandGradeEcho(0.5, 0.0))
+        assertTrue(SessionRules.isHandGradeEcho(-0.5, 0.0))
+        assertTrue(SessionRules.isHandGradeEcho(3.0, 1.0))
+        // The board's own echo of what the console wrote is not, even
+        // rounded to a half percent, or to a tenth.
+        assertFalse(SessionRules.isHandGradeEcho(0.0, 0.0))
+        assertFalse(SessionRules.isHandGradeEcho(1.5, 1.37))
+        assertFalse(SessionRules.isHandGradeEcho(1.0, 1.25))
+        assertFalse(SessionRules.isHandGradeEcho(1.4, 1.37))
+    }
 }

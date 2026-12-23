@@ -5267,11 +5267,14 @@ function renderHiit(s, imperial){
      incline ("Zone 3 · 0.0%"), which was read as progress stuck at nothing
      and only repeated the incline gauge and its target on the left (owner,
      23 Dec 2026). Zoned days (easy/long/fast/walk) have no grade ramps. */
+  /* The phase's speed, and its incline only when it ramps: a steady grade is
+     already the incline gauge's target on the left, and a "0.0%" here was
+     read as progress stuck at nothing (owner, 23 Dec 2026). */
+  const gradePart = rampG ? ` · ${g0.toFixed(1)} → ${g1.toFixed(1)}%` : '';
   $('hhNow').textContent = (s.zoneTarget || 0) > 0
-    ? `Zone ${s.zoneTarget}` :
+    ? `Zone ${s.zoneTarget}` + gradePart :
     (rampK ? `${displaySpeed(s.phaseKph || 0, imperial)} → ${displaySpeed(ek, imperial)} ${unit}`
-           : `${displaySpeed(s.phaseKph || 0, imperial)} ${unit}`) + ' · ' +
-    (rampG ? `${g0.toFixed(1)} → ${g1.toFixed(1)}%` : `${(st ? st.incline : 0).toFixed(1)}%`);
+           : `${displaySpeed(s.phaseKph || 0, imperial)} ${unit}`) + gradePart;
   $('hhPlan').textContent = hiitOverride(s, imperial);
   /* Only inside a group: the rounds, counting down. */
   $('hhGroup').textContent = s.rounds > 0

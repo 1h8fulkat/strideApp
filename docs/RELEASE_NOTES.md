@@ -1,3 +1,21 @@
+# STRIDE v1.0.2
+
+Released 23 December 2026, tested on the NordicTrack Commercial 1750
+console (Android 7.0, 10-inch display). Two fixes found on a test interval
+run with v1.0.1.
+
+- **The treadmill's own INCLINE keys are a hand on the deck.** On a HIIT or
+  plan phase, a guided walk or a route, a press on the treadmill's keys
+  started the deck moving and STRIDE put it straight back to the phase's
+  incline, so the incline seemed to reset to 0 and never reached the
+  screen. Only the screen's INCLINE buttons counted. Now the keys count
+  too: the deck stays where you put it until the next phase or segment,
+  as it already did for the screen's buttons and the speed keys.
+- **No 0.0% under the countdown on any interval phase.** v1.0.1 removed it
+  from zoned plan days only. The line under the countdown now gives the
+  phase's speed, and its incline only when the incline changes over the
+  phase ("0.0 → 2.0%"); a steady incline is the incline gauge's target.
+
 # STRIDE v1.0.1
 
 Released 23 December 2026, tested on the NordicTrack Commercial 1750

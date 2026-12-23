@@ -3299,7 +3299,19 @@ class MainActivity : Activity() {
                     }
                     targetKph = echo
                 }
-                v[FitPro.Field.GRADE]?.let { targetGrade = it }
+                v[FitPro.Field.GRADE]?.let {
+                    // The treadmill's INCLINE keys are a hand on the deck,
+                    // exactly as the screen's INCLINE buttons are (Bridge
+                    // .incline): the plan leaves it alone until the next
+                    // phase or segment, rather than putting it back.
+                    if (inclineAuto && session == Session.ACTIVE && !dmk && pendingWrite == null &&
+                        planSteps.isNotEmpty() && SessionRules.isHandGradeEcho(it, targetGrade)) {
+                        inclineAuto = false
+                        Log.i(TAG, "guided: incline taken over on the treadmill's keys " +
+                            "(${"%.1f".format(targetGrade)} -> ${"%.1f".format(it)}%) for this segment")
+                    }
+                    targetGrade = it
+                }
             }
 
             val snap = accumulate(v)
