@@ -8,10 +8,11 @@ run after v1.0.0.
   the pills for a moment and then folded them away again, because the live
   summary repaints itself five times a second and every repaint started from
   folded. The tap now lasts until the next summary.
-- **A zone on a plan day says what its percentage is.** With a zone chosen,
-  the line under the countdown read "Zone 3 · 0.0%", which looked like
-  progress stuck at nothing. It was always the phase's incline, and now reads
-  "Zone 3 · incline 0.0%". The progress bar above NEXT was right all along.
+- **A zone on a plan day shows just the zone.** With a zone chosen, the
+  line under the countdown read "Zone 3 · 0.0%", which looked like progress
+  stuck at nothing. The 0.0% was the phase's incline, already on the incline
+  gauge, so the line now reads "Zone 3". The progress bar above NEXT was
+  right all along.
 
 # STRIDE v1.0.0
 

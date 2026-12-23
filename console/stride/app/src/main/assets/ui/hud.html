@@ -5253,11 +5253,12 @@ function renderHiit(s, imperial){
   /* A ramp reads start → end: where the belt is going, not only where it is. */
   const ek = s.phaseEndKph || 0, g0 = s.phaseGrade || 0, g1 = s.phaseEndGrade || 0;
   const rampK = ek > 0 && Math.abs(ek - (s.phaseKph || 0)) > 0.01, rampG = Math.abs(g1 - g0) > 0.01;
-  /* With a zone set the speed drops out, and a bare "Zone 3 · 0.0%" under
-     the countdown was read as progress stuck at nothing (owner, 23 Dec
-     2026). It is the phase's incline, so it says so. */
+  /* With a zone set, the zone alone. The line used to add the phase's
+     incline ("Zone 3 · 0.0%"), which was read as progress stuck at nothing
+     and only repeated the incline gauge and its target on the left (owner,
+     23 Dec 2026). Zoned days (easy/long/fast/walk) have no grade ramps. */
   $('hhNow').textContent = (s.zoneTarget || 0) > 0
-    ? `Zone ${s.zoneTarget} · incline ${(st ? st.incline : 0).toFixed(1)}%` :
+    ? `Zone ${s.zoneTarget}` :
     (rampK ? `${displaySpeed(s.phaseKph || 0, imperial)} → ${displaySpeed(ek, imperial)} ${unit}`
            : `${displaySpeed(s.phaseKph || 0, imperial)} ${unit}`) + ' · ' +
     (rampG ? `${g0.toFixed(1)} → ${g1.toFixed(1)}%` : `${(st ? st.incline : 0).toFixed(1)}%`);
