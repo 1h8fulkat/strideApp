@@ -557,6 +557,17 @@ JSDOM.fromFile(path, {
     more.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
     return el.querySelectorAll('span.x').length === 0 && !more.classList.contains('on') ? 'all three' : '!';
   });
+  /* The live summary is painted on every frame, five a second: the next one
+     must not fold them away again (owner, 23 Dec 2026). */
+  check('and they stay shown when the next frame paints the summary', () => {
+    w.render({ mode:'summary', units:'km', workout:'workout', who:'Sam',
+               elapsed:1830, distance:5021, calories:342, avgSpeed:6.2,
+               achievements:['Furthest you have gone', 'Longest time on the belt',
+                             '3 workouts this week', 'a fourth that must not show'] });
+    const el = w.document.getElementById('sumWins'), more = w.document.getElementById('sumMore');
+    return el.querySelectorAll('span').length === 3 && el.querySelectorAll('span.x').length === 0 &&
+           !more.classList.contains('on') ? 'still all three' : '!folded: ' + el.querySelectorAll('span.x').length + ' hidden';
+  });
   check('and no row at all when it beat nothing', () => {
     w.render({ mode:'summary', units:'km', workout:'workout', who:'',
                elapsed:600, distance:900, calories:50, avgSpeed:5.4, achievements:[] });
@@ -1650,7 +1661,7 @@ JSDOM.fromFile(path, {
     w.render(Object.assign({}, hf, { planDay: true, zoneable: true, zoneTarget: 2, zoneAuto: true,
       hiitPlanKph: 8.047, targetSpeed: 5.5 * MPH }));
     check('with a zone chosen, the hero says the zone and no override', () =>
-      $('hhNow').textContent === 'Zone 2 · 0.0%' && $('hhPlan').textContent === ''
+      $('hhNow').textContent === 'Zone 2 · incline 0.0%' && $('hhPlan').textContent === ''
         ? $('hhNow').textContent : '!' + $('hhNow').textContent + ' | ' + $('hhPlan').textContent);
     w.render(hf);
     // A distance phase (training plans D-4) counts metres down, in the units.

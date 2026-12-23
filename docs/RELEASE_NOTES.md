@@ -1,3 +1,18 @@
+# STRIDE v1.1.0
+
+Released 23 December 2026, tested on the NordicTrack Commercial 1750
+console (Android 7.0, 10-inch display). Two fixes found on the first plan
+run after v1.0.0.
+
+- **The summary's achievements stay open.** Tapping "+N" showed the rest of
+  the pills for a moment and then folded them away again, because the live
+  summary repaints itself five times a second and every repaint started from
+  folded. The tap now lasts until the next summary.
+- **A zone on a plan day says what its percentage is.** With a zone chosen,
+  the line under the countdown read "Zone 3 · 0.0%", which looked like
+  progress stuck at nothing. It was always the phase's incline, and now reads
+  "Zone 3 · incline 0.0%". The progress bar above NEXT was right all along.
+
 # STRIDE v1.0.0
 
 Released 22 December 2026, tested on the NordicTrack Commercial 1750

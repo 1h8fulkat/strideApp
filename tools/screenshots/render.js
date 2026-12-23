@@ -93,7 +93,7 @@ async function page(b, theme, opts) {
       hrZones: () => JSON.stringify(zones()), hrTrace: () => JSON.stringify(Object.assign({ bucket: 10, samples: opts.trace ? T : [] }, opts.trace ? K : {})),
       routes: () => JSON.stringify(R), wakeState: () => 'awake',
       boardLimits: () => '{"minKph":0.8,"maxKph":19.31,"minGrade":-3,"maxGrade":15}',
-      about: () => '{"version":"1.0.0","build":5,"board":"FitPro · device 0x04","android":"7.0"}',
+      about: () => '{"version":"1.1.0","build":6,"board":"FitPro · device 0x04","android":"7.0"}',
       hrStatus: () => JSON.stringify({ available: true, scanning: false, connected: true, bpm: 128, battery: 80,
         straps: S.hr_straps, name: 'Polar H10 1A2B3C4D', address: 'A0:B1:C2:D3:E4:F5' }),
       mqttStatus: () => '{"enabled":true,"connected":true,"broker":"homeassistant.local"}',
