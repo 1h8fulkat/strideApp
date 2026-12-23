@@ -171,8 +171,9 @@ straight to the summary.
 ![HIIT](screenshots/dark-hiit.png)
 
 Workouts are built on the treadmill. A phase can ramp, with its speed and
-incline sliding from a start value to an end value over the phase. START runs
-the workout as it stands, and says NOT SAVED when it differs from what is saved.
+incline sliding from a start value to an end value over the phase. Built a
+one-off you don't want to keep? **START / NOT SAVED** runs it straight away
+without saving it.
 
 ![HIIT editor](screenshots/dark-hiit-editor.png)
 
